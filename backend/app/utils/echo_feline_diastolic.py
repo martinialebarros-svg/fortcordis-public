@@ -10,6 +10,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from app.utils.echo_reference_population import reference_population_issue
 from app.utils.echo_diastolic_aliases import normalize_echo_diastolic_aliases
 from app.utils.referencia_eco_defaults import normalizar_especie_referencia
 
@@ -64,7 +65,7 @@ def _uninterpretable(text: str, note: str) -> dict[str, str]:
 
 
 def feline_diastolic_references(
-    measurements: Mapping[str, Any], species: Any,
+    measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None,
 ) -> dict[str, dict[str, str]]:
     """Return neutral descriptions or explicit confirmed-fusion guards.
 
@@ -135,6 +136,20 @@ def feline_diastolic_references(
                     "Doppler tecidual pulsado; anel mitral lateral; grupo controle de 20 gatos não sedados; ondas fundidas excluídas"
                     if site == "lateral" else "Anel mitral septal; antes da sedação; 7 gatos jovens (1-3 anos); dados descritivos")
 
+    domains = {
+        DISATIAN["doi"]: {"min_age_months": 3, "max_age_months": 228},
+        # Adults in the paper; >=12 months is a conservative application
+        # policy, not a reported observed lower endpoint.
+        SOARES["doi"]: {"min_age_months": 12},
+        WARD["doi"]: {"min_age_months": 12, "max_age_months": 36},
+        KIATSILAPANAN["doi"]: {"min_age_months": 12, "min_age_exclusive": True, "min_weight_kg": 2, "max_weight_kg": 6},
+    }
+    for key, reference in list(references.items()):
+        domain = domains.get(reference.get("doi"))
+        issue = reference_population_issue(age=age, weight_kg=weight_kg, **domain) if domain else None
+        if issue:
+            references[key] = {"text": "", "source": "", "doi": "", "statistic": "", "bibliography": "",
+                               "kind": "unconfirmed", "note": f"{reference['source']}: {issue}"}
     if measurements.get("Diastolica_ondas") == "fundidas":
         for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"):
             references[key] = _uninterpretable("Fusão E/A: sem comparação", "Componente transmitral E não individualizado; interpretar o conjunto do exame")
@@ -144,14 +159,18 @@ def feline_diastolic_references(
     return references
 
 
-def feline_diastolic_notes(measurements: Mapping[str, Any], species: Any) -> list[str]:
-    references = feline_diastolic_references(measurements, species)
+def feline_diastolic_notes(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None) -> list[str]:
+    references = feline_diastolic_references(measurements, species, age=age, weight_kg=weight_kg)
     if not references:
         return []
     notes: list[str] = []
+    population_notes = list(dict.fromkeys(ref["note"] for ref in references.values()
+                           if ref.get("kind") == "unconfirmed" and
+                           ("população adotada" in ref.get("note", "") or "confirmar a população do estudo" in ref.get("note", ""))))
+    notes.extend(population_notes)
     if any(ref["kind"] == "descriptive" for ref in references.values()):
         notes.append("Diastólica: dados de consulta expressos como média ± DP, conforme técnica e população dos estudos; interpretar com frequência cardíaca e demais achados.")
-    if any(references.get(key, {}).get("kind") == "unconfirmed" for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha")):
+    if any(references.get(key, {}).get("kind") == "unconfirmed" and references[key].get("note") not in population_notes for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha")):
         notes.append("Fluxo transmitral: confirme Doppler pulsado na vista apical esquerda de 4 câmaras, com amostra nas pontas dos folhetos mitrais e ondas separadas, para consultar os dados publicados.")
     if any(references.get(key, {}).get("kind") == "descriptive" for key in ("Onda_E", "Onda_A", "E_A", "TD")):
         notes.append("Fluxo transmitral: Doppler pulsado na vista apical esquerda de 4 câmaras, nas pontas dos folhetos mitrais, com ondas separadas. Disatian et al. (2008) incluíram gatos não sedados de 3 meses a 19 anos; Soares et al. (2005), gatos adultos não sedados.")

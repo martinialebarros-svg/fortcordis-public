@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import VisualizarLaudoPage from "./page";
@@ -51,24 +51,15 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
-
-  it("integra comparação opcional sem prender o laudo atual a uma falha do histórico", async () => {
-    mocks.get.mockImplementation(async (url: string) => {
-      if (url.endsWith("comparacao-anterior")) throw new Error("synthetic timeout");
-      return { data: { id: 91, paciente_id: 8, tipo: "ecocardiograma", titulo: "QA COMPARAÇÃO",
-        descricao: "## Medidas Ecocardiograficas\n- DIVEd: 30\n- VE_tecnica_relatorio: modo_m",
-        medidas: { DIVEd: "30", VE_tecnica_relatorio: "modo_m" }, diagnostico: "Conclusão atual preservada",
-        status: "Rascunho", data_exame: "2026-10-27", data_laudo: "2026-10-27T12:00:00",
-        paciente: { id: 8, nome: "SINTÉTICO", especie: "Canina", peso_kg: 10 } } };
-    });
-    const view = render(<VisualizarLaudoPage />);
+  it.each(["Dog", "Cão", "cachorro"])("detalhe exibe o índice atual do PDF para espécie %s", async (species) => {
+    const raw = { DIVEd: "30", DIVEd_normalizado: "0.9", VE_tecnica_relatorio: "modo_m" };
+    mocks.get.mockResolvedValue({ data: { id: 91, tipo: "ecocardiograma", titulo: "QA PARIDADE CANINA", descricao: montarDescricaoEcocardiograma(raw, { valvas: "", camaras: "", funcao: "", pericardio: "", vasos: "", ad_vd: "" }), medidas: raw,
+      diagnostico: "Texto sintético", status: "Finalizado", data_laudo: "2026-11-04T12:00:00", paciente: { id: 8, nome: "QA SINTÉTICO", especie: species, peso_kg: 10, idade: "5 anos" } } });
+    render(<VisualizarLaudoPage />);
     await screen.findByRole("heading", { name: "Medidas Ecocardiográficas" });
-    expect(mocks.get).toHaveBeenCalledExactlyOnceWith("/laudos/91");
-    const details = view.container.querySelector("details")!;
-    details.open = true; fireEvent(details, new Event("toggle"));
-    await screen.findByRole("button", { name: "Tentar novamente" });
-    expect(screen.getByText("Conclusão atual preservada")).toBeInTheDocument();
-    expect(mocks.post).not.toHaveBeenCalled(); expect(mocks.put).not.toHaveBeenCalled();
+    expect(cells("DIVEd normalizado · DIVEd [cm] / peso^0,294")[1]).toHaveTextContent(/^1\.52$/);
+    expect(raw.DIVEd_normalizado).toBe("0.9");
+    expect(mocks.put).not.toHaveBeenCalled(); expect(mocks.post).not.toHaveBeenCalled();
   });
 
   const cases = ["Felina", "Gato"].flatMap((species) =>
@@ -87,7 +78,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
       id: 91, tipo: "ecocardiograma", titulo: "Teste sintético de prévia", descricao: "Medidas Ecocardiográficas",
       medidas: measurements, diagnostico: "Interpretação clínica registrada", observacoes: "", status: "Rascunho",
       data_laudo: "2026-10-14T12:00:00", criado_por_nome: "Teste",
-      paciente: { id: 8, nome: "TESTE_PREVIA_FELINA", especie: species, peso_kg: 0, raca: "SRD", sexo: "Macho" },
+      paciente: { id: 8, nome: "TESTE_PREVIA_FELINA", especie: species, peso_kg: 4, idade: "2 anos", raca: "SRD", sexo: "Macho" },
     } });
     render(<VisualizarLaudoPage />);
     await screen.findByRole("heading", { name: "Medidas Ecocardiográficas" });
@@ -145,7 +136,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     expect(mocks.get).toHaveBeenCalledExactlyOnceWith("/laudos/91");
     expect(mocks.post).not.toHaveBeenCalled();
     expect(mocks.put).not.toHaveBeenCalled();
-    expect(mocks.buscarReferencia).not.toHaveBeenCalled();
+    expect(mocks.buscarReferencia).toHaveBeenCalledWith(species, 4, "2 anos");
   });
 
   it.each(["septal", "fundidas"])("exibe a fonte específica ou o motivo de bloqueio tecidual: %s", async (scenario) => {
@@ -154,7 +145,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
       medidas: { ...stored, Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "separadas",
         TDI_metodo: "felino_pw_anel_septal", TDI_ondas: scenario === "fundidas" ? "fundidas" : "separadas" },
       status: "Rascunho", data_laudo: "2026-10-14T12:00:00",
-      paciente: { id: 8, nome: "TESTE_PREVIA_TDI", especie: "Gato", peso_kg: 0 },
+      paciente: { id: 8, nome: "TESTE_PREVIA_TDI", especie: "Gato", peso_kg: 4, idade: "2 anos" },
     } });
     render(<VisualizarLaudoPage />);
     await screen.findByRole("heading", { name: "Medidas Ecocardiográficas" });
@@ -194,15 +185,66 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     mocks.buscarReferencia.mockResolvedValue({ especie: "Canina", peso_kg: 10, lvid_d_min: 20, lvid_d_max: 40 });
     mocks.get.mockResolvedValue({ data: {
       id: 91, tipo: "ecocardiograma", titulo: "Teste sintético canino", descricao: "Medidas Ecocardiográficas",
-      medidas: { DIVEd: "30" }, status: "Rascunho", data_laudo: "2026-10-14T12:00:00",
-      paciente: { id: 8, nome: "TESTE_PREVIA_CANINA", especie: "Canina", peso_kg: 10 },
+      medidas: { DIVEd: "30", VE_tecnica_relatorio: "modo_m" }, status: "Rascunho", data_laudo: "2026-10-14T12:00:00",
+      paciente: { id: 8, nome: "TESTE_PREVIA_CANINA", especie: "Canina", peso_kg: 10, idade: "3 anos" },
     } });
     render(<VisualizarLaudoPage />);
     await screen.findByText("20.00–40.00 mm");
     expect(reference("DIVEd · diâmetro interno do VE em diástole")).toHaveClass("whitespace-nowrap");
     expect(within(reference("DIVEd · diâmetro interno do VE em diástole")).queryByRole("link")).not.toBeInTheDocument();
     expect(cells("DIVEd · diâmetro interno do VE em diástole")[1]).toHaveTextContent("30.00 mm");
-    expect(mocks.buscarReferencia).toHaveBeenCalledWith("Canina", 10, undefined);
+    expect(mocks.buscarReferencia).toHaveBeenCalledWith("Canina", 10, "3 anos");
+  });
+
+  it.each([
+    { age: undefined, weight: 4, reason: "Informe idade precisa" },
+    { age: "3 meses", weight: 4, reason: "Idade fora da população" },
+    { age: "1 ano", weight: 4, reason: "Idade fora da população" },
+    { age: "2–3 anos", weight: 4, reason: "Informe idade precisa" },
+    { age: "2 anos", weight: 0, reason: "Informe peso positivo" },
+    { age: "2 anos", weight: 1.9, reason: "Peso fora da população" },
+  ])("mantém TDI lateral registrado sem aplicar coorte incompatível: $age/$weight kg", async ({ age, weight, reason }) => {
+    const data = {
+      id: 91, tipo: "ecocardiograma", titulo: "QA DOMÍNIO TDI", descricao: "Medidas Ecocardiográficas",
+      medidas: { e_doppler: "0.16", TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" },
+      status: "Rascunho", data_laudo: "2026-11-28T12:00:00",
+      paciente: { id: 8, nome: "SINTÉTICO", especie: "Felina", peso_kg: weight, idade: age },
+    };
+    const before = structuredClone(data);
+    mocks.get.mockResolvedValue({ data });
+    render(<VisualizarLaudoPage />);
+    await screen.findByRole("heading", { name: "Medidas Ecocardiográficas" });
+    expect(cells("e' · Doppler tecidual")[1]).toHaveTextContent(/^0\.16 m\/s$/);
+    expect(reference("e' · Doppler tecidual")).toHaveTextContent(reason);
+    expect(within(reference("e' · Doppler tecidual")).queryByRole("link")).not.toBeInTheDocument();
+    expect(reference("e' · Doppler tecidual")).not.toHaveTextContent("±");
+    expect(data).toEqual(before);
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+
+  it("exibe o RI publicado da onda E canina como consulta neutra sem presumir domínio etário", async () => {
+    const data = {
+      id: 91, tipo: "ecocardiograma", titulo: "QA CONSULTA E", descricao: "Medidas Ecocardiográficas",
+      medidas: { Onda_E: "0.40", Diastolica_metodo: "canino_nao_sedado_pw_apical", Diastolica_ondas: "separadas" },
+      status: "Rascunho", data_laudo: "2026-11-28T12:00:00",
+      paciente: { id: 8, nome: "SINTÉTICO", especie: "Canina", peso_kg: 10 },
+    };
+    const before = structuredClone(data);
+    mocks.get.mockResolvedValue({ data });
+    render(<VisualizarLaudoPage />);
+    await screen.findByRole("heading", { name: "Medidas Ecocardiográficas" });
+    const cell = reference("Onda E");
+    expect(cells("Onda E")[1]).toHaveTextContent(/^0\.40 m\/s$/);
+    expect(cell).toHaveTextContent("IR95%: 0,51-1,10 m/s");
+    expect(cell).toHaveTextContent("Domínio etário dos controles não reconciliado");
+    expect(cell).toHaveTextContent("sem classificação automática");
+    expect(within(cell).getByRole("link", { name: "Chompoosan et al. (2022)" }))
+      .toHaveAttribute("href", "https://doi.org/10.1111/jsap.13472");
+    expect(cell.closest("tr")).not.toHaveClass("bg-blue-50", "bg-red-50", "bg-green-50");
+    expect(data).toEqual(before);
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.put).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -210,7 +252,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     { species: "Felina", weight: 2.25, age: "2 anos", expected: "10.55–16.50 mm", kind: "adult" },
     { species: "Canina", weight: 1, age: "2 anos", expected: "estimativa", kind: "estimated" },
     { species: "Canina", weight: 2.5, age: undefined, expected: "estimativa", kind: "unknown" },
-    { species: "Canina", weight: 2.5, age: "7m", expected: "paciente em crescimento", kind: "juvenile" },
+    { species: "Canina", weight: 2.5, age: "7m", expected: "Idade fora da população adotada", kind: "juvenile" },
   ])("encaminha idade e mantém a referência aplicável na prévia $species/$kind", async ({ species, weight, age, expected, kind }) => {
     const data = {
       id: 91, tipo: "ecocardiograma", titulo: "QA baixo peso salvo", descricao: "Medidas Ecocardiográficas",
@@ -226,7 +268,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     expect(cell).toHaveTextContent(expected);
     expect(cells("DIVEd · diâmetro interno do VE em diástole")[1]).toHaveTextContent("20.00 mm");
     expect(mocks.buscarReferencia).toHaveBeenCalledWith(species, weight, age);
-    if (kind === "juvenile") expect(cell).not.toHaveTextContent("13.83–21.28 mm");
+    if (["juvenile", "unknown"].includes(kind)) expect(cell).not.toHaveTextContent("13.83–21.28 mm");
     if (kind === "unknown") expect(cell).toHaveTextContent(/idade\/maturidade a confirmar/);
     expect(data).toEqual(before);
     expect(mocks.post).not.toHaveBeenCalled();

@@ -44,6 +44,7 @@ PEDIATRIC_RANGES = {
     "Aorta": (4.7, 7.8, "mm", "atrial"),
     "Atrio_esquerdo": (6.3, 10.6, "mm", "atrial"),
     "AE_Ao": (1.12, 1.63, "", "atrial"),
+    "AE_diametro_max": (6.5, 11.4, "mm", "lad"),
     "Vmax_aorta": (0.72, 1.39, "m/s", "doppler"),
     "Vmax_pulmonar": (0.53, 1.35, "m/s", "doppler"),
 }
@@ -149,6 +150,8 @@ def feline_pediatric_reference(age: Any, weight: Any, methods: Mapping[str, Any]
             status, reason = "requires_method", "Confirme aquisição 2D em eixo longo para estas medidas."
         elif not reason and family == "atrial" and methods.get("AE_Ao_metodo") != "2d_eixo_curto_diastole_inicial":
             status, reason = "requires_method", "Confirme AE/Ao 2D em eixo curto na diástole inicial."
+        elif not reason and family == "lad" and methods.get("AE_diametro_metodo") != "2d_eixo_longo_fim_sistole":
+            status, reason = "requires_method", "Confirme diâmetro máximo do AE em 2D, eixo longo paraesternal direito de 4 câmaras, fim da sístole antes da abertura mitral."
         ranges[key] = {
             "status": status,
             "lower": lower if status == "descriptive" else None,

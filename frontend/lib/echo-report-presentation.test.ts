@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEchoReportGroups, prepareEchoReportMeasurements, splitReportObservations } from "./echo-report-presentation";
+import { buildEchoReportGroups, canineAeAoClinicalReference, prepareEchoReportMeasurements, splitReportObservations } from "./echo-report-presentation";
 import { deriveAutomaticEchoMeasurements, parseStoredEchoMeasurements } from "./echo-derived-measurements";
 import { mergeImportedEchoMeasurements, updateEchoMeasurement } from "./echo-unit-provenance";
 import type { ReferenciaEco } from "@/app/laudos/types/referencia-eco";
@@ -52,10 +52,10 @@ describe("prévia de ecocardiograma", () => {
       [Object.entries(aliases).find(([, target]) => target === key)?.[0] ?? key, value]));
     for (const raw of [{ ...legacy, ...protocol }, { ...legacy, ...values, ...protocol }]) {
       const before = { ...raw };
-      const expected = buildEchoReportGroups({ ...values, ...protocol }, null, new Set(), 10, species);
-      expect(buildEchoReportGroups(raw, null, new Set(), 10, species)).toEqual(expected);
-      const prepared = prepareEchoReportMeasurements(raw, 10, species);
-      expect(buildEchoReportGroups(prepared.measurements, null, prepared.ambiguousKeys, 10, species)).toEqual(expected);
+      const expected = buildEchoReportGroups({ ...values, ...protocol }, null, new Set(), 5, species, "4 anos");
+      expect(buildEchoReportGroups(raw, null, new Set(), 5, species, "4 anos")).toEqual(expected);
+      const prepared = prepareEchoReportMeasurements(raw, 5, species);
+      expect(buildEchoReportGroups(prepared.measurements, null, prepared.ambiguousKeys, 5, species, "4 anos")).toEqual(expected);
       expect(raw).toEqual(before);
     }
   });
@@ -84,7 +84,7 @@ describe("prévia de ecocardiograma", () => {
       const raw = { MV_E: "1.80", Onda_E: "0.70", MV_E_A: "2.20", E_A: "1.40",
         IVRT: "70", TDI_e: "0.90", e_doppler: "0.09", Diastolica_ondas: wave,
         TDI_ondas: "separadas", TDI_metodo: species === "Canina" ? "canino_pw_anel_septal_choi" : "felino_pw_anel_lateral" };
-      const rows = buildEchoReportGroups(raw, null, new Set(), 10, species).flatMap((group) => group.rows);
+      const rows = buildEchoReportGroups(raw, null, new Set(), 5, species, "4 anos").flatMap((group) => group.rows);
       expect(rows.filter((row) => row.key === "Onda_E")).toHaveLength(1);
       expect(rows.filter((row) => row.key === "E_A")).toHaveLength(1);
       expect(rows.find((row) => row.key === "E_A")).toMatchObject({
@@ -100,7 +100,7 @@ describe("prévia de ecocardiograma", () => {
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "separadas",
       TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" };
     const before = { ...raw };
-    const rows = buildEchoReportGroups(raw, null, new Set(), undefined, "Gato").flatMap((group) => group.rows);
+    const rows = buildEchoReportGroups(raw, null, new Set(), 4, "Gato", "4 anos").flatMap((group) => group.rows);
     expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({
       value: "1.08 m/s", reference: "0,70 ± 0,14 m/s",
       referenceMetadata: { source: "Disatian et al. (2008)", doi: "10.1111/j.1939-1676.2008.0066.x",
@@ -152,7 +152,7 @@ describe("prévia de ecocardiograma", () => {
   it("mantém a confirmação histórica de TRIV sem pressupor confirmação apical para o Doppler transmitral", () => {
     const rows = buildEchoReportGroups({ Onda_E: "1.08", TRIV: "40", E_E_linha: "6.95",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_clique_aortico", Diastolica_ondas: "separadas",
-      TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }, null, new Set(), undefined, "Felina")
+      TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }, null, new Set(), 4, "Felina", "4 anos")
       .flatMap((group) => group.rows);
     expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({ value: "1.08 m/s", reference: "—", referenceMetadata: { kind: "unconfirmed", source: "", doi: "" } });
     expect(rows.find((row) => row.key === "TRIV")).toMatchObject({ value: "40.00 ms", reference: "46,2 ± 7,6 ms", referenceMetadata: { kind: "descriptive", source: "Disatian et al. (2008)" } });
@@ -160,7 +160,7 @@ describe("prévia de ecocardiograma", () => {
   });
 
   it("não acrescenta metadados felinos às referências caninas ou às unidades ambíguas", () => {
-    const reference = { especie: "Canina", peso_kg: 10, lvid_d_min: 20, lvid_d_max: 40 } as ReferenciaEco;
+    const reference = { especie: "Canina", peso_kg: 10, patient_age: "4 anos", lvid_d_min: 20, lvid_d_max: 40 } as ReferenciaEco;
     const row = buildEchoReportGroups({ DIVEd: "30" }, reference).flatMap((group) => group.rows)[0];
     expect(row).toEqual({ key: "DIVEd", label: "DIVEd · diâmetro interno do VE em diástole", value: "30.00 mm", reference: "20.00–40.00 mm" });
     const ambiguous = buildEchoReportGroups({ Onda_E: "1.08", Diastolica_ondas: "fundidas" }, null, new Set(["Onda_E"]), undefined, "Gato")
@@ -180,23 +180,34 @@ describe("prévia de ecocardiograma", () => {
       expect(measurements).toMatchObject({ E_A: "1.13", E_E_linha: "6.95", Fracao_encurtamento_AE: "25" });
       expect(measurements).not.toHaveProperty("DIVEd_normalizado");
       const reference = { id: 1, especie: species, peso_kg: 5.5, mv_e_min: 0.5, mv_e_max: 1.5 } as ReferenciaEco;
-      const rows = buildEchoReportGroups(measurements, reference, new Set(), 5.6, species).flatMap((group) => group.rows);
+      const rows = buildEchoReportGroups(measurements, reference, new Set(), 5.6, species, "4 anos").flatMap((group) => group.rows);
       expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({ value: "Não mensurável", reference: "Ondas E/A fundidas" });
       expect(rows.find((row) => row.key === "e_doppler")?.reference).toBe("0,11 ± 0,03 m/s");
       expect(rows.find((row) => row.key === "E_E_linha")).toMatchObject({ value: "Não mensurável", reference: "Ondas E/A fundidas" });
       expect(raw).toEqual(before);
     });
 
-  it("mostra estatísticas felinas e fusão independente sem peso, catálogo ou metadados como medidas", () => {
+  it("mostra estatísticas felinas com população explícita, sem catálogo ou metadados como medidas", () => {
     const measurements = { Onda_E: "1.08", E_A: "1.14", TRIV: "40", e_doppler: "0.16", E_E_linha: "6.75",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "fundidas", TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" };
-    const groups = buildEchoReportGroups(measurements, null, new Set(), undefined, "Felina");
+    const groups = buildEchoReportGroups(measurements, null, new Set(), 4, "Felina", "4 anos");
     const rows = groups.flatMap((group) => group.rows);
     expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({ value: "Não mensurável", reference: "Ondas E/A fundidas" });
     expect(rows.find((row) => row.key === "e_doppler")).toMatchObject({ value: "0.16 m/s", reference: "0,11 ± 0,03 m/s" });
     expect(rows.find((row) => row.key === "TRIV")?.reference).toBe("46,2 ± 7,6 ms");
     expect(rows.find((row) => row.key === "E_E_linha")?.reference).toBe("Ondas E/A fundidas");
     expect(groups.some((group) => group.title === "Outras medidas registradas")).toBe(false);
+  });
+  it.each([
+    { age: undefined, weight: 4 },
+    { age: "4 anos", weight: undefined },
+    { age: "3 meses", weight: 4 },
+    { age: "4 anos", weight: 7 },
+  ])("mantém TDI lateral felino sem fonte quando a população não está confirmada: $age / $weight", ({ age, weight }) => {
+    const raw = { e_doppler: "0.16", TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" };
+    const row = buildEchoReportGroups(raw, null, new Set(), weight, "Felina", age).flatMap((group) => group.rows)[0];
+    expect(row).toMatchObject({ value: "0.16 m/s", reference: "—", referenceMetadata: { kind: "unconfirmed", source: "", doi: "" } });
+    expect(raw.e_doppler).toBe("0.16");
   });
   it("mostra o limite clínico canino com método confirmado mesmo sem catálogo", () => {
     const raw = { AE_Ao: "1.41", AE_Ao_metodo: "2d_eixo_curto_diastole_inicial" };
@@ -221,11 +232,11 @@ describe("prévia de ecocardiograma", () => {
       } },
     };
     const raw = { TAPSE: "10", Vmax_aorta: "1.2", TAPSE_metodo: "modo_m_apical", AE_Ao_metodo: "outro" };
-    const groups = buildEchoReportGroups(raw, reference, new Set(), 10);
+    const groups = buildEchoReportGroups(raw, reference, new Set(), 10, "Canina", "4 anos");
     expect(groups.flatMap((group) => group.rows).find((row) => row.key === "TAPSE")?.reference).toBe("8.00–15.00 mm");
     expect(groups.flatMap((group) => group.rows).find((row) => row.key === "Vmax_aorta")?.reference).toBe("—");
     expect(groups.some((group) => group.title === "Outras medidas registradas")).toBe(false);
-    const notConfirmed = buildEchoReportGroups({ ...raw, TAPSE_metodo: "2d" }, reference, new Set(), 10);
+    const notConfirmed = buildEchoReportGroups({ ...raw, TAPSE_metodo: "2d" }, reference, new Set(), 10, "Canina", "4 anos");
     expect(notConfirmed.flatMap((group) => group.rows).find((row) => row.key === "TAPSE")?.reference).toBe("—");
   });
 
@@ -246,7 +257,7 @@ describe("prévia de ecocardiograma", () => {
       VE_tecnica_relatorio: "2d",
       VE_vista_2D: "eixo_curto",
     };
-    const selected2D = prepareEchoReportMeasurements(stored, 10, "Canina");
+    const selected2D = prepareEchoReportMeasurements(stored, 10, "Canina", "3 anos");
     expect(selected2D.measurements).toMatchObject({
       DIVEd_normalizado: "1.52",
       DIVEd_normalizado_2D: "1.55",
@@ -255,22 +266,25 @@ describe("prévia de ecocardiograma", () => {
       key: "DIVEd_normalizado_2D", recorded: 8, calculated: 1.55,
     }]);
 
-    const selectedM = prepareEchoReportMeasurements({ ...stored, VE_tecnica_relatorio: "modo_m" }, 10, "Canina");
+    const selectedM = prepareEchoReportMeasurements({ ...stored, VE_tecnica_relatorio: "modo_m" }, 10, "Canina", "3 anos");
     expect(selectedM.alerts).toEqual([{
       key: "DIVEd_normalizado", recorded: 9, calculated: 1.52,
     }]);
   });
 
-  it("mostra índice de Visser 2D e sua faixa somente com espécie, vista e peso aplicáveis", () => {
+  it("mostra índice de Visser 2D e sua faixa somente com espécie, idade, vista e peso aplicáveis", () => {
     const raw = { VE_tecnica_relatorio: "2d", VE_vista_2D: "eixo_curto", DIVEd_2D: "33.53", DIVEd_normalizado_2D: "1.56" };
-    const { measurements, alerts, ambiguousKeys } = prepareEchoReportMeasurements(raw, 13.6, "Canina");
+    const { measurements, alerts, ambiguousKeys } = prepareEchoReportMeasurements(raw, 13.6, "Canina", "3 anos");
     expect(measurements.DIVEd_normalizado_2D).toBe("1.47");
     expect(alerts).toEqual([{ key: "DIVEd_normalizado_2D", recorded: 1.56, calculated: 1.47 }]);
-    const reference = { especie: "Canina", peso_kg: 15 } as ReferenciaEco;
+    const reference = { especie: "Canina", peso_kg: 15, patient_age: "3 anos" } as ReferenciaEco;
     expect(buildEchoReportGroups(measurements, reference, ambiguousKeys, 13.6)[0].rows
       .find((row) => row.key === "DIVEd_normalizado_2D")?.reference).toBe("1.14–1.61");
-    expect(prepareEchoReportMeasurements(raw, 13.6, "Felina").measurements.DIVEd_normalizado_2D).toBeUndefined();
-    expect(prepareEchoReportMeasurements({ ...raw, VE_vista_2D: "" }, 13.6, "Canina").measurements.DIVEd_normalizado_2D).toBeUndefined();
+    expect(prepareEchoReportMeasurements(raw, 13.6, "Felina", "3 anos").measurements.DIVEd_normalizado_2D).toBeUndefined();
+    expect(prepareEchoReportMeasurements({ ...raw, VE_vista_2D: "" }, 13.6, "Canina", "3 anos").measurements.DIVEd_normalizado_2D).toBeUndefined();
+    expect(prepareEchoReportMeasurements(raw, 13.6, "Canina").measurements.DIVEd_normalizado_2D).toBeUndefined();
+    const noAge = buildEchoReportGroups(measurements, { ...reference, patient_age: undefined }, ambiguousKeys, 13.6)[0].rows;
+    expect(noAge.find((row) => row.key === "DIVEd_normalizado_2D")?.reference).toBe("—");
   });
 
   it("omite Cornell da prévia felina, mesmo se o índice antigo estiver salvo", () => {
@@ -346,7 +360,7 @@ describe("prévia de ecocardiograma", () => {
     expect(raw.DIVEd).toBe("2.5");
     expect(measurements).toMatchObject({ DIVEd: "25", SIVd: "3.0", DIVEd_normalizado: "1.27" });
     expect(ambiguousKeys).toEqual(new Set(["DIVES", "Atrio_esquerdo"]));
-    const groups = buildEchoReportGroups(measurements, reference, ambiguousKeys);
+    const groups = buildEchoReportGroups(measurements, reference, ambiguousKeys, 10, "Canina", "4 anos");
     expect(groups[0].rows.find((row) => row.key === "DIVEd")).toMatchObject({ value: "25.00 mm", reference: "20.00–40.00 mm" });
     expect(groups[0].rows.find((row) => row.key === "SIVd")).toMatchObject({ value: "3.00 mm", reference: "4.00–10.00 mm" });
     expect(groups[0].rows.find((row) => row.key === "DIVES")).toMatchObject({ value: "1.50 (unidade a confirmar)", reference: "—" });
@@ -363,7 +377,7 @@ describe("prévia de ecocardiograma", () => {
   });
 
   it("repete na prévia as faixas 2D publicadas somente com vista persistida", () => {
-    const reference = { id: 1, especie: "Canina", peso_kg: 15 } as ReferenciaEco;
+    const reference = { id: 1, especie: "Canina", peso_kg: 15, patient_age: "3 anos" } as ReferenciaEco;
     const measures = {
       VE_tecnica_relatorio: "2d", VE_vista_2D: "eixo_curto",
       DIVEd_2D: "33.53", DIVES_2D: "22.87", DeltaD_FS_2D: "31.8",
@@ -384,7 +398,7 @@ describe("prévia de ecocardiograma", () => {
       fs_min: 20.7, fs_max: 51.9, fs_source: "Visser et al. 2019",
       ef_min: 50, ef_max: 85,
     } as ReferenciaEco;
-    const rows = buildEchoReportGroups({ DeltaD_FS: "30", FE_Teicholz: "70" }, reference)[0].rows;
+    const rows = buildEchoReportGroups({ DeltaD_FS: "30", FE_Teicholz: "70" }, reference, new Set(), 10, "Canina", "4 anos")[0].rows;
     expect(rows.find((row) => row.key === "DeltaD_FS")?.reference).toBe("20.70–51.90 %");
     expect(rows.find((row) => row.key === "FE_Teicholz")?.reference).toBe("—");
   });
@@ -417,11 +431,11 @@ describe("prévia de ecocardiograma", () => {
 describe("canine diastolic report preview", () => {
   const protocol = { Diastolica_metodo: "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo", Diastolica_ondas: "separadas", TDI_metodo: "canino_pw_anel_septal_choi", TDI_ondas: "separadas" };
   const measured = { Onda_E: ".47", Onda_A: ".67", E_A: ".70", TD: "108", TRIV: "85", e_doppler: ".07", a_doppler: ".12", E_E_linha: "6.71", doppler_tecidual_relacao: ".58" };
-  it("carries sources/statistics without catalogue, weight, or rewriting recorded numbers", () => {
+  it("carries sources/statistics for an explicit population without catalogue or rewriting recorded numbers", () => {
     const raw = Object.freeze({ ...measured, ...protocol });
-    const groups = buildEchoReportGroups(raw, null, new Set(), undefined, "Dog");
+    const groups = buildEchoReportGroups(raw, null, new Set(), 10, "Dog", "4 anos");
     const rows = groups.flatMap((group) => group.rows);
-    expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({ value: "0.47 m/s", reference: "IR95%: 0,51-1,10 m/s", referenceMetadata: { kind: "reference_interval", statistic: "reference_interval_95", doi: "10.1111/jsap.13472" } });
+    expect(rows.find((row) => row.key === "Onda_E")).toMatchObject({ value: "0.47 m/s", reference: "IR95%: 0,51-1,10 m/s", referenceMetadata: { kind: "descriptive", statistic: "reference_interval_95", doi: "10.1111/jsap.13472" } });
     expect(rows.find((row) => row.key === "Onda_A")).toMatchObject({ value: "0.67 m/s", referenceMetadata: { kind: "descriptive", statistic: "mean_sd", source: "Pereira et al. (2009)" } });
     expect(rows.find((row) => row.key === "e_doppler")?.referenceMetadata).toMatchObject({ kind: "descriptive", doi: "10.4142/jvs.2013.14.1.85" });
     expect(groups.some((group) => group.title === "Outras medidas registradas")).toBe(false);
@@ -429,11 +443,11 @@ describe("canine diastolic report preview", () => {
   });
   it.each(["Canina", "Cão", "Dog"])("masks fused peaks independently and preserves original values: %s", (species) => {
     const raw = Object.freeze({ ...measured, ...protocol, Diastolica_ondas: "fundidas" });
-    const rows = buildEchoReportGroups(raw, null, new Set(), undefined, species).flatMap((group) => group.rows);
+    const rows = buildEchoReportGroups(raw, null, new Set(), 10, species, "4 anos").flatMap((group) => group.rows);
     for (const key of ["Onda_E", "Onda_A", "E_A", "TD", "E_TRIV", "E_E_linha"]) expect(rows.find((row) => row.key === key)?.value).toBe("Não mensurável");
     expect(rows.find((row) => row.key === "TRIV")?.reference).toBe("80 ± 9 ms");
     expect(rows.find((row) => row.key === "e_doppler")?.value).toBe("0.07 m/s");
-    const tissueFused = buildEchoReportGroups({ ...raw, Diastolica_ondas: "separadas", TDI_ondas: "fundidas" }, null, new Set(), undefined, species).flatMap((group) => group.rows);
+    const tissueFused = buildEchoReportGroups({ ...raw, Diastolica_ondas: "separadas", TDI_ondas: "fundidas" }, null, new Set(), 10, species, "4 anos").flatMap((group) => group.rows);
     expect(tissueFused.find((row) => row.key === "Onda_E")?.value).toBe("0.47 m/s");
     expect(tissueFused.find((row) => row.key === "e_doppler")?.value).toBe("Não mensurável");
     expect(raw).toMatchObject(measured);
@@ -447,7 +461,7 @@ describe("preview of a canine acquisition invalidated after fusion", () => {
     const changed = action === "edit" ? updateEchoMeasurement(raw, "Onda_E", "1.10") : mergeImportedEchoMeasurements(raw, { Onda_E: "1.10" });
     const stored = parseStoredEchoMeasurements(JSON.parse(JSON.stringify(changed)));
     const payload = { ...stored, ...deriveAutomaticEchoMeasurements(stored, 10, "Canina") };
-    const rows = buildEchoReportGroups(payload, null, new Set(), 10, "Canina").flatMap((group) => group.rows);
+    const rows = buildEchoReportGroups(payload, null, new Set(), 10, "Canina", "4 anos").flatMap((group) => group.rows);
     expect(rows.find((row) => row.key === "E_A")).toMatchObject({ value: "1.13 (valor a confirmar)", reference: "—", referenceMetadata: { kind: "unconfirmed", source: "", doi: "" } });
     expect(rows.find((row) => row.key === "E_E_linha")).toMatchObject({ value: "6.95 (valor a confirmar)", referenceMetadata: { kind: "unconfirmed" } });
     expect(rows.find((row) => row.key === "Onda_E")?.referenceMetadata?.kind).toBe("unconfirmed");
@@ -459,10 +473,10 @@ describe("preview of a canine acquisition invalidated after fusion", () => {
     const changed = action === "edit" ? updateEchoMeasurement(prior, "e_doppler", "0.15") : mergeImportedEchoMeasurements(prior, { e_doppler: "0.15" });
     const stored = parseStoredEchoMeasurements(changed);
     const payload = { ...stored, ...deriveAutomaticEchoMeasurements(stored, 10, "Canina") };
-    const rows = buildEchoReportGroups(payload, null, new Set(), 10, "Dog").flatMap((group) => group.rows);
+    const rows = buildEchoReportGroups(payload, null, new Set(), 10, "Dog", "4 anos").flatMap((group) => group.rows);
     expect(rows.find((row) => row.key === "doppler_tecidual_relacao")).toMatchObject({ value: "1.80 (valor a confirmar)", reference: "—", referenceMetadata: { kind: "unconfirmed", source: "", doi: "" } });
     expect(rows.find((row) => row.key === "E_E_linha")?.value).toBe("6.95 (valor a confirmar)");
-    expect(rows.find((row) => row.key === "Onda_E")?.referenceMetadata?.kind).toBe("reference_interval");
+    expect(rows.find((row) => row.key === "Onda_E")?.referenceMetadata?.kind).toBe("descriptive");
     expect(payload.TDI_ondas).toBe("nao_confirmadas");
   });
 });
@@ -488,5 +502,25 @@ describe("pending historical diastolic indices in report preview", () => {
     const mixed = buildEchoReportGroups({ ...raw, Diastolica_ondas: "nao_confirmadas", TDI_ondas: "fundidas" }, null, new Set(), undefined, "Canina").flatMap((group) => group.rows);
     expect(mixed.find((row) => row.key === "E_E_linha")?.value).toBe("Não mensurável");
     expect(mixed.find((row) => row.key === "E_A")?.value).toBe("0.70 (valor a confirmar)");
+  });
+});
+
+
+describe("paridade dos índices caninos por espécie exata", () => {
+  it.each(["Canina", "Dog", "Cão", "cachorro"])("preserva fórmulas e índices atuais sem alterar a espécie registrada em %s", (species) => {
+    const raw = Object.freeze({ DIVEd: "30", DIVEd_normalizado: "0.9", DIVEd_2D: "32", DIVEd_normalizado_2D: "0.8", VE_vista_2D: "eixo_curto", AE_Ao: "1.4", AE_Ao_metodo: "2d_eixo_curto_diastole_inicial_sueco" });
+    const prepared = prepareEchoReportMeasurements(raw, 10, species, "5 anos");
+    expect(prepared.measurements).toMatchObject({ DIVEd_normalizado: "1.52", DIVEd_normalizado_2D: "1.55" });
+    const rows = buildEchoReportGroups(prepared.measurements, { especie: species, peso_kg: 10 } as ReferenciaEco, prepared.ambiguousKeys, 10, species, "5 anos").flatMap(group => group.rows);
+    expect(rows.find(row => row.key === "DIVEd_normalizado")?.value).toBe("1.52");
+    expect(canineAeAoClinicalReference(raw, species)).toBe("<1,60 (2D, eixo curto)");
+    expect(raw.DIVEd_normalizado).toBe("0.9");
+  });
+  it.each(["CaninaXYZ", "Dogfish", "Felina", "Cat", "Equina"])("não aplica índices ou limite caninos por prefixo à espécie %s", (species) => {
+    const raw = { DIVEd: "30", DIVEd_normalizado: "0.9", DIVEd_2D: "32", DIVEd_normalizado_2D: "0.8", VE_vista_2D: "eixo_curto", AE_Ao: "1.4", AE_Ao_metodo: "2d_eixo_curto_diastole_inicial_sueco" };
+    const prepared = prepareEchoReportMeasurements(raw, 10, species, "5 anos");
+    expect(prepared.measurements).not.toHaveProperty("DIVEd_normalizado");
+    expect(prepared.measurements).not.toHaveProperty("DIVEd_normalizado_2D");
+    expect(canineAeAoClinicalReference(raw, species)).toBeNull();
   });
 });

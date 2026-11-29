@@ -14,7 +14,8 @@ describe("referência 2D adulta não prevalece sobre idade juvenil conhecida", (
     for (const weight of [2.6, 2.7, 2.99, 3, 10]) {
       for (const key of ["DIVEd_2D", "DIVES_2D", "DeltaD_FS_2D", "DIVEd_normalizado_2D"]) {
         expect(getCanine2DReference(key, weight, view, "7m")).toBeNull();
-        expect(getCanine2DReference(key, weight, view, "2 anos")).toEqual(getCanine2DReference(key, weight, view));
+        expect(getCanine2DReference(key, weight, view, "2 anos")).not.toBeNull();
+        expect(getCanine2DReference(key, weight, view)).toBeNull();
       }
       expect(calculateCanine2DNormalizedLVIDd(20, weight, view, "Canina", "7m")).toBeNull();
       expect(calculateCanine2DNormalizedLVIDd(20, weight, view, "Canina", "2 anos")).not.toBeNull();
@@ -47,9 +48,12 @@ describe("referência 2D adulta não prevalece sobre idade juvenil conhecida", (
     expect(compararMedidasComReferencia(raw, adult, view, 2.7).DIVEd_2D.referencia_min).not.toBeNull();
   });
 
-  it("mantém os limites de peso e a confirmação explícita de vista/adulto quando a idade não foi informada", () => {
+  it("exige idade numérica adulta além da vista e do peso", () => {
     expect(getCanine2DReference("DIVEd_2D", 2.59, "eixo_curto", "2 anos")).toBeNull();
     expect(getCanine2DReference("DIVEd_2D", 2.7, "", "2 anos")).toBeNull();
-    expect(getCanine2DReference("DIVEd_2D", 2.7, "eixo_curto", undefined)).not.toBeNull();
+    for (const age of [undefined, null, "adulto", "1–2 anos", "1–2 meses", "11 meses", "−3 anos"]) {
+      expect(getCanine2DReference("DIVEd_2D", 2.7, "eixo_curto", age)).toBeNull();
+    }
+    expect(getCanine2DReference("DIVEd_2D", 2.7, "eixo_curto", "1 ano")).not.toBeNull();
   });
 });

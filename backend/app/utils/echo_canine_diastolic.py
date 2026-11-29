@@ -1,8 +1,8 @@
 """Method-specific canine diastolic evidence without inventing normal limits.
 
-Only the published PW E RI95% has individual bounds. Other cohorts provide
-means/SD, never mean +/- 2 SD, diagnostic cutoffs, or an automatic grade.
-An explicit exam-level protocol confirms the acquisition/population domain.
+The published PW E RI95% remains neutral until its controls' age domain is
+reconciled. Other cohorts provide means/SD, never calculated individual bounds.
+Acquisition confirmation does not substitute for current patient age/weight.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from app.utils.echo_reference_population import reference_population_issue
 from app.utils.echo_diastolic_aliases import normalize_echo_diastolic_aliases
 from app.utils.referencia_eco_defaults import normalizar_especie_referencia
 
@@ -68,7 +69,7 @@ def _fusion(text: str, note: str) -> dict[str, Any]:
     return {**FUSION, "text": text, "kind": "uninterpretable", "statistic": "", "note": note}
 
 
-def canine_diastolic_references(measurements: Mapping[str, Any], species: Any) -> dict[str, dict[str, Any]]:
+def canine_diastolic_references(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None) -> dict[str, dict[str, Any]]:
     """Return only explicitly confirmed evidence, independent of a weight catalog.
 
     Method enums confirm the technique and study population; no method is
@@ -85,9 +86,9 @@ def canine_diastolic_references(measurements: Mapping[str, Any], species: Any) -
     separated = measurements.get("Diastolica_ondas") == "separadas"
     if method in PW_METHODS and separated and "Onda_E" in references:
         references["Onda_E"] = {
-            **CHOMPOOSAN, "text": "IR95%: 0,51-1,10 m/s", "kind": "reference_interval",
-            "statistic": "reference_interval_95", "min": 0.51, "max": 1.10,
-            "note": "120 cães saudáveis de 19 raças, não sedados, sem medicação cardioativa; Doppler pulsado apical de 4 câmaras, nas pontas mitrais; ondas separadas; FC observada 55-171 bpm",
+            **CHOMPOOSAN, "text": "IR95%: 0,51-1,10 m/s", "kind": "descriptive",
+            "statistic": "reference_interval_95",
+            "note": "120 cães saudáveis de 19 raças, não sedados, sem medicação cardioativa; Doppler pulsado apical de 4 câmaras, nas pontas mitrais; ondas separadas; FC observada 55-171 bpm. Domínio etário dos controles não reconciliado; consulta do RI publicado sem limites aplicáveis e sem classificação automática. Não é média ± DP nem determina diagnóstico.",
         }
     if method == PEREIRA_METHOD:
         cohort = "40 cães saudáveis não sedados, 2-6 anos, 4,2-37,4 kg; Doppler pulsado apical nas pontas mitrais; média ± DP, sem intervalo individual"
@@ -127,6 +128,17 @@ def canine_diastolic_references(measurements: Mapping[str, Any], species: Any) -
         }.items():
             if key in references:
                 references[key] = _description(text, WESS, cohort)
+    domains = {
+        PEREIRA["doi"]: {"min_age_months": 24, "max_age_months": 72, "min_weight_kg": 4.2, "max_weight_kg": 37.4},
+        CHOI["doi"]: {"min_age_months": 12, "max_age_months": 115.2, "min_weight_kg": 1.3, "max_weight_kg": 14},
+        WESS["doi"]: {"min_age_months": 12, "max_age_months": 168, "min_weight_kg": 3, "max_weight_kg": 55},
+    }
+    for key, reference in list(references.items()):
+        domain = domains.get(reference.get("doi"))
+        issue = reference_population_issue(age=age, weight_kg=weight_kg, **domain) if domain else None
+        if issue:
+            references[key] = {"text": "", "source": "", "doi": "", "statistic": "", "bibliography": "",
+                               "kind": "unconfirmed", "note": f"{reference['source']}: {issue}"}
     if measurements.get("Diastolica_ondas") == "fundidas":
         for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"):
             references[key] = _fusion("Fusão E/A: sem comparação", "Componente transmitral E não individualizado; interpretar o conjunto do exame")
@@ -136,14 +148,17 @@ def canine_diastolic_references(measurements: Mapping[str, Any], species: Any) -
     return references
 
 
-def canine_diastolic_notes(measurements: Mapping[str, Any], species: Any) -> list[str]:
-    references = canine_diastolic_references(measurements, species)
+def canine_diastolic_notes(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None) -> list[str]:
+    references = canine_diastolic_references(measurements, species, age=age, weight_kg=weight_kg)
     if not references:
         return []
     notes: list[str] = []
-    if references.get("Onda_E", {}).get("kind") == "reference_interval":
-        notes.append("Onda E: IR95% de Chompoosan et al. (2022), controles saudáveis de 120 cães de 19 raças, não sedados e sem medicação cardioativa; Doppler pulsado apical de 4 câmaras, amostra nas pontas mitrais, ondas separadas e FC no domínio observado de 55-171 bpm.")
-    if any(ref["kind"] == "descriptive" for ref in references.values()):
+    notes.extend(dict.fromkeys(ref["note"] for ref in references.values()
+                              if ref.get("kind") == "unconfirmed" and
+                              ("população adotada" in ref.get("note", "") or "confirmar a população do estudo" in ref.get("note", ""))))
+    if references.get("Onda_E", {}).get("doi") == CHOMPOOSAN["doi"]:
+        notes.append("Onda E: IR95% de Chompoosan et al. (2022), controles saudáveis de 120 cães de 19 raças, não sedados e sem medicação cardioativa; Doppler pulsado apical de 4 câmaras, amostra nas pontas mitrais, ondas separadas e FC no domínio observado de 55-171 bpm. Domínio etário dos controles não reconciliado: consulta do RI sem classificação automática e sem limites individuais aplicáveis.")
+    if any(ref.get("statistic") == "mean_sd" for ref in references.values()):
         notes.append("Diastólica: dados de consulta expressos como média ± DP, conforme técnica e população dos estudos; não constituem limites individuais de normalidade. Interpretar com idade, frequência cardíaca e demais achados.")
     for source, note in (
         (PEREIRA, "Pereira et al. (2009): 40 cães saudáveis não sedados, 2-6 anos e 4,2-37,4 kg. No estudo, o fluxo transmitral foi medido por Doppler pulsado apical de 4 câmaras, nas pontas mitrais, com ondas separadas; o TRIV foi obtido do fim do fluxo aórtico ao início mitral em vista apical de 5 câmaras."),

@@ -44,7 +44,7 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
         self.engine.dispose()
 
     def test_loader_sends_only_published_ranges_and_no_raw_or_candidate_catalog(self) -> None:
-        context = load_echo_reference_context(self.db, species="Canina", weight_kg=10)
+        context = load_echo_reference_context(self.db, species="Canina", weight_kg=10, age="3 anos")
         ranges = context["ranges"]
         self.assertNotIn("DIVEd", ranges)
         self.assertNotIn("Vmax_aorta", ranges)
@@ -142,7 +142,7 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
                 self.assertNotIn("TAPSE", context["ranges"])
         measurements = {"TAPSE": "12", "TAPSE_metodo": "modo_m_apical"}
         context = load_echo_reference_context(
-            self.db, species="Canina", weight_kg=10, current_measurements=measurements,
+            self.db, species="Canina", weight_kg=10, age="3 anos", current_measurements=measurements,
         )
         self.assertEqual(context["ranges"]["TAPSE"]["doi"], "10.1016/j.jvc.2014.10.003")
         self.assertEqual(context["ranges"]["TAPSE"]["min_weight_kg"], 3.0)
@@ -153,12 +153,12 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
         for method in ("", "outro"):
             with self.subTest(method=method):
                 context = load_echo_reference_context(
-                    self.db, species="Felina", weight_kg=4,
+                    self.db, species="Felina", weight_kg=4, age="3 anos",
                     current_measurements={"AE_Ao": "1.46", "AE_Ao_metodo": method},
                 )
                 self.assertNotIn("AE_Ao", context["ranges"])
         context = load_echo_reference_context(
-            self.db, species="Felina", weight_kg=4,
+            self.db, species="Felina", weight_kg=4, age="3 anos",
             current_measurements={"AE_Ao": "1.46", "AE_Ao_metodo": "2d_eixo_curto_diastole_inicial"},
         )
         self.assertEqual(context["ranges"]["AE_Ao"]["max"], 1.43)
@@ -194,7 +194,7 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
         self.assertNotIn("reference", safe_measurement_context(
             measurements, species="Canina", reference_context=stale_context,
         )["TAPSE"])
-        sourced_context = {"patient_weight_kg": 10, "ranges": {"TAPSE": {
+        sourced_context = {"patient_age": "3 anos", "patient_weight_kg": 10, "ranges": {"TAPSE": {
             "min": 9.2, "max": 14.7, "unit": "mm", "source": "Visser et al. 2015",
             "doi": "10.1016/j.jvc.2014.10.003", "statistic": "prediction_interval_95",
         }}}
@@ -228,7 +228,7 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
                          "max_weight_kg": max_weight}
             for weight in (None, float("nan"), float("inf"), min_weight - 0.1, max_weight + 0.1, 100):
                 with self.subTest(species=species, key=key, weight=weight):
-                    context = {"patient_weight_kg": weight, "ranges": {key: reference}}
+                    context = {"patient_age": "3 anos", "patient_weight_kg": weight, "ranges": {key: reference}}
                     self.assertEqual(safe_reference_context(
                         context, current_measurements=measurements, species=species,
                     )["ranges"], {})
@@ -237,11 +237,22 @@ class AIEchoReferenceSafetyTest(unittest.TestCase):
                     )[key])
             for weight in (min_weight, max_weight):
                 with self.subTest(species=species, key=key, weight=weight):
-                    context = {"patient_weight_kg": weight, "ranges": {key: reference}}
+                    context = {"patient_age": "3 anos", "patient_weight_kg": weight, "ranges": {key: reference}}
                     safe = safe_reference_context(context, current_measurements=measurements, species=species)
                     self.assertIn(key, safe["ranges"])
                     self.assertEqual(safe["ranges"][key]["min_weight_kg"], min_weight)
                     self.assertEqual(safe["ranges"][key]["max_weight_kg"], max_weight)
+
+    def test_stale_adult_source_does_not_override_unknown_or_juvenile_age(self) -> None:
+        measurements = {"TAPSE": "12", "TAPSE_metodo": "modo_m_apical"}
+        for age in (None, "3 meses", "idade incerta", "1–2 meses"):
+            with self.subTest(age=age):
+                context = load_echo_reference_context(self.db, species="Canina", weight_kg=10,
+                    age="3 anos", current_measurements=measurements)
+                self.assertIn("TAPSE", context["ranges"])
+                context["patient_age"] = age
+                self.assertEqual(safe_reference_context(context, current_measurements=measurements, species="Canina")["ranges"], {})
+                self.assertNotIn("reference", safe_measurement_context(measurements, species="Canina", reference_context=context)["TAPSE"])
 
 
 class AIEchoDiastolicReviewSafetyTest(unittest.TestCase):

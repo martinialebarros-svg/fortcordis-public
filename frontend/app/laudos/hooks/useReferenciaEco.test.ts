@@ -13,17 +13,6 @@ beforeEach(() => {
 });
 
 describe("useReferenciaEco", () => {
-  it.each(["Canina", "Dog", " Cão ", "cães", "Cachorro", "canine"])("compara 2D de aliases caninos exatos sem mudar a fonte: %s", (species) => {
-    const reference = { id: 1, especie: species, peso_kg: 13.6, patient_age: "2 anos" } as ReferenciaEco;
-    const before = { ...reference };
-    const rows = compararMedidasComReferencia({ DIVEd_2D: "33.53", DIVES_2D: "22.87" }, reference, "eixo_curto", 13.6);
-    expect(rows.DIVEd_2D).toMatchObject({ referencia_min: 26.01, referencia_max: 36.73, status: "normal" });
-    expect(reference).toEqual(before);
-  });
-  it.each(["CaninaXYZ", "Caninoide", "Dogfish", "Felina"])("não atribui intervalo canino 2D à espécie %s", (species) => {
-    const rows = compararMedidasComReferencia({ DIVEd_2D: "33.53" }, { id: 1, especie: species, peso_kg: 13.6 } as ReferenciaEco, "eixo_curto", 13.6);
-    expect(rows.DIVEd_2D).toMatchObject({ referencia_min: null, referencia_max: null, status: "nao_avaliado" });
-  });
   it.each(["Gato", "Cat", "Felino", " Feline "])("consulta aliases felinos pelo catálogo canônico: %s", async (species) => {
     const { result } = renderHook(() => useReferenciaEco());
     await act(async () => { await result.current.buscarReferencia(species, 5.6); });
@@ -97,7 +86,7 @@ describe("useReferenciaEco", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.getFaixaReferencia("vmax_ao")).toBe("-");
     expect(result.current.interpretarMedida(1.2, "vmax_ao").status).toBe("nao_avaliado");
-    expect(result.current.interpretarMedida(30, "lvid_d").mensagem).toBe("Dentro da faixa");
+    expect(result.current.interpretarMedida(30, "lvid_d")).toMatchObject({ status: "nao_avaliado", mensagem: "Sem referência" }); // Legacy hook has no patient age.
   });
 });
 
@@ -105,6 +94,7 @@ const referenciaCanina: ReferenciaEco = {
   id: 1,
   especie: "Canina",
   peso_kg: 10,
+  patient_age: "4 anos",
   ef_min: 55,
   ef_max: 80,
   fs_min: 28,
@@ -113,6 +103,15 @@ const referenciaCanina: ReferenciaEco = {
 };
 
 describe("compararMedidasComReferencia", () => {
+  it("mantém a comparação 2D neutra sem idade adulta explícita mesmo com vista e peso", () => {
+    const comparisons = compararMedidasComReferencia(
+      { DIVEd_2D: "33.53", DIVES_2D: "22.87" },
+      { ...referenciaCanina, patient_age: undefined }, "eixo_curto", 13.6,
+    );
+    for (const key of ["DIVEd_2D", "DIVES_2D"]) {
+      expect(comparisons[key]).toMatchObject({ referencia_min: null, referencia_max: null, status: "nao_avaliado" });
+    }
+  });
   it.each(["Gato", "Cat", "Felino", " Feline "])("não classifica faixas diastólicas legadas com ondas fundidas para %s", (species) => {
     const reference: ReferenciaEco = { id: 3, especie: species as ReferenciaEco["especie"], peso_kg: 5.5,
       mv_e_min: .5, mv_e_max: 1.1, mv_ea_min: .8, mv_ea_max: 2,
@@ -126,19 +125,19 @@ describe("compararMedidasComReferencia", () => {
   });
 
   it("suspende cores de faixas diastólicas felinas legadas e mantém estatísticas em m/s", () => {
-    const legacy: ReferenciaEco = { id: 1, especie: "Felina", peso_kg: 5.5, mv_e_min: .5, mv_e_max: 1.1, tdi_e_min: 1, tdi_e_max: 20 };
+    const legacy: ReferenciaEco = { id: 1, especie: "Felina", peso_kg: 5.5, patient_age: "4 anos", mv_e_min: .5, mv_e_max: 1.1, tdi_e_min: 1, tdi_e_max: 20 };
     const measurements = { Onda_E: "1.08", e_doppler: "0.16", Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "separadas", TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" };
     const comparisons = compararMedidasComReferencia(measurements, legacy, "", 5.6);
     expect(comparisons.Onda_E).toMatchObject({ status: "nao_avaliado", referencia_min: null, referencia_texto: "0,70 ± 0,14 m/s" });
     expect(comparisons.e_doppler).toMatchObject({ status: "nao_avaliado", valor_medido: "0.16", referencia_texto: "0,11 ± 0,03 m/s" });
     expect(compararMedidasComReferencia({ Onda_E: "1.08" }, legacy, "", 5.6).Onda_E.status).toBe("nao_avaliado");
-    const legacyComparison = compararMedidasDiastolicasFelinas({ MV_E: "0.8", ...measurements }, "Felina");
+    const legacyComparison = compararMedidasDiastolicasFelinas({ MV_E: "0.8", ...measurements }, "Felina", { age: "4 anos", weightKg: 5.6 });
     expect(legacyComparison.Onda_E).toMatchObject({ valor_medido: "1.08", referencia_texto: "0,70 ± 0,14 m/s" });
     expect(legacyComparison).not.toHaveProperty("MV_E");
   });
   it("compara AE/Ao felino com intervalo por peso apenas após confirmar aquisição", () => {
     const feline: ReferenciaEco = {
-      id: 2, especie: "Felina", peso_kg: 4,
+      id: 2, especie: "Felina", peso_kg: 4, patient_age: "4 anos",
       range_metadata: { la_ao: {
         status: "requires_method", source: "Häggström et al. 2016", statistic: "PI95",
         candidate_min: 0.89, candidate_max: 1.42, min_weight_kg: 1.5, max_weight_kg: 11,
@@ -287,15 +286,15 @@ describe("compararMedidasComReferencia", () => {
 
 describe("canine diastolic statistical comparison", () => {
   const protocol = { Diastolica_metodo: "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo", Diastolica_ondas: "separadas", TDI_metodo: "canino_pw_anel_septal_choi", TDI_ondas: "separadas" };
-  it.each([["0.50", "diminuido"], ["0.51", "normal"], ["1.10", "normal"], ["1.11", "aumentado"]])
-    ("compares only the actual E interval with inclusive boundaries: %s", (E, status) => {
-      const comparisons = compararMedidasDiastolicas({ Onda_E: E, ...protocol }, "Dog");
-      expect(comparisons.Onda_E).toMatchObject({ status, referencia_min: .51, referencia_max: 1.1, referencia_tipo: "reference_interval", estatistica: "reference_interval_95" });
+  it.each(["0.50", "0.51", "1.10", "1.11"])
+    ("keeps the published E interval neutral because control age is unverified: %s", (E) => {
+      const comparisons = compararMedidasDiastolicas({ Onda_E: E, ...protocol }, "Dog", { age: "4 anos", weightKg: 10 });
+      expect(comparisons.Onda_E).toMatchObject({ status: "nao_avaliado", referencia_min: null, referencia_max: null, referencia_tipo: "descriptive", estatistica: "reference_interval_95", referencia_texto: "IR95%: 0,51-1,10 m/s" });
       expect(comparisons.Onda_E.interpretacao).not.toMatch(/disfunção|anormal|normalidade clínica/);
     });
   it("keeps descriptive populations neutral even for values far from the mean", () => {
     const raw = { Onda_E: ".8", Onda_A: "5", E_A: "15", TD: "300", TRIV: "5", e_doppler: "1", a_doppler: "2", E_E_linha: "50", doppler_tecidual_relacao: "8", ...protocol };
-    const comparisons = compararMedidasDiastolicas(raw, "Cão");
+    const comparisons = compararMedidasDiastolicas(raw, "Cão", { age: "4 anos", weightKg: 10 });
     for (const [key, comparison] of Object.entries(comparisons)) {
       if (key === "Onda_E") continue;
       expect(comparison).toMatchObject({ status: "nao_avaliado", referencia_min: null, referencia_max: null, referencia_tipo: "descriptive", estatistica: "mean_sd" });
@@ -306,7 +305,7 @@ describe("canine diastolic statistical comparison", () => {
     const reference = { id: 1, especie: "Canina", peso_kg: 10, mv_e_min: .2, mv_e_max: 2, mv_a_min: .1, mv_a_max: 1 } as ReferenciaEco;
     const measurements = { Onda_E: ".8", Onda_A: ".5" };
     expect(compararMedidasComReferencia(measurements, reference).Onda_E).toMatchObject({ status: "nao_avaliado", referencia_tipo: "unconfirmed", referencia_min: null });
-    expect(compararMedidasComReferencia({ ...measurements, ...protocol }, reference).Onda_E.referencia_min).toBe(.51);
+    expect(compararMedidasComReferencia({ ...measurements, ...protocol }, reference).Onda_E).toMatchObject({ referencia_min: null, referencia_max: null, status: "nao_avaliado", referencia_texto: "IR95%: 0,51-1,10 m/s" });
     expect(compararMedidasDiastolicas({ ...measurements, ...protocol, Diastolica_ondas: "fundidas" }, "Cão").Onda_E)
       .toMatchObject({ valor_medido: "Não mensurável", referencia_tipo: "uninterpretable", status: "nao_avaliado" });
     expect(compararMedidasDiastolicasFelinas(measurements, "Canina")).toEqual({});
@@ -324,7 +323,7 @@ describe("compatibilidade dos aliases nos cartões diastólicos", () => {
       TDI_metodo: species === "Canina" ? "canino_pw_anel_septal_choi" : "felino_pw_anel_lateral", TDI_ondas: "separadas" };
   }
   function catalog(species: string): ReferenciaEco {
-    return { ...referenciaCanina, especie: species as ReferenciaEco["especie"], mv_e_min: .1, mv_e_max: 3,
+    return { ...referenciaCanina, patient_age: undefined, especie: species as ReferenciaEco["especie"], mv_e_min: .1, mv_e_max: 3,
       mv_a_min: .1, mv_a_max: 3, mv_ea_min: .1, mv_ea_max: 3, mv_dt_min: 1, mv_dt_max: 200,
       ivrt_min: 1, ivrt_max: 200, tdi_e_min: 1, tdi_e_max: 30, tdi_a_min: 1, tdi_a_max: 30 };
   }

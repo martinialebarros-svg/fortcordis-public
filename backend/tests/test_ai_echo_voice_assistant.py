@@ -1580,14 +1580,15 @@ class AIEchoVoiceAssistantTest(unittest.TestCase):
             patch.object(ai_echo_providers, "OpenAI", return_value=fake_client),
         ):
             provider = ai_echo_providers.OpenAIClinicalStructuringProvider()
-            for weight, expected in ((100, False), (10, True), (None, False)):
-                with self.subTest(weight=weight):
+            for weight, age, expected in ((100, "3 anos", False), (10, "3 anos", True), (None, "3 anos", False),
+                                          (10, None, False), (10, "3 meses", False)):
+                with self.subTest(weight=weight, age=age):
                     provider.structure(
                         transcript="TAPSE aferido.", phrase_preferences=[], safety_user_id=7,
                         current_measurements=measurements,
-                        exam_context={"species": "Canina", "weight_kg": weight},
+                        exam_context={"species": "Canina", "weight_kg": weight, "age": age},
                         reference_context={"species": "Canina", "patient_weight_kg": weight,
-                                           "ranges": {"TAPSE": reference}},
+                                           "patient_age": age, "ranges": {"TAPSE": reference}},
                     )
                     prompt = json.loads(fake_client.responses.parse.call_args.kwargs["input"])
                     self.assertEqual("TAPSE" in prompt["reference_context"]["ranges"], expected)

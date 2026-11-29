@@ -16,7 +16,7 @@ describe("evidência descritiva diastólica felina", () => {
     ("não reatribui confirmação antiga à vista apical: %s", (method) => {
       const raw = { ...skar, ...protocol, Diastolica_metodo: method };
       const before = { ...raw };
-      const references = felineDiastolicReferences(raw, "Gato");
+      const references = felineDiastolicReferences(raw, "Gato", { age: "3 anos", weightKg: 4 });
       for (const key of ["Onda_E", "Onda_A", "E_A", "TD", "E_E_linha"]) {
         expect(references[key]).toMatchObject({ kind: "unconfirmed", source: "", doi: "" });
         expect(references[key].note).toContain("vista apical");
@@ -37,7 +37,7 @@ describe("evidência descritiva diastólica felina", () => {
       ];
       for (const recorded of states) {
         const before = { ...recorded };
-        expect(felineDiastolicReferences(recorded, species)).toEqual(felineDiastolicReferences(recorded, "Felina"));
+        expect(felineDiastolicReferences(recorded, species, { age: "3 anos", weightKg: 4 })).toEqual(felineDiastolicReferences(recorded, "Felina", { age: "3 anos", weightKg: 4 }));
         expect(recorded).toEqual(before);
       }
     });
@@ -45,7 +45,7 @@ describe("evidência descritiva diastólica felina", () => {
   it.each(parityCases)("mantém a mesma evidência clínica da consulta e do PDF: $id", (testCase) => {
     const recorded: Record<string, string> = { ...parityFixture.measurements, ...testCase.protocol };
     const before = { ...recorded };
-    const refs = felineDiastolicReferences(recorded, testCase.species);
+    const refs = felineDiastolicReferences(recorded, testCase.species, { age: "3 anos", weightKg: 4 });
     // Fusion bibliography/wording belongs to the view. Clinical numerical
     // descriptions, statistics, and publication identifiers are shared.
     const actual = Object.fromEntries(Object.entries(refs).map(([key, ref]) => [key, {
@@ -70,15 +70,15 @@ describe("evidência descritiva diastólica felina", () => {
     }
   });
   it("não transfere fontes felinas a cães ou espécies desconhecidas", () => {
-    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Canina")).toEqual({});
-    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Cattle")).toEqual({});
-    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Catfish")).toEqual({});
-    expect(felineDiastolicReferences({ ...skar, ...protocol }, "feliniforme")).toEqual({});
+    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Canina", { age: "3 anos", weightKg: 4 })).toEqual({});
+    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Cattle", { age: "3 anos", weightKg: 4 })).toEqual({});
+    expect(felineDiastolicReferences({ ...skar, ...protocol }, "Catfish", { age: "3 anos", weightKg: 4 })).toEqual({});
+    expect(felineDiastolicReferences({ ...skar, ...protocol }, "feliniforme", { age: "3 anos", weightKg: 4 })).toEqual({});
   });
   it("exige confirmação e não fabrica limites individuais a partir de média/DP", () => {
-    const unknown = felineDiastolicReferences(skar, "Felina");
+    const unknown = felineDiastolicReferences(skar, "Felina", { age: "3 anos", weightKg: 4 });
     expect(unknown.Onda_E).toMatchObject({ kind: "unconfirmed", text: "—" });
-    const refs = felineDiastolicReferences({ ...skar, ...protocol }, "Felina");
+    const refs = felineDiastolicReferences({ ...skar, ...protocol }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(refs.Onda_E).toMatchObject({ text: "0,70 ± 0,14 m/s", statistic: "mean_sd", kind: "descriptive" });
     expect(refs.Onda_E).not.toHaveProperty("min");
     expect(refs.E_A.text).toBe("1,12 ± 0,22");
@@ -87,46 +87,46 @@ describe("evidência descritiva diastólica felina", () => {
     expect(refs.E_TRIV.kind).toBe("unconfirmed");
   });
   it("usa TRIV e TD da fonte correspondente ao fim do fluxo aórtico", () => {
-    const refs = felineDiastolicReferences({ ...skar, ...protocol, Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_fim_fluxo" }, "Felina");
+    const refs = felineDiastolicReferences({ ...skar, ...protocol, Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_fim_fluxo" }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(refs.TRIV).toMatchObject({ text: "68,75 ± 19,14 ms", source: "Soares et al. (2005)" });
     expect(refs.TD.text).toBe("72,29 ± 9,56 ms");
   });
   it("distingue fusão E/A de e'/a' e preserva velocidades e medidas originais", () => {
     const recorded = { ...skar, ...protocol, Diastolica_ondas: "fundidas" };
     const before = { ...recorded };
-    const refs = felineDiastolicReferences(recorded, "Felina");
+    const refs = felineDiastolicReferences(recorded, "Felina", { age: "3 anos", weightKg: 4 });
     for (const key of ["Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"]) expect(refs[key].kind).toBe("uninterpretable");
     expect(refs.TRIV.kind).toBe("descriptive");
     expect(refs.e_doppler).toMatchObject({ text: "0,11 ± 0,03 m/s", kind: "descriptive" });
     expect(recorded).toEqual(before);
   });
   it("distingue TDI lateral/septal, mantém m/s e bloqueia E/e' sem separação transmitral", () => {
-    const lateral = felineDiastolicReferences({ ...skar, ...protocol }, "Felina");
+    const lateral = felineDiastolicReferences({ ...skar, ...protocol }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(lateral.E_E_linha.text).toBe("7,8 ± 2,92");
     expect(lateral.e_doppler.note).toContain("20 gatos saudáveis, não sedados");
     expect(lateral.e_doppler.doi).toBe("10.1186/s12917-020-02557-3");
     expect(lateral.a_doppler.text).toBe("0,08 ± 0,03 m/s");
     expect(lateral.doppler_tecidual_relacao.text).toBe("1,33 ± 0,31");
-    const septal = felineDiastolicReferences({ ...skar, ...protocol, TDI_metodo: "felino_pw_anel_septal" }, "Felina");
+    const septal = felineDiastolicReferences({ ...skar, ...protocol, TDI_metodo: "felino_pw_anel_septal" }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(septal.e_doppler.text).toBe("0,075 ± 0,026 m/s");
     expect(septal.doppler_tecidual_relacao).toMatchObject({ text: "—", kind: "unconfirmed", statistic: "", source: "", doi: "" });
     expect(septal.doppler_tecidual_relacao.note).toContain("Sem comparador septal reconciliado");
     expect(septal.E_E_linha.text).toBe("8,7 ± 1,7");
     expect(septal.e_doppler.note).toContain("1–3 anos");
     expect(septal.e_doppler.source).toBe("Ward et al. (2012)");
-    expect(felineDiastolicReferences({ ...skar, ...protocol, Diastolica_ondas: "" }, "Felina").E_E_linha.kind).toBe("unconfirmed");
-    expect(felineDiastolicReferences({ ...skar, ...protocol, Diastolica_metodo: "outro" }, "Felina").E_E_linha.kind).toBe("unconfirmed");
-    const fusedTDI = felineDiastolicReferences({ ...skar, ...protocol, TDI_ondas: "fundidas" }, "Felina");
+    expect(felineDiastolicReferences({ ...skar, ...protocol, Diastolica_ondas: "" }, "Felina", { age: "3 anos", weightKg: 4 }).E_E_linha.kind).toBe("unconfirmed");
+    expect(felineDiastolicReferences({ ...skar, ...protocol, Diastolica_metodo: "outro" }, "Felina", { age: "3 anos", weightKg: 4 }).E_E_linha.kind).toBe("unconfirmed");
+    const fusedTDI = felineDiastolicReferences({ ...skar, ...protocol, TDI_ondas: "fundidas" }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(fusedTDI.Onda_E.kind).toBe("descriptive");
     expect(fusedTDI.e_doppler.kind).toBe("uninterpretable");
     expect(fusedTDI.E_E_linha.kind).toBe("uninterpretable");
   });
   it("suporta aliases antigos e rejeita valores ausentes e não finitos", () => {
-    const refs = felineDiastolicReferences({ MV_E: "0,8", IVRT: "40", ...protocol }, "Felina");
+    const refs = felineDiastolicReferences({ MV_E: "0,8", IVRT: "40", ...protocol }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(refs.Onda_E.kind).toBe("descriptive");
     expect(refs.TRIV.kind).toBe("descriptive");
-    expect(felineDiastolicReferences({ Onda_E: "Infinity", Onda_A: "", TD: "-1", ...protocol }, "Felina")).toEqual({});
-    const fusedWithoutValues = felineDiastolicReferences({ Diastolica_ondas: "fundidas", TDI_ondas: "fundidas" }, "Felina");
+    expect(felineDiastolicReferences({ Onda_E: "Infinity", Onda_A: "", TD: "-1", ...protocol }, "Felina", { age: "3 anos", weightKg: 4 })).toEqual({});
+    const fusedWithoutValues = felineDiastolicReferences({ Diastolica_ondas: "fundidas", TDI_ondas: "fundidas" }, "Felina", { age: "3 anos", weightKg: 4 });
     expect(Object.keys(fusedWithoutValues)).toHaveLength(9);
     expect(Object.values(fusedWithoutValues).every((ref) => ref.kind === "uninterpretable")).toBe(true);
   });

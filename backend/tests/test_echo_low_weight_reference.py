@@ -44,7 +44,7 @@ class LowWeightReferenceTest(unittest.TestCase):
 
     def test_valid_custom_row_is_not_replaced_by_a_model(self):
         row = {"especie": "Canina", "peso_kg": 2.5, "lvid_d_min": 16, "lvid_d_max": 24}
-        result = select_echo_reference([row], peso_kg=2.5)
+        result = select_echo_reference([row], peso_kg=2.5, idade="3 anos")
         self.assertEqual((result["lvid_d_min"], result["lvid_d_max"]), (16, 24))
         self.assertEqual(result["range_metadata"]["lvid_d"]["status"], "catalog")
 

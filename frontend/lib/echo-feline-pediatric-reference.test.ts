@@ -18,7 +18,7 @@ describe("coorte pediátrica felina sem limites automáticos", () => {
   it("usa as colunas RI do suplemento, com cm convertidos em mm e fonte correta", () => {
     const reference = felinePediatricReference("Gato", 1.2, "3 meses", protocol)!;
     expect(reference).toMatchObject({ doi: "10.1177/1098612X20946461", min_age_weeks: 6, max_age_weeks: 16 });
-    expect(Object.keys(reference.ranges)).toHaveLength(18);
+    expect(Object.keys(reference.ranges)).toHaveLength(19);
     const expected = { DIVEd: [8.6, 15.3], DIVES: [2.8, 8.4], SIVd: [2.1, 4.5], SIVs: [3.7, 7.2],
       PLVEd: [2, 4.5], PLVES: [3.8, 7.4], DeltaD_FS: [36.6, 68.6], Aorta: [4.7, 7.8],
       Atrio_esquerdo: [6.3, 10.6], AE_Ao: [1.12, 1.63], Vmax_aorta: [0.72, 1.39], Vmax_pulmonar: [0.53, 1.35] };
@@ -130,8 +130,11 @@ describe("idade pediátrica estrita", () => {
     const selected = selectEchoReferenceFromCatalog([], 4, "Felina", age);
     expect(selected?.pediatric_reference?.patient_age_weeks).toBeNull();
   });
-  it("faixa inteiramente adulta não ativa a guarda pediátrica", () => {
-    expect(resolve(adultCatalog, "1–2 anos").pediatric_reference).toBeUndefined();
-    expect(resolve(adultCatalog, "1–2 anos").lvid_d_min).toBe(10.2);
+  it("faixa inteiramente adulta não vira pediatria, mas não comprova idade precisa do catálogo", () => {
+    const result = resolve(adultCatalog, "1–2 anos");
+    expect(result.pediatric_reference).toBeUndefined();
+    expect(result.lvid_d_min).toBeNull();
+    expect(result.catalog_ranges?.lvid_d?.min).toBe(10.2);
+    expect(result.range_metadata?.lvid_d?.status).toBe("unavailable");
   });
 });

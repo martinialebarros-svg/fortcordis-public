@@ -18,6 +18,37 @@ vi.mock("../hooks/useReferenciaEco", async () => ({
 }));
 
 describe("identificação da referência ecocardiográfica", () => {
+  it.each(["Canina", "Dog", "Cão", "cachorro"])("oferece confirmação explícita de AE/Ao para a espécie literal %s", (species) => {
+    const change = vi.fn(); const raw = Object.freeze({ AE_Ao: "1.41" });
+    const props = { especie: species, medidas: raw, onMedidaChange: change };
+    const view = render(<ReferenciaComparison {...props} />);
+    const selector = screen.getByLabelText("Método de obtenção de AE/Ao");
+    expect(selector).toHaveAttribute("id", "metodo-ae-ao-canino");
+    expect(selector).toHaveValue(""); expect(change).not.toHaveBeenCalled();
+    fireEvent.change(selector, { target: { value: "2d_eixo_curto_diastole_inicial_sueco" } });
+    expect(change).toHaveBeenCalledExactlyOnceWith("AE_Ao_metodo", "2d_eixo_curto_diastole_inicial_sueco");
+    view.rerender(<ReferenciaComparison {...props} medidas={{ ...raw, AE_Ao_metodo: "2d_eixo_curto_diastole_inicial_sueco" }} />);
+    expect(screen.getByLabelText("Método de obtenção de AE/Ao")).toHaveValue("2d_eixo_curto_diastole_inicial_sueco");
+    expect(props.especie).toBe(species); expect(raw).toEqual({ AE_Ao: "1.41" });
+  });
+
+  it.each(["CaninaXYZ", "Dogfish", "Felina", "Gato", "Cat", "Equina"])("não oferece a aquisição canina de AE/Ao à espécie %s", (species) => {
+    const change = vi.fn();
+    render(<ReferenciaComparison especie={species} medidas={{ AE_Ao: "1.41" }} onMedidaChange={change} />);
+    expect(document.querySelector("#metodo-ae-ao-canino")).toBeNull();
+    expect(screen.queryByRole("option", { name: /Método sueco/ })).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it.each(["Dog", "Cão", "cachorro"])("mantém o índice normalizado atual ao comparar referências de %s", async (species) => {
+    compararMedidas.mockClear(); compararMedidas.mockImplementationOnce(compararMedidasComReferencia);
+    buscarReferencia.mockResolvedValueOnce({ id: 1, especie: "Canina", peso_kg: 10 });
+    const raw = { DIVEd: "30", DIVEd_normalizado: "0.9" };
+    render(<ReferenciaComparison especie={species} peso={10} medidas={raw} onMedidaChange={vi.fn()} />);
+    await waitFor(() => expect(compararMedidas).toHaveBeenCalledWith(expect.objectContaining({ DIVEd: "30", DIVEd_normalizado: "1.52" }), expect.objectContaining({ especie: "Canina" }), "", 10));
+    expect(raw.DIVEd_normalizado).toBe("0.9");
+  });
+
   it("exibe o limite no cartão AE/Ao com método sueco e catálogo legado bloqueado", async () => {
     buscarReferencia.mockResolvedValueOnce({
       id: 1, especie: "Canina", peso_kg: 4, la_ao_min: 0.8, la_ao_max: 1.6,
@@ -130,7 +161,7 @@ describe("identificação da referência ecocardiográfica", () => {
   });
 
   it.each(["Gato", "Cat", "Felino", " Feline "])("oferece protocolo e mantém fusões independentes para %s", async (species) => {
-    render(<ReferenciaComparison especie={species} medidas={{ Onda_E: "1.08", E_A: "1.13", e_doppler: "0.16",
+    render(<ReferenciaComparison especie={species} peso={4} idade="4 anos" medidas={{ Onda_E: "1.08", E_A: "1.13", e_doppler: "0.16",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "fundidas",
       TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }} onMedidaChange={vi.fn()} />);
     expect(screen.getByLabelText("Ondas transmitrais E/A")).toHaveValue("fundidas");
@@ -159,7 +190,7 @@ describe("identificação da referência ecocardiográfica", () => {
   });
 
   it("exibe o caso Skar com fusão E/A e e' lateral separada sem cores de normalidade", async () => {
-    render(<ReferenciaComparison especie="Felina" medidas={{ Onda_E: "1.08", Onda_A: "0.95", E_A: "1.14", TD: "51", TRIV: "40", e_doppler: "0.16", E_E_linha: "6.75",
+    render(<ReferenciaComparison especie="Felina" peso={4} idade="4 anos" medidas={{ Onda_E: "1.08", Onda_A: "0.95", E_A: "1.14", TD: "51", TRIV: "40", e_doppler: "0.16", E_E_linha: "6.75",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "fundidas",
       TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }} onMedidaChange={vi.fn()} />);
     expect(await screen.findByText("0,11 ± 0,03 m/s")).toBeInTheDocument();
@@ -182,7 +213,7 @@ describe("identificação da referência ecocardiográfica", () => {
     compararMedidas.mockClear();
     function Example() {
       const [medidas, setMedidas] = useState({ DIVEd_2D: "33.53", DIVES_2D: "22.87" });
-      return <ReferenciaComparison especie="Canina" peso={13.6} medidas={medidas}
+      return <ReferenciaComparison especie="Canina" peso={13.6} idade="3 anos" medidas={medidas}
         onMedidaChange={(key, value) => setMedidas((current) => ({ ...current, [key]: value }))} />;
     }
     render(<Example />);
