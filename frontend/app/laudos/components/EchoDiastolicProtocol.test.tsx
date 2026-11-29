@@ -51,13 +51,13 @@ describe("canine protocol and real evidence comparison", () => {
     render(<EchoDiastolicProtocol especie={species} medidas={measured} onMedidaChange={vi.fn()} />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
-  it("uses real selectors, survives serialization/reload and keeps fusion domains independent without weight/catalogue", async () => {
+  it("uses real selectors, survives serialization/reload and keeps fusion domains independent with current age/weight and no catalogue", async () => {
     let live: Record<string, string> = {};
     function Example() {
       const [measurements, setMeasurements] = useState<Record<string, string>>(measured);
       live = measurements;
       return <>
-        <ReferenciaComparison especie="Cão" medidas={measurements}
+        <ReferenciaComparison especie="Cão" idade="5 anos" peso={10} medidas={measurements}
           onMedidaChange={(key, value) => setMeasurements((previous) => ({ ...previous, [key]: value }))} />
         <button onClick={() => setMeasurements(parseStoredEchoMeasurements(JSON.parse(JSON.stringify(measurements))))}>Recarregar registro sintético</button>
       </>;
@@ -69,8 +69,8 @@ describe("canine protocol and real evidence comparison", () => {
     fireEvent.change(screen.getByLabelText("Técnica e sítio do Doppler tecidual"), { target: { value: "canino_pw_anel_septal_choi" } });
     fireEvent.change(screen.getByLabelText("Ondas teciduais e'/a'"), { target: { value: "separadas" } });
     const interval = await screen.findByText("IR95%: 0,51-1,10 m/s");
-    expect(interval.closest("div.border")).toHaveClass("bg-blue-50");
-    expect(interval.closest("div.border")).toHaveTextContent("Intervalo de referência publicado");
+    expect(interval.closest("div.border")).toHaveClass("bg-white");
+    expect(interval.closest("div.border")).toHaveTextContent("Dados descritivos; sem classificação automática");
     const descriptive = await screen.findByText("0,0658 ± 0,0181 m/s");
     expect(descriptive.closest("div.border")).toHaveClass("bg-white");
     expect(descriptive.closest("div.border")).toHaveTextContent("Média ± DP publicada");

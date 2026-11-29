@@ -24,7 +24,7 @@ from app.services.ai_echo_context import load_echo_reference_context
 class ReferenciaEcoDefaultsTest(unittest.TestCase):
     def test_canine_m_mode_fs_uses_visser_only_for_matching_default_and_weight(self) -> None:
         result = aplicar_defaults_publicados_caninos({
-            "especie": "Canina", "peso_kg": 10, "fs_min": 25, "fs_max": 45,
+            "especie": "Canina", "peso_kg": 10, "patient_age": "3 anos", "fs_min": 25, "fs_max": 45,
             "ef_min": 50, "ef_max": 85,
         })
         self.assertEqual((result["fs_min"], result["fs_max"]), (20.7, 51.9))
@@ -36,7 +36,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
         for weight, minimum, maximum in ((2.5, 25, 45), (68, 25, 45), (10, 30, 50)):
             with self.subTest(weight=weight, minimum=minimum):
                 unsafe = aplicar_defaults_publicados_caninos({
-                    "especie": "Canina", "peso_kg": weight,
+                    "especie": "Canina", "peso_kg": weight, "patient_age": "3 anos",
                     "fs_min": minimum, "fs_max": maximum,
                 })
                 self.assertIsNone(unsafe["fs_min"])
@@ -46,7 +46,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
         for weight, upper in ((1.5, 62), (9.5, 63), (10.5, 63)):
             with self.subTest(weight=weight):
                 result = aplicar_defaults_publicados_caninos({
-                    "especie": "Felina", "peso_kg": weight,
+                    "especie": "Felina", "peso_kg": weight, "patient_age": "3 anos",
                     "fs_min": 28, "fs_max": upper,
                     "ef_min": 72, "ef_max": 85,
                 })
@@ -54,7 +54,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
                 self.assertIn("Häggström", result["fs_source"])
                 self.assertIsNone(result["ef_min"])
         unsupported = aplicar_defaults_publicados_caninos({
-            "especie": "Felina", "peso_kg": 5,
+            "especie": "Felina", "peso_kg": 5, "patient_age": "3 anos",
             "fs_min": 40, "fs_max": 62,
         })
         self.assertIsNone(unsupported["fs_min"])
@@ -70,7 +70,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
                 lvid_d_min=20, lvid_d_max=40,
             ))
             db.commit()
-            ranges = load_echo_reference_context(db, species="Canina", weight_kg=10)["ranges"]
+            ranges = load_echo_reference_context(db, species="Canina", weight_kg=10, age="3 anos")["ranges"]
             self.assertEqual(ranges["DeltaD_FS"]["min"], 20.7)
             self.assertNotIn("FE_Teicholz", ranges)
             self.assertNotIn("FE_Teicholz_2D", ranges)
@@ -122,6 +122,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
         referencia = aplicar_defaults_publicados_caninos(
             {
                 "especie": "Canina",
+                "patient_age": "3 anos",
                 "peso_kg": 6.0,
                 "tapse_min": None,
                 "tapse_max": None,
@@ -142,14 +143,14 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
         for peso in (2.0, 50.0):
             with self.subTest(peso=peso):
                 referencia = aplicar_defaults_publicados_caninos({
-                    "especie": "Canina", "peso_kg": peso,
+                    "especie": "Canina", "peso_kg": peso, "patient_age": "3 anos",
                     "tapse_min": None, "tapse_max": None,
                 })
                 self.assertIsNone(referencia["tapse_min"])
                 self.assertIsNone(referencia["tapse_max"])
 
         referencia_45_kg = aplicar_defaults_publicados_caninos({
-            "especie": "Canina", "peso_kg": 45.0,
+            "especie": "Canina", "peso_kg": 45.0, "patient_age": "3 anos",
             "tapse_min": None, "tapse_max": None,
         }, medidas={"TAPSE_metodo": "modo_m_apical"})
         self.assertEqual((referencia_45_kg["tapse_min"], referencia_45_kg["tapse_max"]), (14.8, 23.7))
@@ -158,6 +159,7 @@ class ReferenciaEcoDefaultsTest(unittest.TestCase):
         referencia = aplicar_defaults_publicados_caninos(
             {
                 "especie": "Canina",
+                "patient_age": "3 anos",
                 "peso_kg": 20.0,
                 "tapse_min": 1.0,
                 "tapse_max": 2.0,

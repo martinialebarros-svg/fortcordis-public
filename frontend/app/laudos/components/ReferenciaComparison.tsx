@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { CheckCircle, AlertCircle, AlertTriangle, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { isCanineEchoSpecies, isFelineEchoSpecies } from "@/lib/echo-species";
-import { compararMedidasDiastolicas, useReferenciaEco } from "../hooks/useReferenciaEco";
+import { compararMedidasComplementares, compararMedidasDiastolicas, useReferenciaEco } from "../hooks/useReferenciaEco";
 import { ComparacaoMedida, ReferenciaEco } from "../types/referencia-eco";
 import { deriveLeftVentricularFunctionForReference } from "@/lib/echo-derived-measurements";
 import { canineAeAoClinicalReference, prepareEchoReportMeasurements } from "@/lib/echo-report-presentation";
@@ -15,6 +15,7 @@ import { FelinePediatricProtocol } from "./FelinePediatricProtocol";
 import { canonicalPediatricMeasurement, isFelinePediatricContext } from "@/lib/echo-feline-pediatric-reference";
 import { pediatricCohortIntervalText, pediatricComparisonPosition, pediatricDisplayNumber } from "./pediatric-comparison-position";
 import { confirmedUnitKey, ECHO_LENGTH_KEYS } from "@/lib/echo-unit-provenance";
+import { EchoSupplementalProtocol } from "./EchoSupplementalProtocol";
 
 interface ReferenciaComparisonProps {
   especie?: "Canina" | "Felina" | string;
@@ -70,8 +71,12 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
     [referencia, medidasParaReferencia, peso, idade]);
   const pediatrico = isFelinePediatricContext(especie, idade);
   const referenciasDiastolicas = useMemo(
-    () => compararMedidasDiastolicas(medidasParaReferencia, especie ?? ""),
-    [medidasParaReferencia, especie],
+    () => compararMedidasDiastolicas(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso }),
+    [medidasParaReferencia, especie, idade, peso],
+  );
+  const referenciasComplementares = useMemo(
+    () => compararMedidasComplementares(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso }),
+    [medidasParaReferencia, especie, idade, peso],
   );
   // This clinical limit is independent of the weight-based catalog, but its
   // acquisition must still be confirmed for the current examination.
@@ -79,7 +84,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
   const limiteAeAoCanino = canineAeAoClinicalReference(medidasSeguras, especie ?? "", unidadesAmbiguas);
   const comparacoes = useMemo(() => {
     const catalogo = referenciaAtual ? compararMedidas(medidasParaReferencia, referenciaAtual, plano2D, peso) : {};
-    const linhas: Record<string, ComparacaoMedida> = { ...catalogo, ...referenciasDiastolicas };
+    const linhas: Record<string, ComparacaoMedida> = { ...catalogo, ...referenciasDiastolicas, ...referenciasComplementares };
     if (limiteAeAoCanino) {
       delete linhas.LA_Ao;
       linhas.AE_Ao = {
@@ -97,7 +102,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
       };
     }
     return linhas;
-  }, [referenciaAtual, compararMedidas, medidasParaReferencia, plano2D, peso, referenciasDiastolicas, limiteAeAoCanino, medidasSeguras.AE_Ao]);
+  }, [referenciaAtual, compararMedidas, medidasParaReferencia, plano2D, peso, referenciasDiastolicas, referenciasComplementares, limiteAeAoCanino, medidasSeguras.AE_Ao]);
   const origemAeAoAmbigua = ["AE_Ao", "Aorta", "Atrio_esquerdo"].some((key) => unidadesAmbiguas.has(key));
   const metodoAeAoCanino = isCanineEchoSpecies(especie) && !origemAeAoAmbigua && Number.isFinite(aeAoCanino) && aeAoCanino > 0 ? (
     <div className="p-3 bg-blue-50 rounded-lg space-y-2 text-left">
@@ -144,7 +149,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
     };
   }, [especie, peso, idade, buscarReferencia]);
 
-  if (loading && !limiteAeAoCanino && Object.keys(referenciasDiastolicas).length === 0) {
+  if (loading && !limiteAeAoCanino && Object.keys(referenciasDiastolicas).length === 0 && Object.keys(referenciasComplementares).length === 0) {
     return (
       <div className="flex justify-center py-8">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
@@ -165,6 +170,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
         {metodoAeAoCanino}
         <FelinePediatricProtocol especie={especie} peso={peso} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
         <EchoDiastolicProtocol especie={especie} medidas={medidas} onMedidaChange={onMedidaChange} />
+        <EchoSupplementalProtocol especie={especie} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
       </div>
     );
   }
@@ -247,6 +253,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
 
       <EchoDiastolicProtocol especie={especie} medidas={medidas} onMedidaChange={onMedidaChange} />
       <FelinePediatricProtocol especie={especie} peso={peso} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
+      <EchoSupplementalProtocol especie={especie} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
 
       {temMedidas2D && isCanineEchoSpecies(referencia?.especie) && (
         <div className="p-3 bg-blue-50 rounded-lg space-y-2">
@@ -345,10 +352,12 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
                   const cohortInterval = pediatricCohortIntervalText(cohort);
                   const referenceText = cohort ? cohortInterval ?? "Não disponível" : faixaRef;
                   const referenceLabel = item.referencia_tipo === "clinical_limit" ? "Limite clínico orientativo"
+                    : item.estatistica === "prediction_interval_95" && item.referencia_tipo === "reference_interval" ? "Intervalo de predição de 95%"
+                    : item.estatistica === "median_iqr" ? "Mediana e intervalo interquartil"
                     : item.metadados?.status === "estimated" ? "Estimativa calculada"
                     : item.metadados?.status === "published" && ["allometric", "interpolated"].includes(item.metadados.calculation || "") ? "Limites calculados"
                     : item.referencia_texto ? (item.estatistica === "published_cohort_reference_interval" ? "Intervalo da coorte pediátrica"
-                      : item.referencia_tipo === "reference_interval" ? "Intervalo de referência publicado" : item.estatistica === "mean_sd" ? "Média ± DP publicada" : "Comparação diastólica") : item.key.endsWith("_2D")
+                      : item.referencia_tipo === "reference_interval" ? "Intervalo de referência publicado" : item.estatistica === "mean_sd" ? "Média ± DP publicada" : "Referência de consulta") : item.key.endsWith("_2D")
                     ? (semReferenciaDefinida ? "Faixa 2D" : "Faixa 2D publicada")
                     : item.metadados?.status === "published" ? "Faixa publicada" : "Faixa cadastrada";
                   const interpretation = position?.text ?? (cohort?.status === "descriptive"

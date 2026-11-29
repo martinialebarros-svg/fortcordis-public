@@ -65,7 +65,7 @@ class FelinePediatricReferenceTest(unittest.TestCase):
     def test_source_values_units_methods_and_statistics(self):
         m = resolved()["pediatric_reference"]["ranges"]
         two_d = resolved(methods={**METHODS, "VE_tecnica_relatorio": "2d", "VE_vista_2D": "eixo_longo"})["pediatric_reference"]["ranges"]
-        self.assertEqual(len(m), 18)
+        self.assertEqual(len(m), 19)
         for key, (lower_cm, upper_cm) in SOURCE_CM.items():
             reference = two_d[key] if key.endswith("_2D") else m[key]
             self.assertAlmostEqual(reference["lower"], lower_cm * 10, places=8, msg=key)

@@ -31,6 +31,17 @@ export function FelinePediatricProtocol({ especie, peso, idade, medidas, onMedid
       </select>
       <p className="text-xs leading-relaxed">VE: modo M em eixo curto paraesternal direito, no nível das cordoalhas, ou 2D em eixo longo paraesternal direito, pela convenção leading edge da publicação. A técnica selecionada na aba Medidas deve corresponder à aquisição.</p>
       <p className="text-xs leading-relaxed">Doppler aórtico: contínuo (CW), janela apical esquerda. Doppler pulmonar: pulsado (PW), janela paraesternal direita, imediatamente após a valva pulmonar. Os intervalos não são intercambiáveis com outras técnicas.</p>
+      {String(medidas.AE_diametro_max ?? "").trim() && <>
+        <label htmlFor="metodo-ae-diametro-pediatrico" className="block text-sm font-medium">Diâmetro máximo do átrio esquerdo · aquisição</label>
+        <select id="metodo-ae-diametro-pediatrico" value={medidas.AE_diametro_metodo || ""}
+          onChange={(event) => onMedidaChange("AE_diametro_metodo", event.target.value)}
+          className="w-full rounded border border-teal-300 bg-white p-2 text-sm text-gray-900">
+          <option value="">Método não confirmado</option>
+          <option value="2d_eixo_longo_fim_sistole">2D, eixo longo paraesternal direito de 4 câmaras, fim da sístole</option>
+          <option value="outro">Outra vista ou fase</option>
+        </select>
+        <p className="text-xs leading-relaxed">Medir o diâmetro máximo no quadro imediatamente anterior à abertura da valva mitral. É uma medida distinta do átrio esquerdo em eixo curto usado em AE/Ao.</p>
+      </>}
       {medidas.VE_tecnica_relatorio === "2d" && <>
         <label htmlFor="plano-pediatrico-2d" className="block text-sm font-medium">Vista 2D do ventrículo esquerdo</label>
         <select id="plano-pediatrico-2d" value={medidas.VE_vista_2D || ""}

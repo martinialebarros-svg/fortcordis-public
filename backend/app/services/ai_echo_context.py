@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.services.echo_reference_resolver import load_echo_reference
 from app.utils.referencia_eco_defaults import normalizar_especie_referencia
 from app.utils.echo_diastolic import diastolic_references
+from app.utils.echo_reference_population import reference_population_issue
 from app.utils.echo_pulmonary_probability import evaluate_pulmonary_probability
 from app.utils.echo_unit_provenance import (
     clinically_safe_echo_measurements,
@@ -194,6 +195,8 @@ REFERENCE_FIELD_MAP: dict[str, tuple[str, str, str]] = {
 
 
 def _positive_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not re.fullmatch(r"(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", str(value).strip()):
+        return None
     try:
         parsed = float(str(value).replace(",", ".").strip())
     except (TypeError, ValueError):
@@ -255,6 +258,7 @@ def load_echo_reference_context(
         "reference_id": resolved_reference.get("id"),
         "species": normalized_species,
         "patient_weight_kg": resolved_weight,
+        "patient_age": age,
         "nearest_reference_weight_kg": resolved_reference.get("peso_kg"),
         "ranges": ranges,
     }
@@ -276,7 +280,9 @@ def safe_measurement_context(
         reference_context, current_measurements=normalized_measurements,
         species=resolved_species,
     ).get("ranges", {})
-    diastolic_consultation = diastolic_references(normalized_measurements, resolved_species)
+    diastolic_consultation = diastolic_references(normalized_measurements, resolved_species,
+        age=(reference_context or {}).get("patient_age"),
+        weight_kg=(reference_context or {}).get("patient_weight_kg"))
     # Historical indices remain stored after edit/reimport, but are not evidence
     # for the clinical prompt until their acquisition domain is reconfirmed.
     # An absent protocol alone must not suppress genuinely legacy canine data.
@@ -381,13 +387,15 @@ def safe_reference_context(
     patient_weight = _positive_float(reference_context.get("patient_weight_kg"))
     measurements = clinically_safe_echo_measurements(current_measurements or {})
     safe = {key: reference_context[key] for key in (
-        "source", "reference_id", "species", "patient_weight_kg", "nearest_reference_weight_kg",
+        "source", "reference_id", "species", "patient_weight_kg", "nearest_reference_weight_kg", "patient_age",
     ) if key in reference_context}
     safe["ranges"] = {}
     ranges = reference_context.get("ranges", {})
     if not isinstance(ranges, dict):
         return safe
     for key, reference in ranges.items():
+        if reference_population_issue(age=reference_context.get("patient_age"), min_age_months=12):
+            continue
         if not isinstance(reference, dict) or not _reference_matches_measurement(
             key, measurements, resolved_species, reference, patient_weight
         ):

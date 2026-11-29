@@ -3,7 +3,7 @@ import type { ReferenciaEco } from "@/app/laudos/types/referencia-eco";
 import { buildEchoReferenceCatalogForm, resolveEchoReferenceForMeasurements, selectEchoReferenceFromCatalog } from "./echo-reference-policy";
 
 const canine = {
-  id: 1, especie: "Canina", peso_kg: 10, lvid_d_min: 20, lvid_d_max: 40,
+  id: 1, especie: "Canina", patient_age: "3 anos", peso_kg: 10, lvid_d_min: 20, lvid_d_max: 40,
   tapse_min: undefined, tapse_max: undefined,
   catalog_ranges: { tapse: { min: 7, max: 14 }, fs: { min: 25, max: 45 }, ef: { min: 50, max: 85 } },
   range_metadata: { tapse: {
@@ -16,10 +16,10 @@ const canine = {
 describe("política clínica compartilhada das faixas", () => {
   it.each(["Felina", "felino", "FELINOS", "Feline", " Gato ", "gatos", "Cat", "CATS"])
     ("seleciona somente catálogo felino e respeita seus limites para %s", (species) => {
-      const feline = { id: 2, especie: "Felina", peso_kg: 5.5, lvid_d_min: 13, lvid_d_max: 21 } as ReferenciaEco;
+      const feline = { id: 2, especie: "Felina", patient_age: "3 anos", peso_kg: 5.5, lvid_d_min: 13, lvid_d_max: 21 } as ReferenciaEco;
       const rows = [canine, feline];
-      expect(selectEchoReferenceFromCatalog(rows, 5.6, species)).toMatchObject({ id: 2, especie: "Felina", lvid_d_min: null });
-      expect(selectEchoReferenceFromCatalog([canine], 5.6, species)).toBeNull();
+      expect(selectEchoReferenceFromCatalog(rows, 5.6, species, "3 anos")).toMatchObject({ id: 2, especie: "Felina", lvid_d_min: null });
+      expect(selectEchoReferenceFromCatalog([canine], 5.6, species, "3 anos")).toBeNull();
       // Runtime legacy rows can carry aliases despite the canonical API type.
       const legacy = { ...feline, especie: species, la_ao_min: 0.5, la_ao_max: 1.4 } as ReferenciaEco;
       expect(resolveEchoReferenceForMeasurements(legacy, {}, 5.6)).toMatchObject({
@@ -81,13 +81,13 @@ describe("política clínica compartilhada das faixas", () => {
       { ...canine, id: 2, peso_kg: 5 },
       { ...canine, id: 3, peso_kg: 10 },
     ];
-    expect(selectEchoReferenceFromCatalog(rows, 3, "Canina"))
+    expect(selectEchoReferenceFromCatalog(rows, 3, "Canina", "3 anos"))
       .toMatchObject({ id: 2, lvid_d_min: null, catalog_weight_min: 5, catalog_weight_max: 10 });
-    expect(selectEchoReferenceFromCatalog(rows, 7.5, "Canina"))
+    expect(selectEchoReferenceFromCatalog(rows, 7.5, "Canina", "3 anos"))
       .toMatchObject({ id: 2, lvid_d_min: 20 });
-    expect(selectEchoReferenceFromCatalog(rows, 11, "Canina")?.lvid_d_min).toBeNull();
-    expect(selectEchoReferenceFromCatalog(rows, 0.9, "Canina")?.lvid_d_min).toBeNull();
-    expect(selectEchoReferenceFromCatalog(rows, 7, "Felina")).toBeNull();
+    expect(selectEchoReferenceFromCatalog(rows, 11, "Canina", "3 anos")?.lvid_d_min).toBeNull();
+    expect(selectEchoReferenceFromCatalog(rows, 0.9, "Canina", "3 anos")?.lvid_d_min).toBeNull();
+    expect(selectEchoReferenceFromCatalog(rows, 7, "Felina", "3 anos")).toBeNull();
   });
 
   it("fallback não promove TAPSE resolvido no peso da linha para outro peso do paciente", () => {
@@ -97,7 +97,7 @@ describe("política clínica compartilhada das faixas", () => {
         candidate_min: weight === 5 ? 7.7 : 10.4, candidate_max: weight === 5 ? 12.3 : 16.5,
       } },
     }));
-    const fallback = selectEchoReferenceFromCatalog(rows, 10, "Canina")!;
+    const fallback = selectEchoReferenceFromCatalog(rows, 10, "Canina", "3 anos")!;
     const confirmedFallback = resolveEchoReferenceForMeasurements(fallback, { TAPSE_metodo: "modo_m_apical" }, 10)!;
     expect(confirmedFallback).toMatchObject({ tapse_min: null, tapse_max: null,
       range_metadata: { tapse: { status: "unavailable", candidate_weight_kg: 5 } } });
@@ -108,7 +108,7 @@ describe("política clínica compartilhada das faixas", () => {
     };
     expect(resolveEchoReferenceForMeasurements(directApi, { TAPSE_metodo: "modo_m_apical" }, 10))
       .toMatchObject({ tapse_min: 9.2, tapse_max: 14.7 });
-    expect(resolveEchoReferenceForMeasurements(selectEchoReferenceFromCatalog(rows, 5, "Canina"), { TAPSE_metodo: "modo_m_apical" }, 5))
+    expect(resolveEchoReferenceForMeasurements(selectEchoReferenceFromCatalog(rows, 5, "Canina", "3 anos"), { TAPSE_metodo: "modo_m_apical" }, 5))
       .toMatchObject({ tapse_min: 7.7, tapse_max: 12.3 });
     expect(rows[0].range_metadata!.tapse).not.toHaveProperty("candidate_weight_kg");
   });

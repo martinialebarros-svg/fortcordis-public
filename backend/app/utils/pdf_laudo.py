@@ -22,6 +22,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import ImageReader
 from app.utils.echo_unit_provenance import (
+    ECHO_LENGTH_KEYS,
     ambiguous_echo_length_keys,
     normalize_confirmed_echo_lengths,
 )
@@ -45,6 +46,8 @@ from app.utils.echo_feline_pediatric_reference import (
 from app.utils.echo_diastolic import (
     diastolic_references, diastolic_notes, diastolic_indices_awaiting_confirmation,
 )
+from app.utils.echo_supplemental_reference import supplemental_references
+from app.utils.echo_reference_population import reference_population_issue
 from app.utils.echo_diastolic_aliases import (
     ECHO_DIASTOLIC_CANONICAL_KEYS, normalize_echo_diastolic_aliases,
 )
@@ -116,7 +119,19 @@ def normalizar_medidas_para_pdf(medidas: Dict[str, Any]) -> Dict[str, Any]:
     """
     Preserva os valores gravados. Magnitude não comprova unidade em laudos legados.
     """
-    return normalize_confirmed_echo_lengths(normalize_echo_diastolic_aliases(medidas or {}))
+    raw = normalize_echo_diastolic_aliases(medidas or {})
+    normalized = normalize_confirmed_echo_lengths(raw)
+    # Converting units must not turn malformed source text into a valid number.
+    for key in ECHO_LENGTH_KEYS:
+        if key in raw and not _reference_decimal(raw[key]):
+            normalized[key] = raw[key]
+    return normalized
+
+
+def _reference_decimal(value: Any) -> bool:
+    return not isinstance(value, bool) and bool(re.fullmatch(
+        r"(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", str(value or "").strip(),
+    ))
 
 
 def recalcular_dived_normalizado_para_pdf(dados_pdf: Dict[str, Any]) -> None:
@@ -303,7 +318,6 @@ MAPEAMENTO_REFERENCIA_ECO = {
     "Aorta": "ao",
     "Atrio_esquerdo": "la",
     "AE_Ao": "la_ao",
-    "Ao_nivel_AP": "ao",
     "AP": "ap",
     "AP_Ao": "ap_ao",
     "Onda_E": "mv_e",
@@ -370,9 +384,9 @@ def referencias_2d_caninas_publicadas(dados_pdf: Dict[str, Any]) -> Dict[str, Tu
     medidas = dados_pdf.get("medidas") or {}
     if not dados_pdf.get("referencia_eco") or normalizar_especie_referencia(paciente.get("especie") or "") != "Canina":
         return {}
-    # A confirmed adult acquisition protocol cannot override a patient known
-    # to be growing. Unknown age retains the existing explicit-view contract.
-    if low_weight_age_context(paciente.get("idade")) == "juvenile":
+    # A saved view cannot establish the patient's current age or population.
+    if reference_population_issue(**_reference_patient_context(dados_pdf), min_age_months=12,
+                                  min_weight_kg=2.6, max_weight_kg=67.8):
         return {}
     if medidas.get("VE_tecnica_relatorio") != "2d":
         return {}
@@ -1188,6 +1202,29 @@ def criar_secao_probabilidade_hp(dados_pdf: Dict[str, Any]) -> List:
     return [tabela, Spacer(1, 3 * mm)]
 
 
+def _reference_patient_context(dados_pdf: Dict[str, Any]) -> Dict[str, Any]:
+    patient = dados_pdf.get("paciente") or {}
+    raw_weight = patient.get("peso")
+    text = str(raw_weight or "").strip()
+    # A number embedded in a range or unresolved text is not a patient weight.
+    match = re.fullmatch(r"([0-9]+(?:[.,][0-9]+)?)\s*(?:kg)?", text, re.IGNORECASE)
+    weight = float(match[1].replace(",", ".")) if match and not isinstance(raw_weight, bool) else None
+    return {"age": patient.get("idade"), "weight_kg": weight}
+
+
+def _supplemental_references_for_pdf(dados_pdf: Dict[str, Any]) -> Dict[str, Any]:
+    ambiguous = set(dados_pdf.get("unidades_ambiguas") or set())
+    raw = dados_pdf.get("medidas") or {}
+    ambiguous.update(key for key in ECHO_LENGTH_KEYS if key in raw and not _reference_decimal(raw[key]))
+    measurements = {key: value for key, value in (dados_pdf.get("medidas") or {}).items() if key not in ambiguous}
+    if "DIVEd" in ambiguous:
+        measurements.pop("DIVEd_normalizado", None)
+    if {"AE_diametro_max", "AE_diametro_min"} & ambiguous:
+        measurements.pop("Fracao_encurtamento_AE", None)
+    return supplemental_references(measurements, (dados_pdf.get("paciente") or {}).get("especie"),
+                                   **_reference_patient_context(dados_pdf))
+
+
 def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
     """Relaciona estudos primários pertinentes, sem atribuir faixas legadas a eles."""
     paciente = dados_pdf.get("paciente") or {}
@@ -1201,11 +1238,13 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
         for valor in (_to_float(medidas.get("Vmax_aorta")), _to_float(medidas.get("Vmax_pulmonar")))
     )
     tem_limiar_ae_ao_canino = canine_ae_ao_clinical_limit_applies(dados_pdf)
-    consultas_diastolicas = diastolic_references(medidas, paciente.get("especie"))
+    consultas_diastolicas = diastolic_references(medidas, paciente.get("especie"), **_reference_patient_context(dados_pdf))
     bibliografia_diastolica = [ref["bibliography"] for ref in consultas_diastolicas.values() if ref["bibliography"]]
+    consultas_complementares = _supplemental_references_for_pdf(dados_pdf)
+    bibliografia_complementar = [ref["bibliography"] for ref in consultas_complementares.values() if ref["bibliography"]]
     avaliacao_hp = dados_pdf.get("_avaliacao_hp") or evaluate_pulmonary_probability(medidas, paciente.get("especie"))
     tem_avaliacao_hp = avaliacao_hp["active"] and avaliacao_hp["applicable"]
-    if not referencia and not tem_fluxo_saida and not tem_limiar_ae_ao_canino and not bibliografia_diastolica and not tem_avaliacao_hp:
+    if not referencia and not tem_fluxo_saida and not tem_limiar_ae_ao_canino and not bibliografia_diastolica and not bibliografia_complementar and not tem_avaliacao_hp:
         return []
     especie = normalizar_especie_referencia(paciente.get("especie") or "")
     modo_m = str(medidas.get("VE_tecnica_relatorio") or "").lower() != "2d"
@@ -1304,11 +1343,6 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
                 "Häggström et al. (2016). Effect of body weight on echocardiographic "
                 "measurements in 19,866 pure-bred cats. DOI: 10.1111/jvim.14569."
             )
-        if tapse or mapse:
-            estudos.append(
-                "Spalla et al. (2017). Mitral and tricuspid annular plane systolic "
-                "excursion in cats with hypertrophic cardiomyopathy. DOI: 10.1111/jvim.14697."
-            )
         if any(_to_float(medidas.get(key)) is not None for key in (
             "AE_diametro_max", "AE_diametro_min", "Fracao_encurtamento_AE",
             "Fluxo_auricular", "Vmax_VSVE",
@@ -1321,11 +1355,6 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             estudos.append(
                 "Schober et al. (2006). Left atrial appendage flow velocity and "
                 "spontaneous echo contrast in cats. DOI: 10.1111/j.1939-1676.2006.tb02831.x."
-            )
-        if _to_float(medidas.get("Fracao_encurtamento_AE")) is not None:
-            estudos.append(
-                "Kochie et al. (2021). Effects of pimobendan on left atrial transport "
-                "function in cats. DOI: 10.1111/jvim.15976."
             )
 
     if tem_limiar_ae_ao_canino:
@@ -1351,14 +1380,7 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             "DOI: 10.1016/j.jvc.2023.04.003."
         )
 
-    if tem_fluxo_saida and especie == "Canina":
-        estudos.append(
-            "Petrus et al. (2010). Fluxos aórtico e pulmonar por Doppler pulsado "
-            "em 30 cães clinicamente sadios; Ao 1,26 ± 0,13 e pulmonar "
-            "0,95 ± 0,18 m/s (médias ± DP). "
-            "DOI: 10.1590/S0100-736X2010000700013."
-        )
-    elif tem_fluxo_saida and especie == "Felina" and not tem_referencia_pediatrica:
+    if tem_fluxo_saida and especie == "Felina" and not tem_referencia_pediatrica:
         estudos.append(
             "Domanjko Petric et al. (2012). Fluxos aórtico e pulmonar por Doppler "
             "pulsado em 53 gatos domésticos saudáveis sem sedação; Ao 0,77–1,40 "
@@ -1373,6 +1395,7 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             "in healthy kittens. Tabela suplementar 1. DOI: " + PEDIATRIC_DOI + "."
         )
     estudos.extend(bibliografia_diastolica)
+    estudos.extend(bibliografia_complementar)
     if tem_avaliacao_hp:
         estudos.append(HP_REFERENCE)
         if avaliacao_hp["metrics"]["rpad"] is not None:
@@ -1385,6 +1408,9 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
     elementos = [Spacer(1, 3 * mm)]
     elementos.append(Paragraph("REFERÊNCIAS BIBLIOGRÁFICAS", styles["ReferenciaTitulo"]))
     elementos.extend(Paragraph(_esc(estudo.replace("&amp;", "&")), styles["ReferenciaTexto"]) for estudo in estudos)
+    for note in dict.fromkeys(ref["note"] for ref in consultas_complementares.values()
+                             if ref["kind"] in {"descriptive", "reference_interval"}):
+        elementos.append(Paragraph(_esc(note), styles["ReferenciaTexto"]))
     if tem_referencia_pediatrica:
         elementos.append(Paragraph(_esc(PEDIATRIC_NOTE), styles["ReferenciaTexto"]))
     if referencia.get("reference_origin") == "computed" and tem_modo_m:
@@ -1921,8 +1947,10 @@ def gerar_pdf_laudo_eco(
             tem_consulta_diastolica = any(
                 ref["kind"] in {"descriptive", "reference_interval"} for ref in diastolic_references(
                     dados_pdf.get("medidas") or {}, (dados_pdf.get("paciente") or {}).get("especie"),
+                    **_reference_patient_context(dados_pdf),
                 ).values()
-            )
+            ) or any(ref["kind"] in {"descriptive", "reference_interval"}
+                     for ref in _supplemental_references_for_pdf(dados_pdf).values())
             nota_sem_faixa = (
                 "Traço indica referência indisponível."
                 if tem_consulta_diastolica
@@ -2050,6 +2078,7 @@ def gerar_pdf_laudo_eco(
         params_diastolica = aplicar_referencia_eco(params_diastolica, referencia_eco)
         consultas_diastolicas = diastolic_references(
             dados_pdf.get("medidas") or {}, (dados_pdf.get("paciente") or {}).get("especie"),
+            **_reference_patient_context(dados_pdf),
         )
         indices_diastolicos_a_confirmar = diastolic_indices_awaiting_confirmation(
             dados_pdf.get("medidas") or {}, (dados_pdf.get("paciente") or {}).get("especie"),
@@ -2091,6 +2120,14 @@ def gerar_pdf_laudo_eco(
             ("Diastólica", params_diastolica),
             ("Regurgitações", params_regurgitacoes),
         )
+        consultas_complementares = _supplemental_references_for_pdf(dados_pdf)
+        grupos_medidas = tuple((title, [
+            {**param, "ref_min": consultas_complementares[param["chave"]].get("min"),
+             "ref_max": consultas_complementares[param["chave"]].get("max"),
+             "ref_text": consultas_complementares[param["chave"]]["text"] or None}
+            if param["chave"] in consultas_complementares else param
+            for param in params
+        ]) for title, params in grupos_medidas)
         grupos_preenchidos = [
             (titulo, filtrar_parametros_preenchidos(parametros, medidas_pdf))
             for titulo, parametros in grupos_medidas
@@ -2127,7 +2164,7 @@ def gerar_pdf_laudo_eco(
                 for nota in notas_saidas_para_pdf(medidas_pdf):
                     bloco_tabela.extend([Spacer(1, 1 * mm), Paragraph(_esc(nota), create_pdf_styles()["ReferenciaTexto"])])
             if titulo == "Diastólica":
-                for nota in diastolic_notes(medidas_pdf, (dados_pdf.get("paciente") or {}).get("especie")):
+                for nota in diastolic_notes(medidas_pdf, (dados_pdf.get("paciente") or {}).get("especie"), **_reference_patient_context(dados_pdf)):
                     bloco_tabela.extend([Spacer(1, 1 * mm), Paragraph(_esc(nota), create_pdf_styles()["ReferenciaTexto"])])
             if titulo == "Diastólica" and consultas_diastolicas:
                 # The branded header can leave space for the table but not for

@@ -12,6 +12,11 @@ const DIASTOLIC_CONFIRMATIONS = ["Diastolica_metodo", "Diastolica_ondas"];
 const TDI_CONFIRMATIONS = ["TDI_metodo", "TDI_ondas"];
 const METHOD_SOURCES: Record<string, string[]> = {
   TAPSE: ["TAPSE_metodo"],
+  MAPSE: ["MAPSE_metodo"],
+  AE_diametro_max: ["AE_diametro_metodo", "AE_funcao_metodo"],
+  AE_diametro_min: ["AE_funcao_metodo"],
+  Fracao_encurtamento_AE: ["AE_funcao_metodo"],
+  Vmax_pulmonar: ["Pulmonar_fluxo_metodo"],
   AE_Ao: ["AE_Ao_metodo"], LA_Ao: ["AE_Ao_metodo"],
   Aorta: ["AE_Ao_metodo"], Atrio_esquerdo: ["AE_Ao_metodo"],
   Ao: ["AE_Ao_metodo"], LA: ["AE_Ao_metodo"],

@@ -109,12 +109,12 @@ describe("deriveAutomaticEchoMeasurements", () => {
       Onda_E: "1.08", Onda_A: "0.95", TRIV: "40", e_doppler: "0.16", a_doppler: "0.08",
       DIVEd: "30", DIVEd_2D: "32", VE_vista_2D: "eixo_curto",
     };
-    expect(deriveAutomaticEchoMeasurements(measurements, 10, "Canina")).toMatchObject({
+    expect(deriveAutomaticEchoMeasurements(measurements, 10, "Canina", "3 anos")).toMatchObject({
       E_A: "1.14", E_TRIV: "2.7", E_E_linha: "6.75", doppler_tecidual_relacao: "2",
       DIVEd_normalizado: "1.52", DIVEd_normalizado_2D: "1.55",
     });
     for (const species of ["Dog", " Cão ", "cães", "Cachorro", "canino", "Canine"]) {
-      expect(deriveAutomaticEchoMeasurements(measurements, 10, species)).toMatchObject({
+      expect(deriveAutomaticEchoMeasurements(measurements, 10, species, "3 anos")).toMatchObject({
         DIVEd_normalizado: "1.52", DIVEd_normalizado_2D: "1.55", E_A: "1.14",
       });
     }
@@ -215,7 +215,8 @@ describe("deriveAutomaticEchoMeasurements", () => {
     const description = "## Medidas Ecocardiograficas\n- DIVEd_2D: 33.53\n- VE_vista_2D: eixo_curto\n\n## Avaliacao Qualitativa";
     expect(parseStoredEchoMeasurements(null, description).VE_vista_2D).toBe("eixo_curto");
     expect(parseStoredEchoMeasurements(null, description.replace("eixo_curto", "desconhecida"))).not.toHaveProperty("VE_vista_2D");
-    expect(deriveAutomaticEchoMeasurements({ DIVEd_2D: "33.53", VE_vista_2D: "eixo_curto" }, 13.6, "Canina").DIVEd_normalizado_2D).toBe("1.47");
+    expect(deriveAutomaticEchoMeasurements({ DIVEd_2D: "33.53", VE_vista_2D: "eixo_curto" }, 13.6, "Canina", "3 anos").DIVEd_normalizado_2D).toBe("1.47");
+    expect(deriveAutomaticEchoMeasurements({ DIVEd_2D: "33.53", VE_vista_2D: "eixo_curto" }, 13.6, "Canina")).not.toHaveProperty("DIVEd_normalizado_2D");
     expect(deriveAutomaticEchoMeasurements({ DIVEd_2D: "33.53", VE_vista_2D: "eixo_curto" }, 13.6, "Felina")).not.toHaveProperty("DIVEd_normalizado_2D");
   });
 

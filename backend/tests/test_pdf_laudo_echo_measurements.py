@@ -125,7 +125,9 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
     def test_feline_bibliography_uses_feline_studies_only(self) -> None:
         payload = _base_report("modo_m")
         payload["paciente"]["especie"] = "Felina"
-        payload["medidas"] = {"DIVEd": "15", "TAPSE": "9", "VE_tecnica_relatorio": "modo_m"}
+        payload["paciente"]["peso"] = "4.3"
+        payload["medidas"] = {"DIVEd": "15", "TAPSE": "9", "VE_tecnica_relatorio": "modo_m",
+                              "TAPSE_metodo": "felino_modo_m_anatomico_apical"}
         payload["referencia_eco"] = {"especie": "Felina", "peso_kg": 4}
         text = _pdf_text(payload)
         self.assertIn("Häggström et al. (2016)", text)
@@ -143,11 +145,16 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
                     payload = _base_report("modo_m")
                     payload["paciente"]["especie"] = species
                     payload["medidas"] = {measurement: "1.10"}
+                    if species == "Canina" and measurement == "Vmax_pulmonar":
+                        payload["medidas"]["Pulmonar_fluxo_metodo"] = "petrus2010_pw_esquerda_cranial"
                     payload["referencia_eco"] = {"especie": species, "peso_kg": 10 if species == "Canina" else 4}
                     text = _pdf_text(payload)
                     bibliography = text.partition("REFERÊNCIAS BIBLIOGRÁFICAS")[2]
 
-                    self.assertIn(own_study, bibliography)
+                    if species == "Canina" and measurement == "Vmax_aorta":
+                        self.assertNotIn(own_study, bibliography)
+                    else:
+                        self.assertIn(own_study, bibliography)
                     self.assertNotIn(other_study, bibliography)
                     self.assertNotIn("Cornell et al.", bibliography)
                     self.assertNotIn("Häggström et al.", bibliography)
@@ -169,22 +176,30 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
             with self.subTest(species=species):
                 payload = _base_report("modo_m")
                 payload["paciente"]["especie"] = species
-                payload["medidas"] = {"Vmax_aorta": "1.10"}
+                key = "Vmax_pulmonar" if species == "Canina" else "Vmax_aorta"
+                payload["medidas"] = {key: "1.10"}
+                if species == "Canina":
+                    payload["medidas"]["Pulmonar_fluxo_metodo"] = "petrus2010_pw_esquerda_cranial"
                 payload.pop("referencia_eco", None)
                 text = _pdf_text(payload)
 
-                self.assertIn("Vmax aorta\n1.10 m/s\n--", text)
+                if species == "Canina":
+                    self.assertIn("Vmax pulmonar\n1.10 m/s\n0,95 ± 0,18 m/s", text)
+                else:
+                    self.assertIn("Vmax aorta\n1.10 m/s\n--", text)
                 self.assertIn(study, text)
 
     def test_outflow_velocity_studies_do_not_claim_the_legacy_catalog_range(self) -> None:
         for species, study, expected_values in (
-            ("Canina", "Petrus et al. (2010)", ("1,26", "0,13", "0,95", "0,18")),
+            ("Canina", "Petrus et al. (2010)", ("0,95", "0,18")),
             ("Felina", "Domanjko Petric et al. (2012)", ("0,77", "1,40", "0,65", "1,21")),
         ):
             with self.subTest(species=species):
                 payload = _base_report("modo_m")
                 payload["paciente"]["especie"] = species
                 payload["medidas"] = {"Vmax_aorta": "1.10", "Vmax_pulmonar": "0.90"}
+                if species == "Canina":
+                    payload["medidas"]["Pulmonar_fluxo_metodo"] = "petrus2010_pw_esquerda_cranial"
                 payload["referencia_eco"] = {
                     "especie": species,
                     "peso_kg": 10 if species == "Canina" else 4,
@@ -201,10 +216,12 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
                 self.assertNotIn("2.20", bibliography)
                 self.assertNotIn("2,20", bibliography)
                 for value in expected_values:
-                    self.assertRegex(bibliography, value.replace(",", "[,.]"))
+                    self.assertRegex(text if species == "Canina" else bibliography, value.replace(",", "[,.]"))
                 if species == "Canina":
                     self.assertIn("30 cães", bibliography)
                     self.assertIn("DP", bibliography)
+                    self.assertNotIn("1,26", bibliography)
+                    self.assertNotIn("0,13", bibliography)
                 else:
                     self.assertIn("53 gatos", bibliography)
                     self.assertIn("mínimos e máximos", bibliography)
@@ -225,7 +242,7 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
         self.assertEqual(payload["medidas"]["DIVEd_normalizado"], "0.90")
         self.assertIn("AE - diâmetro máximo\n18.00 mm", text)
         self.assertIn("AE - diâmetro mínimo\n13.50 mm", text)
-        self.assertIn("Fração de encurtamento do AE\n25.00 %\n--", text)
+        self.assertIn("Fração de encurtamento do AE\n25.00 %\n—", text)
         self.assertIn("Velocidade máxima do apêndice atrial esquerdo\n0.18 m/s\n--", text)
         self.assertIn("Vmax via de saída do VE\n2.50 m/s\n--", text)
         self.assertIn("Gradiente via de saída do VE (calculado: 4 × V²)\n25.00 mmHg", text)
@@ -403,8 +420,8 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
         self.assertEqual(text.count("Médico Veterinário"), 1)
 
     def test_report_at_page_end_without_images_has_no_footer_only_page(self) -> None:
-        # Frozen real layout boundary: the narrative/signature fit on one page,
-        # but an unrelated trailing gap used to spill onto a second empty page.
+        # Additional applied sources may occupy a second page. No page may
+        # consist only of the footer/signature, in either preview or final.
         payload = {
             "paciente": {
                 "nome": "QA LIMITE DE PAGINA", "especie": "Canina", "raca": "SRD",
@@ -425,13 +442,17 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
                     payload, nome_veterinario="QA", texto_rodape="RODAPE SINTETICO", preview=preview,
                 )
                 reader = PdfReader(BytesIO(content))
-                self.assertEqual(len(reader.pages), 1)
-                body = reader.pages[0].extract_text() or ""
+                page_texts = [page.extract_text() or "" for page in reader.pages]
+                for page_text in page_texts:
+                    self.assertTrue(any(marker in page_text for marker in (
+                        "ANÁLISE QUANTITATIVA", "Texto sintetico de avaliacao ecocardiografica",
+                        "REFERÊNCIAS BIBLIOGRÁFICAS", "Intervalo de predição de 95%")))
+                body = "\n".join(page_texts)
                 self.assertIn("Texto sintetico de avaliacao ecocardiografica", body)
                 self.assertIn("Médico Veterinário", body)
                 self.assertIn("RODAPE SINTETICO", body)
                 self.assertNotIn("IMAGENS", body)
-                self.assertEqual(body.count("PRÉVIA - NÃO EMITIDO"), int(preview))
+                self.assertEqual(body.count("PRÉVIA - NÃO EMITIDO"), len(reader.pages) if preview else 0)
                 bodies.append(body.replace("PRÉVIA - NÃO EMITIDO\n", ""))
         self.assertEqual(bodies[0], bodies[1])
 
@@ -466,9 +487,12 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
         PILImage.new("RGB", (680, 440), "white").save(image_buffer, format="JPEG")
         payload["imagens"] = [image_buffer.getvalue() for _ in range(6)]
         with_images = PdfReader(BytesIO(gerar_pdf_laudo_eco(payload)))
-        self.assertEqual(len(with_images.pages), 2)
+        self.assertEqual(len(with_images.pages), 3)
+        signature_pages = [page.extract_text() or "" for page in with_images.pages
+                           if "Médico Veterinário" in (page.extract_text() or "")]
+        self.assertEqual(len(signature_pages), 1)
+        self.assertIn("Pericárdio", signature_pages[0])
         image_page_text = with_images.pages[-1].extract_text() or ""
-        self.assertIn("Médico Veterinário", image_page_text)
         self.assertIn("Imagem 6", image_page_text)
 
     def test_long_report_keeps_signature_with_final_qualitative_group(self) -> None:
@@ -580,7 +604,9 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
         text = _pdf_text(payload)
 
         self.assertIn("30.00 mm", text)
-        self.assertIn("Faixas de referência indisponíveis", text)
+        self.assertIn("Traço indica referência indisponível", text)
+        self.assertIn("IP95%: 1,27–1,85", text)
+        self.assertIn("Cornell et al. (2004)", text)
         self.assertLess(text.index("CONCLUSÃO"), text.index("ANÁLISE QUANTITATIVA"))
         self.assertEqual(text.count("CONCLUSÃO"), 1)
         self.assertNotIn("16.00 - 24.00 mm", text)
@@ -644,7 +670,7 @@ class PdfLaudoEchoMeasurementsTest(unittest.TestCase):
         }
         payload["referencia_eco"] = raw_reference
         text = _pdf_text(payload)
-        self.assertIn("Vmax aorta\n1.26 m/s\n--", text)
+        self.assertIn("Vmax aorta\n1.26 m/s\n—", text)
         self.assertIn("Onda E\n0.80 m/s\n--", text)
         self.assertNotIn("0.00 - 2.20 m/s", text)
         self.assertNotIn("0.50 - 1.09 m/s", text)

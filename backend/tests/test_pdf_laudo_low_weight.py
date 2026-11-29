@@ -340,8 +340,12 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                     if species == "Felina":
                         payload["medidas"]["TAPSE"] = "9"
                     _, text = pdf(payload)
-                    self.assertIn("1.00 - 99.00 mm", text)
-                    self.assertNotIn("confirmar idade/maturidade", text)
+                    # Unknown age cannot authorize an adult custom catalog.
+                    # The separately labelled adult model remains a neutral
+                    # consultation, so its warning must be displayed.
+                    self.assertNotIn("1.00 - 99.00 mm", text)
+                    self.assertIn("Adultos:", text)
+                    self.assertIn("confirmar idade/maturidade", text)
                     self.assertEqual(custom, original)
 
     def test_feline_juvenile_computed_carrier_does_not_cite_unused_adult_m_source(self):
@@ -384,15 +388,16 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
         self.assertIn("unidade a confirmar", text.lower())
         self.assertNotIn("Häggström", text)
 
-    def test_feline_juvenile_m_source_does_not_remove_other_marker_bibliography(self):
+    def test_feline_juvenile_omits_adult_comparators_and_keeps_other_marker_bibliography(self):
         payload = report("Felina", 2.25, "7m")
         payload["medidas"].update({"TAPSE": "9", "MAPSE": "6", "AE_diametro_max": "14",
                                     "AE_diametro_min": "10", "Fluxo_auricular": "0.2",
                                     "Vmax_aorta": "0.9", "Vmax_pulmonar": "0.8"})
         _, text = pdf(payload)
         self.assertNotIn("Häggström", text)
-        for source in ("Spalla et al. (2017)", "Fuentes et al. (2020)", "Schober et al. (2006)",
-                       "Kochie et al. (2021)", "Domanjko Petric et al. (2012)"):
+        for source in ("Spalla et al. (2017)", "Kochie et al. (2021)", "Machado et al. (2024)"):
+            self.assertNotIn(source, text)
+        for source in ("Fuentes et al. (2020)", "Schober et al. (2006)", "Domanjko Petric et al. (2012)"):
             self.assertIn(source, text)
 
     def test_feline_legacy_catalog_and_published_fs_ae_ao_sources_remain_independent(self):
@@ -460,14 +465,20 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                         if species == "Felina":
                             # Keep another bibliography source present so an
                             # unused model cannot leak back through footnotes.
-                            payload["medidas"]["TAPSE"] = "9"
+                            payload["medidas"]["Fluxo_auricular"] = "0.2"
                         _, text = pdf(payload)
-                        self.assertIn("1.00 - 99.00 mm", text)
-                        self.assertNotIn(source, text)
-                        self.assertNotIn(doi, text)
-                        self.assertNotIn("Adultos:", text)
+                        if age is not None:
+                            self.assertIn("1.00 - 99.00 mm", text)
+                            self.assertNotIn(source, text)
+                            self.assertNotIn(doi, text)
+                            self.assertNotIn("Adultos:", text)
+                        else:
+                            self.assertNotIn("1.00 - 99.00 mm", text)
+                            self.assertIn("Adultos:", text)
+                            self.assertIn(source, text)
+                            self.assertIn(doi, text)
                         if species == "Felina":
-                            self.assertIn("Spalla et al. (2017)", text)
+                            self.assertIn("Schober et al. (2006)", text)
                         self.assertEqual(custom, original)
 
     def test_model_source_remains_when_another_measured_dimension_uses_its_model(self):
@@ -536,7 +547,7 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                         }
                         original = deepcopy(payload)
                         ranges = referencias_2d_caninas_publicadas(payload)
-                        eligible = weight >= 2.6 and age != "7m"
+                        eligible = weight >= 2.6 and age == "2 anos"
                         self.assertEqual(bool(ranges), eligible)
                         self.assertEqual(payload, original)
                         recalculated = deepcopy(payload)
@@ -564,7 +575,7 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                             "DIVEd_normalizado_2D": "9.99",
                         }
                         _, text = pdf(payload)
-                        eligible = weight >= 2.6 and age != "7m"
+                        eligible = weight >= 2.6 and age == "2 anos"
                         self.assertEqual("Visser et al. (2019)" in text, eligible)
                         self.assertEqual("DIVEd normalizado 2D" in text, eligible)
                         self.assertIn("22.00 mm", text)

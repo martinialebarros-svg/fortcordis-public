@@ -15,8 +15,9 @@ from app.utils.referencia_eco_defaults import (
 )
 from app.utils.echo_low_weight_reference import low_weight_m_mode_ranges, low_weight_reference_seed
 from app.utils.echo_feline_pediatric_reference import feline_pediatric_reference, is_feline_pediatric_context
+from app.utils.echo_reference_population import reference_population_issue
 
-POLICY_VERSION = "echo-reference-safety-v3-feline-pediatric"
+POLICY_VERSION = "echo-reference-safety-v4-study-populations"
 _AGE_UNSET = object()
 RANGE_PREFIXES = (
     "lvid_d", "lvid_s", "ivs_d", "ivs_s", "lvpw_d", "lvpw_s", "fs", "ef",
@@ -110,7 +111,7 @@ def resolve_echo_reference(
     row_weight = _number(referencia.get("peso_kg"), positive=True)
     if medidas is None:
         medidas = referencia.get("reference_methods", {})
-    methods = {key: medidas.get(key) for key in (*_METHODS, "VE_tecnica_relatorio", "VE_vista_2D", "Pediatria_protocolo")
+    methods = {key: medidas.get(key) for key in (*_METHODS, "VE_tecnica_relatorio", "VE_vista_2D", "Pediatria_protocolo", "AE_diametro_metodo")
                if isinstance(medidas, Mapping) and medidas.get(key)}
     cover_min = _number(catalog_weight_min if catalog_weight_min is not None
                         else referencia.get("catalog_weight_min"), positive=True)
@@ -226,6 +227,13 @@ def resolve_echo_reference(
         for prefix in _STRUCTURAL_PREFIXES:
             metadata[prefix].update(min_weight_kg=domain[0], max_weight_kg=domain[1])
 
+    age_issue = reference_population_issue(age=age, min_age_months=12) if species in {"Canina", "Felina"} else None
+    if age_issue:
+        for prefix in RANGE_PREFIXES:
+            block(prefix, f"Referência de adultos: {age_issue}")
+            metadata[prefix].update(status="unavailable", candidate_min=None, candidate_max=None)
+            metadata[prefix].pop("clinical_threshold", None)
+
     # Missing coverage is a catalog limitation, not absence of all published
     # low-weight evidence. Never extrapolate the nearest editable catalog row.
     used_model = False
@@ -244,6 +252,15 @@ def resolve_echo_reference(
     result.pop("reference_origin", None)
     if used_model:
         result["reference_origin"] = "computed"
+
+    if age_issue:
+        # Qualitative adulthood/ranges accepted by a legacy parser must not
+        # reintroduce comparable bounds. Keep existing neutral estimates.
+        for prefix in RANGE_PREFIXES:
+            result[f"{prefix}_min"] = result[f"{prefix}_max"] = None
+            metadata[prefix].update(candidate_min=None, candidate_max=None)
+            if metadata[prefix]["status"] != "estimated":
+                metadata[prefix].update(status="unavailable", reason=f"Referência de adultos: {age_issue}")
 
     if is_feline_pediatric_context(species, age):
         # Even a complete editable adult catalog cannot authorize comparisons

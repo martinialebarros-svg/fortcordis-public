@@ -46,7 +46,7 @@ export function EchoDiastolicProtocol(props: Props) {
         {waves("Diastolica_ondas", "Ondas transmitrais E/A")}
       </div>
       <p className="text-xs text-blue-800">Ao selecionar o protocolo, confirme Doppler pulsado na vista apical esquerda de 4 câmaras, amostra nas pontas dos folhetos mitrais, paciente não sedado, sem fármacos cardioativos e FC durante a aquisição entre 55 e 171 bpm. Essa FC é o domínio observado na publicação de Chompoosan (2022), sem representar limite clínico de normalidade.</p>
-      <p className="text-xs text-blue-800">A segunda opção confirma também a população de Pereira (2009): 2–6 anos e 4,2–37,4 kg, com TRIV na vista apical de 5 câmaras, do fim do fluxo aórtico ao início mitral. A, E/A, TD e TRIV são médias ± DP; só E recebe intervalo de referência de 95%.</p>
+      <p className="text-xs text-blue-800">A segunda opção confirma também a população de Pereira (2009): 2–6 anos e 4,2–37,4 kg, com TRIV na vista apical de 5 câmaras, do fim do fluxo aórtico ao início mitral. A, E/A, TD e TRIV são médias ± DP. O intervalo publicado de E fica apenas para consulta enquanto o domínio etário dos controles não estiver reconciliado.</p>
     </>}
     {hasTissue && <>
       <div className="grid gap-3 sm:grid-cols-2">

@@ -130,7 +130,7 @@ describe("identificação da referência ecocardiográfica", () => {
   });
 
   it.each(["Gato", "Cat", "Felino", " Feline "])("oferece protocolo e mantém fusões independentes para %s", async (species) => {
-    render(<ReferenciaComparison especie={species} medidas={{ Onda_E: "1.08", E_A: "1.13", e_doppler: "0.16",
+    render(<ReferenciaComparison especie={species} peso={4} idade="4 anos" medidas={{ Onda_E: "1.08", E_A: "1.13", e_doppler: "0.16",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "fundidas",
       TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }} onMedidaChange={vi.fn()} />);
     expect(screen.getByLabelText("Ondas transmitrais E/A")).toHaveValue("fundidas");
@@ -159,7 +159,7 @@ describe("identificação da referência ecocardiográfica", () => {
   });
 
   it("exibe o caso Skar com fusão E/A e e' lateral separada sem cores de normalidade", async () => {
-    render(<ReferenciaComparison especie="Felina" medidas={{ Onda_E: "1.08", Onda_A: "0.95", E_A: "1.14", TD: "51", TRIV: "40", e_doppler: "0.16", E_E_linha: "6.75",
+    render(<ReferenciaComparison especie="Felina" peso={4} idade="4 anos" medidas={{ Onda_E: "1.08", Onda_A: "0.95", E_A: "1.14", TD: "51", TRIV: "40", e_doppler: "0.16", E_E_linha: "6.75",
       Diastolica_metodo: "felino_adulto_nao_sedado_pw_apical_clique_aortico", Diastolica_ondas: "fundidas",
       TDI_metodo: "felino_pw_anel_lateral", TDI_ondas: "separadas" }} onMedidaChange={vi.fn()} />);
     expect(await screen.findByText("0,11 ± 0,03 m/s")).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("identificação da referência ecocardiográfica", () => {
     compararMedidas.mockClear();
     function Example() {
       const [medidas, setMedidas] = useState({ DIVEd_2D: "33.53", DIVES_2D: "22.87" });
-      return <ReferenciaComparison especie="Canina" peso={13.6} medidas={medidas}
+      return <ReferenciaComparison especie="Canina" peso={13.6} idade="3 anos" medidas={medidas}
         onMedidaChange={(key, value) => setMedidas((current) => ({ ...current, [key]: value }))} />;
     }
     render(<Example />);

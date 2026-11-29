@@ -9,7 +9,7 @@ export const FELINE_PEDIATRIC_DOI = "10.1177/1098612X20946461";
 export const FELINE_PEDIATRIC_NOTE = "Intervalos publicados da coorte pediátrica, não ajustados ao peso; consulta descritiva, sem classificação automática. Interpretar com a técnica, a morfologia e os demais achados.";
 const POPULATION = "88 gatos domésticos de pelo curto saudáveis, de 6 a 16 semanas, sem sedação; peso mediano de 1,3 kg (intervalo interquartil 0,98–1,5 kg). O estudo não informa extremos de peso para definir um domínio individual.";
 
-type Method = "modo_m" | "2d" | "ae_ao" | "doppler";
+type Method = "modo_m" | "2d" | "ae_ao" | "doppler" | "lad";
 // Supplementary Table 1: reference-interval columns, NOT observed min/max or
 // confidence limits. Source lengths in cm converted to mm; no allometric fit.
 const COHORT_RANGES: Record<string, readonly [number, number, string, Method]> = {
@@ -22,6 +22,7 @@ const COHORT_RANGES: Record<string, readonly [number, number, string, Method]> =
   PLVEd_2D: [2, 4.5, "mm", "2d"], PLVES_2D: [3.4, 6.5, "mm", "2d"],
   Aorta: [4.7, 7.8, "mm", "ae_ao"], Atrio_esquerdo: [6.3, 10.6, "mm", "ae_ao"],
   AE_Ao: [1.12, 1.63, "", "ae_ao"],
+  AE_diametro_max: [6.5, 11.4, "mm", "lad"],
   Vmax_aorta: [0.72, 1.39, "m/s", "doppler"], Vmax_pulmonar: [0.53, 1.35, "m/s", "doppler"],
 };
 
@@ -90,6 +91,9 @@ export function felinePediatricReference(species: string | null | undefined, wei
     } else if (method === "ae_ao" && measurements.AE_Ao_metodo !== "2d_eixo_curto_diastole_inicial") {
       status = "requires_method";
       reason = "Confirme AE/Ao em 2D, eixo curto paraesternal direito, início da diástole, para estas dimensões.";
+    } else if (method === "lad" && measurements.AE_diametro_metodo !== "2d_eixo_longo_fim_sistole") {
+      status = "requires_method";
+      reason = "Confirme diâmetro máximo do AE em 2D, eixo longo paraesternal direito de 4 câmaras, fim da sístole antes da abertura mitral.";
     }
     const available = status === "descriptive";
     ranges[key] = { status, lower: available ? lower : null, upper: available ? upper : null, unit,

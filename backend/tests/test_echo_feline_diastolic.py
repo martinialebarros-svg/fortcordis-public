@@ -73,10 +73,10 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
         canonical = synthetic_measurements()
         legacy = legacy_measurements(canonical)
         before = deepcopy(legacy)
-        self.assertEqual(feline_diastolic_references(legacy, "Cat"),
-                         feline_diastolic_references(canonical, "Cat"))
-        self.assertEqual(feline_diastolic_notes(legacy, "Cat"),
-                         feline_diastolic_notes(canonical, "Cat"))
+        self.assertEqual(feline_diastolic_references(legacy, "Cat", age="3 anos", weight_kg=4),
+                         feline_diastolic_references(canonical, "Cat", age="3 anos", weight_kg=4))
+        self.assertEqual(feline_diastolic_notes(legacy, "Cat", age="3 anos", weight_kg=4),
+                         feline_diastolic_notes(canonical, "Cat", age="3 anos", weight_kg=4))
         self.assertEqual(legacy, before)
 
     def test_legacy_aliases_never_infer_methods_or_reconfirm_wave_groups(self):
@@ -90,10 +90,10 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
                 canonical = {**synthetic_measurements(), **override}
                 legacy = legacy_measurements(canonical)
                 before = deepcopy(legacy)
-                self.assertEqual(feline_diastolic_references(legacy, "Felina"),
-                                 feline_diastolic_references(canonical, "Felina"))
-                self.assertEqual(feline_diastolic_notes(legacy, "Felina"),
-                                 feline_diastolic_notes(canonical, "Felina"))
+                self.assertEqual(feline_diastolic_references(legacy, "Felina", age="3 anos", weight_kg=4),
+                                 feline_diastolic_references(canonical, "Felina", age="3 anos", weight_kg=4))
+                self.assertEqual(feline_diastolic_notes(legacy, "Felina", age="3 anos", weight_kg=4),
+                                 feline_diastolic_notes(canonical, "Felina", age="3 anos", weight_kg=4))
                 self.assertEqual(legacy, before)
 
     def test_legacy_timing_confirmation_does_not_imply_apical_transmitral_view(self):
@@ -101,7 +101,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
             with self.subTest(method=method):
                 measurements = {**synthetic_measurements(), "Diastolica_metodo": method}
                 before = deepcopy(measurements)
-                references = feline_diastolic_references(measurements, "Gato")
+                references = feline_diastolic_references(measurements, "Gato", age="3 anos", weight_kg=4)
                 for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha"):
                     self.assertEqual(references[key]["kind"], "unconfirmed")
                     self.assertEqual(references[key]["doi"], "")
@@ -117,7 +117,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
             with self.subTest(case=case["id"]):
                 measurements = {**PARITY_FIXTURE["measurements"], **case["protocol"]}
                 before = deepcopy(measurements)
-                references = feline_diastolic_references(measurements, case["species"])
+                references = feline_diastolic_references(measurements, case["species"], age="3 anos", weight_kg=4)
                 actual = {key: clinical_reference_contract(ref) for key, ref in references.items()}
                 expected = {
                     key: PARITY_FIXTURE["evidence"][evidence_id]
@@ -137,7 +137,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
                             self.assertNotEqual(ref["statistic"], "mean_sd")
 
     def test_confirmed_data_are_descriptive_means_not_intervals(self):
-        refs = feline_diastolic_references(synthetic_measurements(), "Felina")
+        refs = feline_diastolic_references(synthetic_measurements(), "Felina", age="3 anos", weight_kg=4)
         self.assertEqual(refs["Onda_E"]["text"], "Média ± DP: 0,70 ± 0,14 m/s")
         self.assertEqual(refs["TD"]["doi"], "10.1590/S0103-84782005000600020")
         self.assertEqual(refs["TRIV"]["text"], "Média ± DP: 46,2 ± 7,6 ms")
@@ -152,14 +152,14 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
     def test_triv_source_follows_the_defined_timing_landmark(self):
         measurements = synthetic_measurements()
         measurements["Diastolica_metodo"] = "felino_adulto_nao_sedado_pw_apical_fim_fluxo"
-        ref = feline_diastolic_references(measurements, "Felina")["TRIV"]
+        ref = feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4)["TRIV"]
         self.assertEqual(ref["doi"], "10.1590/S0103-84782005000600020")
         self.assertEqual(ref["text"], "Média ± DP: 68,75 ± 19,14 ms")
 
     def test_septal_and_lateral_tdi_data_are_not_interchanged(self):
         measurements = synthetic_measurements()
         measurements["TDI_metodo"] = "felino_pw_anel_septal"
-        refs = feline_diastolic_references(measurements, "Felina")
+        refs = feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4)
         self.assertEqual(refs["e_doppler"]["text"], "Média ± DP: 0,075 ± 0,026 m/s")
         self.assertEqual(refs["a_doppler"]["text"], "Média ± DP: 0,061 ± 0,017 m/s")
         self.assertEqual(refs["E_E_linha"]["text"], "Média ± DP: 8,7 ± 1,7")
@@ -171,7 +171,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
         measurements = synthetic_measurements()
         measurements["Diastolica_ondas"] = "fundidas"
         before = deepcopy(measurements)
-        refs = feline_diastolic_references(measurements, "Felina")
+        refs = feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4)
         self.assertEqual(measurements, before)
         for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"):
             self.assertEqual(refs[key]["kind"], "uninterpretable")
@@ -181,10 +181,10 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
     def test_feline_species_aliases_retain_fusion_and_independent_tdi_evidence(self):
         measurements = synthetic_measurements()
         measurements["Diastolica_ondas"] = "fundidas"
-        expected = feline_diastolic_references(measurements, "Felina")
+        expected = feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4)
         for species in ("Gato", "Cat"):
             with self.subTest(species=species):
-                references = feline_diastolic_references(measurements, species)
+                references = feline_diastolic_references(measurements, species, age="3 anos", weight_kg=4)
                 self.assertEqual(references, expected)
                 self.assertEqual(references["E_A"]["kind"], "uninterpretable")
                 self.assertEqual(references["e_doppler"]["doi"], "10.1186/s12917-020-02557-3")
@@ -192,7 +192,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
     def test_fused_tdi_does_not_invalidate_separate_transmitral_waves(self):
         measurements = synthetic_measurements()
         measurements["TDI_ondas"] = "fundidas"
-        refs = feline_diastolic_references(measurements, "Felina")
+        refs = feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4)
         self.assertEqual(refs["E_A"]["kind"], "descriptive")
         self.assertEqual(refs["e_doppler"]["kind"], "uninterpretable")
         self.assertEqual(refs["E_E_linha"]["kind"], "uninterpretable")
@@ -200,7 +200,7 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
     def test_confirmed_fusion_keeps_its_limitation_after_numbers_are_cleared(self):
         measurements = {"Onda_E": "0", "Onda_A": "", "Diastolica_ondas": "fundidas", "TDI_ondas": "fundidas"}
         before = deepcopy(measurements)
-        refs = feline_diastolic_references(measurements, "Cat")
+        refs = feline_diastolic_references(measurements, "Cat", age="3 anos", weight_kg=4)
         self.assertEqual(set(refs), {"Onda_E", "Onda_A", "E_A", "TD", "E_TRIV", "E_E_linha", "e_doppler", "a_doppler", "doppler_tecidual_relacao"})
         self.assertTrue(all(ref["kind"] == "uninterpretable" for ref in refs.values()))
         self.assertTrue(all(ref["doi"] == "10.1111/jvim.15745" for ref in refs.values()))
@@ -209,10 +209,10 @@ class FelineDiastolicEvidenceTest(unittest.TestCase):
     def test_no_inference_from_numbers_and_no_canine_changes(self):
         measurements = {key: val for key, val in synthetic_measurements().items()
                         if key not in ECHO_REFERENCE_METHOD_VALUES}
-        self.assertTrue(all(ref["kind"] == "unconfirmed" for ref in feline_diastolic_references(measurements, "Felina").values()))
-        self.assertEqual(feline_diastolic_references(synthetic_measurements(), "Canina"), {})
+        self.assertTrue(all(ref["kind"] == "unconfirmed" for ref in feline_diastolic_references(measurements, "Felina", age="3 anos", weight_kg=4).values()))
+        self.assertEqual(feline_diastolic_references(synthetic_measurements(), "Canina", age="3 anos", weight_kg=4), {})
         for value in (True, "nan", "inf", "-1", "0", ""):
-            self.assertEqual(feline_diastolic_references({"e_doppler": value}, "Felina"), {})
+            self.assertEqual(feline_diastolic_references({"e_doppler": value}, "Felina", age="3 anos", weight_kg=4), {})
 
     def test_metadata_survives_description_and_request_validation(self):
         measurements = synthetic_measurements()
@@ -320,7 +320,7 @@ class FelineDiastolicPdfTest(unittest.TestCase):
                 self.assertNotIn("0,70 ± 0,14", text)
                 self.assertNotIn("7,8 ± 2,92", text)
 
-    def test_pdf_sources_after_qualitative_even_without_weight_catalog(self):
+    def test_missing_weight_preserves_disatian_but_withholds_weight_specific_tdi(self):
         payload = synthetic_report(synthetic_measurements())
         payload["paciente"].pop("peso")
         before = deepcopy(payload)
@@ -328,8 +328,10 @@ class FelineDiastolicPdfTest(unittest.TestCase):
         self.assertEqual(payload, before)
         text = re.sub(r"\s+", " ", "\n".join(p.extract_text() for p in PdfReader(BytesIO(data)).pages))
         self.assertIn("0,70 ± 0,14", text)
-        self.assertIn("0,11 ± 0,03", text)
-        for doi in ("10.1111/j.1939-1676.2008.0066.x", "10.1590/S0103-84782005000600020", "10.1186/s12917-020-02557-3"):
+        self.assertNotIn("0,11 ± 0,03", text)
+        self.assertNotIn("10.1186/s12917-020-02557-3", text)
+        self.assertIn("Informe peso positivo e finito", text)
+        for doi in ("10.1111/j.1939-1676.2008.0066.x", "10.1590/S0103-84782005000600020"):
             self.assertIn(doi, text)
         self.assertLess(text.index("ANÁLISE QUALITATIVA"), text.index("REFERÊNCIAS BIBLIOGRÁFICAS"))
         self.assertNotIn("≤12", text)

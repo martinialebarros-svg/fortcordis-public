@@ -1,3 +1,4 @@
+import { referencePopulationIssue, type EchoReferencePopulationContext, type EchoReferencePopulation } from "./echo-reference-population";
 import { isFelineEchoSpecies } from "./echo-species";
 
 /** Descriptive feline cohorts, never individual reference intervals or grades. */
@@ -38,7 +39,7 @@ const KIATSILAPANAN = {
 const DESCRIPTIVE_NOTE = "Média ± DP da população estudada; não é intervalo individual de normalidade. Interprete com os demais achados.";
 
 export function felineDiastolicReferences(
-  measurements: Record<string, string>, species: string,
+  measurements: Record<string, string>, species: string, context?: EchoReferencePopulationContext,
 ): Record<string, FelineDiastolicReference> {
   if (!isFelineEchoSpecies(species)) return {};
   const values: Record<string, string> = {};
@@ -108,6 +109,20 @@ export function felineDiastolicReferences(
     for (const key of keys) {
       result[key] = { text, note, source: "", doi: "", statistic: "", bibliography: "", kind: "uninterpretable" };
     }
+  }
+  const domains: Record<string, EchoReferencePopulation> = {
+    [DISATIAN.doi]: { minAgeMonths: 3, maxAgeMonths: 228 },
+    // Soares describes adults; >=12 months is a conservative application
+    // policy, not a claimed observed lower endpoint from the publication.
+    [SOARES.doi]: { minAgeMonths: 12 },
+    [WARD.doi]: { minAgeMonths: 12, maxAgeMonths: 36 },
+    [KIATSILAPANAN.doi]: { minAgeMonths: 12, minAgeExclusive: true, minWeightKg: 2, maxWeightKg: 6 },
+  };
+  for (const [key, reference] of Object.entries(result)) {
+    const domain = domains[reference.doi];
+    const issue = domain ? referencePopulationIssue(context, domain) : null;
+    if (issue) result[key] = { text: "—", source: "", doi: "", statistic: "", bibliography: "",
+      kind: "unconfirmed", note: `${reference.source}: ${issue}` };
   }
   if (measurements.Diastolica_ondas === "fundidas") {
     fusion(["Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"],

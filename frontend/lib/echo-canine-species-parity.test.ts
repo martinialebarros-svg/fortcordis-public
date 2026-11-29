@@ -38,6 +38,8 @@ describe("paridade canina exata entre projeção e contrato do PDF", () => {
     expect(calculateCanine2DNormalizedLVIDd(30, 10, "eixo_curto", species, "2 anos")).toBe(1.45);
     expect(prepareEchoReportMeasurements(twoD, 10, species, "2 anos").measurements.DIVEd_normalizado_2D).toBe("1.45");
     expect(calculateCanine2DNormalizedLVIDd(30, 10, "eixo_curto", species, "7m")).toBeNull();
+    expect(calculateCanine2DNormalizedLVIDd(30, 10, "eixo_curto", species)).toBeNull();
+    expect(prepareEchoReportMeasurements(twoD, 10, species).measurements).not.toHaveProperty("DIVEd_normalizado_2D");
     expect(calculateCanine2DNormalizedLVIDd(30, 2.59, "eixo_curto", species, "2 anos")).toBeNull();
     expect(calculateCanine2DNormalizedLVIDd(30, 67.81, "eixo_curto", species, "2 anos")).toBeNull();
     expect(calculateCanine2DNormalizedLVIDd(30, 10, "", species, "2 anos")).toBeNull();
@@ -57,7 +59,7 @@ describe("paridade canina exata entre projeção e contrato do PDF", () => {
   });
 
   it.each(canineAliases)("aplica a mesma política de assinatura legada ao catálogo %s", (species) => {
-    const reference = { id: 1, especie: species, peso_kg: 10,
+    const reference = { id: 1, especie: species, peso_kg: 10, patient_age: "3 anos",
       mv_e_min: 0.5, mv_e_max: 1.09, mv_a_min: 0.3, mv_a_max: 0.8, mv_dt_min: 0, mv_dt_max: 160,
       lvid_d_min: 20, lvid_d_max: 40 } as ReferenciaEco;
     const before = structuredClone(reference);
@@ -65,6 +67,8 @@ describe("paridade canina exata entre projeção e contrato do PDF", () => {
     expect(result).toMatchObject({ especie: species, mv_e_min: null, mv_e_max: null, mv_a_min: null,
       mv_a_max: null, mv_dt_min: null, mv_dt_max: null, lvid_d_min: 20, lvid_d_max: 40 });
     expect(resolveEchoReferenceForMeasurements({ ...reference, mv_e_min: 0.6, mv_e_max: 1.3 }, {}, 10)?.mv_e_min).toBe(0.6);
+    expect(resolveEchoReferenceForMeasurements({ ...reference, patient_age: undefined }, {}, 10))
+      .toMatchObject({ lvid_d_min: null, lvid_d_max: null, mv_e_min: null, mv_e_max: null });
     expect(reference).toEqual(before);
   });
 

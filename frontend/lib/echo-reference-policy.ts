@@ -2,10 +2,15 @@ import type { EchoRangeMetadata, ReferenciaEco } from "@/app/laudos/types/refere
 import { isCanineEchoSpecies, isFelineEchoSpecies, normalizeEchoSpecies } from "./echo-species";
 import { applyLowWeightReference, makeLowWeightReference } from "./echo-low-weight-reference";
 import { applyFelinePediatricReference, isFelinePediatricContext } from "./echo-feline-pediatric-reference";
+import { referencePopulationIssue } from "./echo-reference-population";
 
 export const ECHO_REFERENCE_METHOD_VALUES = {
   Pediatria_protocolo: ["gunther_harrington_2021_sem_sedacao", "outro"],
-  TAPSE_metodo: ["modo_m_apical", "2d"],
+  TAPSE_metodo: ["modo_m_apical", "2d", "felino_modo_m_anatomico_apical", "outro"],
+  MAPSE_metodo: ["felino_modo_m_anatomico_apical_lateral", "felino_modo_m_anatomico_apical_septal", "outro"],
+  AE_funcao_metodo: ["felino_modo_m_eixo_curto", "felino_2d_eixo_longo", "outro"],
+  AE_diametro_metodo: ["2d_eixo_longo_fim_sistole", "outro"],
+  Pulmonar_fluxo_metodo: ["petrus2010_pw_esquerda_cranial", "outro"],
   AE_Ao_metodo: ["2d_eixo_curto_diastole_inicial", "2d_eixo_curto_diastole_inicial_sueco", "outro"],
   Diastolica_metodo: ["canino_nao_sedado_pw_apical", "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo", "felino_adulto_nao_sedado_pw_apical_clique_aortico", "felino_adulto_nao_sedado_pw_apical_fim_fluxo", "felino_adulto_nao_sedado_pw_clique_aortico", "felino_adulto_nao_sedado_pw_fim_fluxo", "outro"],
   Diastolica_ondas: ["separadas", "fundidas", "nao_confirmadas"],
@@ -15,6 +20,8 @@ export const ECHO_REFERENCE_METHOD_VALUES = {
 
 export const ECHO_REFERENCE_METHOD_KEYS = Object.keys(ECHO_REFERENCE_METHOD_VALUES);
 const STRUCTURAL_PREFIXES = ["lvid_d", "lvid_s", "ivs_d", "ivs_s", "lvpw_d", "lvpw_s", "ao", "la", "la_ao", "ap", "ap_ao"];
+const CATALOG_RANGE_PREFIXES = [...STRUCTURAL_PREFIXES, "fs", "ef", "tapse", "mapse", "vmax_ao", "vmax_pulm",
+  "mv_e", "mv_a", "mv_ea", "mv_dt", "ivrt", "tdi_e", "tdi_a", "e_e_linha", "edv", "esv", "sv"];
 const WEIGHT_DOMAINS: Record<string, readonly [number, number]> = { Canina: [2.2, 95], Felina: [1.5, 11] };
 
 function normalizedSpecies(species: string): string {
@@ -132,7 +139,40 @@ export function resolveEchoReferenceForMeasurements(
       }
     }
   }
-  return applyLowWeightReference(resolved, measurements, weight, currentAge);
+  // The editable catalog carries adult populations. Published study-specific
+  // pediatric and diastolic evidence is resolved independently of this guard.
+  const ageIssue = isCanineEchoSpecies(reference.especie) || isFelineEchoSpecies(reference.especie)
+    ? referencePopulationIssue({ age: currentAge }, { minAgeMonths: 12 }) : null;
+  if (ageIssue) {
+    resolved.catalog_ranges = { ...reference.catalog_ranges };
+    for (const prefix of CATALOG_RANGE_PREFIXES) {
+      if (!Object.hasOwn(resolved.catalog_ranges, prefix)) {
+        resolved.catalog_ranges[prefix] = {
+          min: reference[`${prefix}_min` as keyof ReferenciaEco] as number | null | undefined,
+          max: reference[`${prefix}_max` as keyof ReferenciaEco] as number | null | undefined,
+        };
+      }
+      setRange(resolved, prefix, null, null);
+      metadata[prefix] = { ...metadata[prefix], status: "unavailable", candidate_min: null, candidate_max: null,
+        reason: `Referência de adultos: ${ageIssue}` };
+      delete metadata[prefix].clinical_threshold;
+    }
+    delete resolved.fs_source;
+    delete resolved.tapse_source;
+    delete resolved.la_ao_source;
+  }
+  const withLowWeight = applyLowWeightReference(resolved, measurements, weight, currentAge);
+  if (ageIssue) {
+    // The legacy low-weight parser accepts qualitative adulthood and can
+    // restore raw catalog bounds. Neither proves this study's numeric age.
+    for (const prefix of CATALOG_RANGE_PREFIXES) {
+      setRange(withLowWeight as unknown as Record<string, unknown>, prefix, null, null);
+      const info = withLowWeight.range_metadata![prefix];
+      withLowWeight.range_metadata![prefix] = { ...info, candidate_min: null, candidate_max: null,
+        ...(info?.status === "estimated" ? {} : { status: "unavailable", reason: `Referência de adultos: ${ageIssue}` }) };
+    }
+  }
+  return withLowWeight;
 }
 
 /** List fallback follows the same species, study and coverage guards as /buscar. */
