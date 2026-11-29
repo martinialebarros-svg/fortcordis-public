@@ -1,3 +1,4 @@
+import { referencePopulationIssue, type EchoReferencePopulationContext, type EchoReferencePopulation } from "./echo-reference-population";
 import { normalizeEchoSpecies } from "./echo-species";
 import { canonicalFelineDiastolicKey, FELINE_DIASTOLIC_KEYS } from "./echo-feline-diastolic-reference";
 import type { EchoDiastolicReference } from "./echo-diastolic-reference-types";
@@ -24,7 +25,7 @@ export const CANINE_TDI_METHODS = ["canino_pw_anel_septal_choi", "canino_pw_basa
 /** Never infer a protocol from the patient's measured value or a weight catalog.
  * The operator confirms the study population and acquisition for this exam. */
 export function canineDiastolicReferences(
-  measurements: Record<string, string>, species: string,
+  measurements: Record<string, string>, species: string, context?: EchoReferencePopulationContext,
 ): Record<string, EchoDiastolicReference> {
   if (normalizeEchoSpecies(species) !== "Canina") return {};
   const values: Record<string, string> = {};
@@ -48,8 +49,8 @@ export function canineDiastolicReferences(
       note: `${population}. Média ± DP da população estudada; não é intervalo individual de normalidade. Interprete com os demais achados.` };
   };
   if (flowConfirmed && flowSeparate && result.Onda_E) {
-    result.Onda_E = { ...CHOMPOOSAN, text: "IR95%: 0,51-1,10 m/s", statistic: "reference_interval_95", kind: "reference_interval", min: 0.51, max: 1.10,
-      note: "Intervalo de referência de 95% (percentis 2,5–97,5): 120 cães saudáveis de 19 raças, não sedados e sem fármacos cardioativos; Doppler pulsado apical de 4 câmaras, amostra nas pontas dos folhetos mitrais, ondas separadas. FC observada no PW: 55–171 bpm; não é um intervalo clínico de FC. Posição numérica não determina diagnóstico." };
+    result.Onda_E = { ...CHOMPOOSAN, text: "IR95%: 0,51-1,10 m/s", statistic: "reference_interval_95", kind: "descriptive",
+      note: "Intervalo de referência de 95% (percentis 2,5–97,5): 120 cães saudáveis de 19 raças, não sedados e sem fármacos cardioativos; Doppler pulsado apical de 4 câmaras, amostra nas pontas dos folhetos mitrais, ondas separadas. FC observada no PW: 55–171 bpm; não é um intervalo clínico de FC. Domínio etário dos controles não reconciliado; consulta do RI publicado sem limites aplicáveis e sem classificação automática. Não é média ± DP nem determina diagnóstico." };
   }
   if (measurements.Diastolica_metodo === "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo") {
     const population = "40 cães saudáveis, não sedados, 2–6 anos, 4,2–37,4 kg; Doppler pulsado apical nas pontas dos folhetos mitrais; idade e frequência cardíaca influenciam parte dos parâmetros";
@@ -77,6 +78,17 @@ export function canineDiastolicReferences(
   const fusion = (keys: string[], text: string, note: string) => {
     for (const key of keys) result[key] = { text, note, source: "", doi: "", statistic: "", bibliography: "", kind: "uninterpretable" };
   };
+  const domains: Record<string, EchoReferencePopulation> = {
+    [PEREIRA.doi]: { minAgeMonths: 24, maxAgeMonths: 72, minWeightKg: 4.2, maxWeightKg: 37.4 },
+    [CHOI.doi]: { minAgeMonths: 12, maxAgeMonths: 115.2, minWeightKg: 1.3, maxWeightKg: 14 },
+    [WESS.doi]: { minAgeMonths: 12, maxAgeMonths: 168, minWeightKg: 3, maxWeightKg: 55 },
+  };
+  for (const [key, reference] of Object.entries(result)) {
+    const domain = domains[reference.doi];
+    const issue = domain ? referencePopulationIssue(context, domain) : null;
+    if (issue) result[key] = { text: "—", source: "", doi: "", statistic: "", bibliography: "",
+      kind: "unconfirmed", note: `${reference.source}: ${issue}` };
+  }
   if (measurements.Diastolica_ondas === "fundidas") fusion(
     ["Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"], "Ondas E/A fundidas",
     "Ondas E e A não são separadamente mensuráveis; estes valores e relações não permitem comparação diastólica independente. Valores registrados preservados.");

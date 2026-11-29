@@ -42,7 +42,7 @@ def legacy_measurements(measurements):
 
 def report(measurements, species="Canina", catalog=None):
     return {"paciente": {"nome": "TESTE TECNICO DIASTOLICA", "especie": species,
-                         "data_exame": "2026-10-25", "idade": "4 anos"},
+                         "data_exame": "2026-10-25", "idade": "3 anos", "peso": 4 if species == "Felina" else 10},
             "medidas": measurements, "referencia_eco": catalog,
             "conclusao": "TESTE SINTETICO. Sem finalidade clinica.",
             "qualitativa": {"funcao": "Texto sintetico preservado."}, "clinica": "Clinica teste"}
@@ -67,9 +67,9 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
         canonical = {**MEASUREMENTS, **PROTOCOL}
         legacy = legacy_measurements(canonical)
         before = deepcopy(legacy)
-        self.assertEqual(canine_diastolic_references(legacy, "Dog"),
-                         canine_diastolic_references(canonical, "Dog"))
-        self.assertEqual(diastolic_notes(legacy, "Dog"), diastolic_notes(canonical, "Dog"))
+        self.assertEqual(canine_diastolic_references(legacy, "Dog", age="3 anos", weight_kg=10),
+                         canine_diastolic_references(canonical, "Dog", age="3 anos", weight_kg=10))
+        self.assertEqual(diastolic_notes(legacy, "Dog", age="3 anos", weight_kg=10), diastolic_notes(canonical, "Dog", age="3 anos", weight_kg=10))
         self.assertEqual(legacy, before)
 
     def test_legacy_aliases_never_reconfirm_methods_or_independent_wave_groups(self):
@@ -85,9 +85,9 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
                 canonical = {**MEASUREMENTS, **PROTOCOL, **override}
                 legacy = legacy_measurements(canonical)
                 before = deepcopy(legacy)
-                self.assertEqual(canine_diastolic_references(legacy, "Canina"),
-                                 canine_diastolic_references(canonical, "Canina"))
-                self.assertEqual(diastolic_notes(legacy, "Canina"), diastolic_notes(canonical, "Canina"))
+                self.assertEqual(canine_diastolic_references(legacy, "Canina", age="3 anos", weight_kg=10),
+                                 canine_diastolic_references(canonical, "Canina", age="3 anos", weight_kg=10))
+                self.assertEqual(diastolic_notes(legacy, "Canina", age="3 anos", weight_kg=10), diastolic_notes(canonical, "Canina", age="3 anos", weight_kg=10))
                 self.assertEqual(legacy, before)
 
     def test_explicit_canonical_values_win_legacy_aliases_in_both_resolvers(self):
@@ -104,8 +104,8 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
                             pairs = [(canonical, value), (alias, "0.61")]
                             measurements = {**dict(pairs if canonical_first else reversed(pairs)), **protocol}
                             before = deepcopy(measurements)
-                            self.assertEqual(diastolic_references(measurements, species),
-                                             diastolic_references({canonical: value, **protocol}, species))
+                            self.assertEqual(diastolic_references(measurements, species, age="3 anos", weight_kg=10),
+                                             diastolic_references({canonical: value, **protocol}, species, age="3 anos", weight_kg=10))
                             self.assertEqual(measurements, before)
 
     def test_legacy_aliases_do_not_derive_missing_ratios_or_methods(self):
@@ -113,68 +113,64 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
                         "TDI_e": ".09", "TDI_a": ".11"}
         for species in ("Canina", "Felina"):
             with self.subTest(species=species):
-                references = diastolic_references(measurements, species)
+                references = diastolic_references(measurements, species, age="3 anos", weight_kg=10)
                 self.assertEqual(set(references), {"Onda_E", "Onda_A", "TRIV", "e_doppler", "a_doppler"})
                 self.assertTrue(all(ref["kind"] == "unconfirmed" for ref in references.values()))
                 self.assertNotIn("Diastolica_metodo", measurements)
                 self.assertNotIn("TDI_metodo", measurements)
 
-    def test_shared_ui_pdf_contract_has_only_one_published_individual_interval(self):
+    def test_shared_ui_pdf_contract_keeps_published_ri_neutral_without_population_domain(self):
         for case in PARITY["cases"]:
             with self.subTest(case=case["id"]):
                 measurements = {**MEASUREMENTS, **case["protocol"]}
                 before = deepcopy(measurements)
-                actual = canine_diastolic_references(measurements, case["species"])
+                actual = canine_diastolic_references(measurements, case["species"], age="3 anos", weight_kg=10)
                 self.assertEqual({key: contract(ref) for key, ref in actual.items()},
                                  {key: PARITY["evidence"][evidence] for key, evidence in case["expected"].items()})
                 for key, ref in actual.items():
-                    if ref["kind"] == "reference_interval":
-                        self.assertEqual(key, "Onda_E")
-                        self.assertEqual((ref["min"], ref["max"]), (0.51, 1.10))
-                    else:
-                        self.assertNotIn("min", ref)
-                        self.assertNotIn("max", ref)
+                    self.assertNotIn("min", ref)
+                    self.assertNotIn("max", ref)
                 self.assertEqual(measurements, before)
 
     def test_species_dispatcher_preserves_feline_evidence_and_aliases(self):
         measurements = {**MEASUREMENTS, **PROTOCOL}
         for species in ("Canina", "Canino", "Cão", "Cachorro", "Dog", "Dogs"):
-            self.assertEqual(diastolic_references(measurements, species), canine_diastolic_references(measurements, "Canina"))
+            self.assertEqual(diastolic_references(measurements, species, age="3 anos", weight_kg=10), canine_diastolic_references(measurements, "Canina", age="3 anos", weight_kg=10))
         feline = {**MEASUREMENTS, "Diastolica_metodo": "felino_adulto_nao_sedado_pw_apical_fim_fluxo", "Diastolica_ondas": "separadas"}
         for species in ("Felina", "Gato", "Cat"):
-            self.assertEqual(diastolic_references(feline, species), feline_diastolic_references(feline, species))
-        self.assertEqual(diastolic_references(measurements, "Equina"), {})
-        self.assertEqual(diastolic_notes(measurements, "Equina"), [])
+            self.assertEqual(diastolic_references(feline, species, age="3 anos", weight_kg=10), feline_diastolic_references(feline, species, age="3 anos", weight_kg=10))
+        self.assertEqual(diastolic_references(measurements, "Equina", age="3 anos", weight_kg=10), {})
+        self.assertEqual(diastolic_notes(measurements, "Equina", age="3 anos", weight_kg=10), [])
 
     def test_cw_generic_equipment_feline_methods_and_unconfirmed_waves_never_unlock_pw_interval(self):
         for method in (None, "outro", "cw_apical", "modo_m", "felino_adulto_nao_sedado_pw_apical_fim_fluxo"):
             for waves in (None, "separadas"):
                 with self.subTest(method=method, waves=waves):
-                    ref = canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": method, "Diastolica_ondas": waves}, "Canina")["Onda_E"]
+                    ref = canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": method, "Diastolica_ondas": waves}, "Canina", age="3 anos", weight_kg=10)["Onda_E"]
                     self.assertEqual(ref["kind"], "unconfirmed")
                     self.assertNotIn("min", ref)
-        self.assertEqual(canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": PW_METHOD}, "Canina")["Onda_E"]["kind"], "unconfirmed")
+        self.assertEqual(canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": PW_METHOD}, "Canina", age="3 anos", weight_kg=10)["Onda_E"]["kind"], "unconfirmed")
 
     def test_pw_confirmation_names_the_primary_technique_population_and_observed_hr_domain(self):
-        ref = canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": PW_METHOD, "Diastolica_ondas": "separadas"}, "Canina")["Onda_E"]
+        ref = canine_diastolic_references({"Onda_E": ".70", "Diastolica_metodo": PW_METHOD, "Diastolica_ondas": "separadas"}, "Canina", age="3 anos", weight_kg=10)["Onda_E"]
         for context in ("120", "19 raças", "pulsado", "pontas mitrais", "55-171", "não sedados", "cardioativa"):
             self.assertIn(context, ref["note"])
         self.assertNotIn("0,57", ref["text"])
 
     def test_tdi_never_interchanges_site_or_adds_wess_ratios(self):
         for method, expected in ((WESS_SEPTAL_METHOD, "0,0741"), (WESS_LATERAL_METHOD, "0,1041")):
-            refs = canine_diastolic_references({**MEASUREMENTS, **PROTOCOL, "TDI_metodo": method}, "Canina")
+            refs = canine_diastolic_references({**MEASUREMENTS, **PROTOCOL, "TDI_metodo": method}, "Canina", age="3 anos", weight_kg=10)
             self.assertIn(expected, refs["e_doppler"]["text"])
             self.assertIn("5 mm", refs["e_doppler"]["note"])
             for key in ("doppler_tecidual_relacao", "E_E_linha"):
                 self.assertEqual(refs[key]["kind"], "unconfirmed")
-        refs = canine_diastolic_references({**MEASUREMENTS, **PROTOCOL, "Diastolica_metodo": "outro"}, "Canina")
+        refs = canine_diastolic_references({**MEASUREMENTS, **PROTOCOL, "Diastolica_metodo": "outro"}, "Canina", age="3 anos", weight_kg=10)
         self.assertEqual(refs["e_doppler"]["kind"], "descriptive")
         self.assertEqual(refs["E_E_linha"]["kind"], "unconfirmed")
 
     def test_invalid_numeric_values_do_not_acquire_evidence(self):
         for value in (True, False, "nan", "inf", "-1", "0", "", None):
-            self.assertEqual(canine_diastolic_references({"Onda_E": value, **PROTOCOL}, "Canina"), {})
+            self.assertEqual(canine_diastolic_references({"Onda_E": value, **PROTOCOL}, "Canina", age="3 anos", weight_kg=10), {})
 
     def test_confirmed_canine_fusion_excludes_invalid_peaks_from_ai_without_losing_independent_inputs(self):
         measurements = {**MEASUREMENTS, **PROTOCOL, "Diastolica_ondas": "fundidas"}
@@ -226,7 +222,7 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
                 with self.subTest(species=species, field=field):
                     measurements = {**MEASUREMENTS, **PROTOCOL, **methods, field: "nao_confirmadas"}
                     before = deepcopy(measurements)
-                    refs = diastolic_references(measurements, species)
+                    refs = diastolic_references(measurements, species, age="3 anos", weight_kg=10)
                     for key in dependent:
                         self.assertEqual(refs[key]["kind"], "unconfirmed")
                         self.assertNotIn("min", refs[key])
@@ -237,13 +233,13 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
     def test_fusion_keeps_independent_triv_and_tdi_and_retains_originals(self):
         measurements = {**MEASUREMENTS, **PROTOCOL, "Diastolica_ondas": "fundidas"}
         before = deepcopy(measurements)
-        refs = canine_diastolic_references(measurements, "Canina")
+        refs = canine_diastolic_references(measurements, "Canina", age="3 anos", weight_kg=10)
         for key in ("Onda_E", "Onda_A", "E_A", "TD", "E_E_linha", "E_TRIV"):
             self.assertEqual(refs[key]["kind"], "uninterpretable")
         for key in ("TRIV", "e_doppler", "a_doppler", "doppler_tecidual_relacao"):
             self.assertEqual(refs[key]["kind"], "descriptive")
         self.assertEqual(measurements, before)
-        cleared = canine_diastolic_references({"Diastolica_ondas": "fundidas", "TDI_ondas": "fundidas"}, "Canina")
+        cleared = canine_diastolic_references({"Diastolica_ondas": "fundidas", "TDI_ondas": "fundidas"}, "Canina", age="3 anos", weight_kg=10)
         self.assertEqual(len(cleared), 9)
         self.assertTrue(all(ref["kind"] == "uninterpretable" for ref in cleared.values()))
 
@@ -272,7 +268,7 @@ class CanineDiastolicPdfTest(unittest.TestCase):
                 self.assertEqual(pdf_text(payload), pdf_text(report(canonical)))
                 self.assertEqual(payload, before)
 
-    def test_confirmed_evidence_prints_without_catalog_weight_and_after_qualitative(self):
+    def test_confirmed_evidence_prints_with_patient_population_without_catalog_and_after_qualitative(self):
         payload = report({**MEASUREMENTS, **PROTOCOL})
         before = deepcopy(payload)
         text = pdf_text(payload)
@@ -355,7 +351,7 @@ class CanineDiastolicPdfTest(unittest.TestCase):
                     if tissue != "fundidas":
                         self.assertIn("0.07 m/s", quantitative)
                         self.assertIn("0.12 m/s", quantitative)
-                    notes = diastolic_notes(measurements, species)
+                    notes = diastolic_notes(measurements, species, age="3 anos", weight_kg=10)
                     self.assertEqual(sum(note.startswith("Ondas E/A: separação pendente") for note in notes), flow == "nao_confirmadas")
                     self.assertEqual(sum(note.startswith("Ondas e'/a': separação pendente") for note in notes), tissue == "nao_confirmadas")
                     self.assertIn("não interpretar esses índices até reconfirmar as ondas", quantitative)

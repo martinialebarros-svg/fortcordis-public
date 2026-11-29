@@ -11,6 +11,7 @@ import { canonicalEchoDiastolicKey, echoDiastolicReferences } from "@/lib/echo-d
 import { FELINE_DIASTOLIC_KEYS } from "@/lib/echo-feline-diastolic-reference";
 import { lowWeightAgeContext, lowWeightEstimateText, makeLowWeightReference } from "@/lib/echo-low-weight-reference";
 import { canonicalPediatricMeasurement } from "@/lib/echo-feline-pediatric-reference";
+import { echoSupplementalReferences } from "@/lib/echo-supplemental-reference";
 
 // Mapeamento de parâmetros das medidas para os campos da referência
 // As chaves devem corresponder aos 'key' definidos na nova aba Medidas
@@ -18,6 +19,7 @@ import { canonicalPediatricMeasurement } from "@/lib/echo-feline-pediatric-refer
 const MAPEAMENTO_PARAMETROS: Record<string, { campo: string; nome: string; categoria: string }> = {
   // === VE - MODO M (DIÁSTOLE) ===
   DIVEd: { campo: "lvid_d", nome: "DIVEd (Diâmetro interno VE diástole)", categoria: "estrutural" },
+  DIVEd_normalizado: { campo: "", nome: "DIVEd normalizado · modo M (Cornell)", categoria: "estrutural" },
   SIVd: { campo: "ivs_d", nome: "SIVd (Septo interventricular diástole)", categoria: "estrutural" },
   PLVEd: { campo: "lvpw_d", nome: "PLVEd (Parede livre VE diástole)", categoria: "estrutural" },
   
@@ -50,6 +52,10 @@ const MAPEAMENTO_PARAMETROS: Record<string, { campo: string; nome: string; categ
   Aorta: { campo: "ao", nome: "Aorta", categoria: "vasos" },
   Atrio_esquerdo: { campo: "la", nome: "Átrio Esquerdo", categoria: "vasos" },
   AE_Ao: { campo: "la_ao", nome: "AE/Ao", categoria: "vasos" },
+  AE_diametro_max: { campo: "", nome: "AE · diâmetro máximo", categoria: "vasos" },
+  AE_diametro_min: { campo: "", nome: "AE · diâmetro mínimo", categoria: "vasos" },
+  Fracao_encurtamento_AE: { campo: "", nome: "Fração de encurtamento do AE", categoria: "funcao" },
+  Fluxo_auricular: { campo: "", nome: "Velocidade máxima do apêndice atrial esquerdo", categoria: "doppler" },
   
   // === ARTÉRIA PULMONAR ===
   AP: { campo: "ap", nome: "AP (Artéria pulmonar)", categoria: "vasos" },
@@ -103,6 +109,7 @@ const DIASTOLIC_KEYS = new Set<string>(FELINE_DIASTOLIC_KEYS);
  * individual reference interval receives a numerical comparison status. */
 export function compararMedidasDiastolicas(
   medidas: Record<string, string>, especie: string,
+  context: { age?: unknown; weightKg?: unknown } = {},
 ): Record<string, ComparacaoMedida> {
   // Explicit canonical entries also win when cleared or invalid; retain history.
   const values = { ...medidas };
@@ -110,7 +117,7 @@ export function compararMedidasDiastolicas(
     const canonical = canonicalEchoDiastolicKey(key);
     if (!Object.hasOwn(values, canonical)) values[canonical] = value;
   }
-  const references = echoDiastolicReferences(values, especie);
+  const references = echoDiastolicReferences(values, especie, context);
   const comparisons: Record<string, ComparacaoMedida> = {};
   for (const [key, reference] of Object.entries(references)) {
     const mapping = MAPEAMENTO_PARAMETROS[key];
@@ -139,8 +146,50 @@ export function compararMedidasDiastolicas(
 }
 
 /** Existing callers keep the feline-only contract. */
-export function compararMedidasDiastolicasFelinas(medidas: Record<string, string>, especie: string) {
-  return isFelineEchoSpecies(especie) ? compararMedidasDiastolicas(medidas, especie) : {};
+export function compararMedidasDiastolicasFelinas(medidas: Record<string, string>, especie: string, context: { age?: unknown; weightKg?: unknown } = {}) {
+  return isFelineEchoSpecies(especie) ? compararMedidasDiastolicas(medidas, especie, context) : {};
+}
+
+export function compararMedidasComplementares(
+  medidas: Record<string, string>, especie: string,
+  context: { age?: unknown; weightKg?: unknown } = {},
+): Record<string, ComparacaoMedida> {
+  const comparisons: Record<string, ComparacaoMedida> = {};
+  for (const [key, reference] of Object.entries(echoSupplementalReferences(medidas, especie, context))) {
+    const mapping = MAPEAMENTO_PARAMETROS[key];
+    if (!mapping) continue;
+    const value = medidas[key];
+    const numeric = key === "DIVEd_normalizado"
+      ? Number(String(medidas.DIVEd ?? "").replace(",", ".")) / 10 / Number(String(context.weightKg).replace(",", ".")) ** 0.294
+      : Number(String(value ?? "").replace(",", "."));
+    const interval = reference.kind === "reference_interval" && Number.isFinite(numeric) && numeric > 0
+      && typeof reference.min === "number" && typeof reference.max === "number"
+      && Number.isFinite(reference.min) && Number.isFinite(reference.max) && reference.min <= reference.max;
+    const epsilon = Number.EPSILON * Math.max(1, Math.abs(numeric), Math.abs(reference.min ?? 0), Math.abs(reference.max ?? 0)) * 8;
+    const status: ComparacaoMedida["status"] = !interval ? "nao_avaliado"
+      : numeric < reference.min! - epsilon ? "diminuido" : numeric > reference.max! + epsilon ? "aumentado" : "normal";
+    let displayedValue = value;
+    // Expose enough precision that an out-of-range index cannot appear equal
+    // to the adjacent bound after the usual two-decimal display rounding.
+    if (key === "DIVEd_normalizado" && interval && (status === "diminuido" || status === "aumentado")) {
+      const bound = status === "diminuido" ? reference.min! : reference.max!;
+      for (let decimals = 2; decimals <= 12; decimals++) {
+        displayedValue = String(Number(numeric.toFixed(decimals)));
+        if (status === "diminuido" ? Number(displayedValue) < bound : Number(displayedValue) > bound) break;
+      }
+    }
+    comparisons[key] = {
+      nome: mapping.nome, categoria: mapping.categoria, valor_medido: displayedValue,
+      referencia_min: interval ? reference.min! : null, referencia_max: interval ? reference.max! : null,
+      referencia_texto: reference.text || "Não disponível", referencia_tipo: reference.kind,
+      estatistica: reference.statistic, fonte: reference.source, doi: reference.doi,
+      nota_referencia: reference.note, status,
+      interpretacao: reference.kind === "descriptive" ? "Dados descritivos; sem classificação automática"
+        : !interval ? reference.note
+        : `${status === "diminuido" ? "Abaixo" : status === "aumentado" ? "Acima" : "Dentro"} do intervalo publicado; interpretar com os demais achados`,
+    };
+  }
+  return comparisons;
 }
 
 function motivoSemFaixa2D(
@@ -173,7 +222,8 @@ export function compararMedidasComReferencia(
 ): Record<string, ComparacaoMedida> {
   const comparacoes: Record<string, ComparacaoMedida> = {};
   const referenciaSegura = resolveEchoReferenceForMeasurements(referencia, medidas, pesoPacienteKg)!;
-  const diastolicComparisons = compararMedidasDiastolicas(medidas, referencia.especie);
+  const diastolicComparisons = compararMedidasDiastolicas(medidas, referencia.especie,
+    { age: referenciaSegura.patient_age, weightKg: pesoPacienteKg ?? referenciaSegura.patient_weight_kg });
 
   Object.entries(medidas).forEach(([key, valor]) => {
     const canonical = canonicalEchoDiastolicKey(key);

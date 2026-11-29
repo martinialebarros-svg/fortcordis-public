@@ -9,6 +9,7 @@ import { isFelineEchoSpecies, normalizeEchoSpecies } from "./echo-species";
 import { deriveOutflowGradients, ECHO_OUTFLOW_KEYS, formatOutflowValue, isOutflowMetadataKey, outflowMeasurementLabel } from "./echo-outflow";
 import { lowWeightAgeContext, lowWeightEstimateText, makeLowWeightReference } from "./echo-low-weight-reference";
 import { canonicalPediatricMeasurement } from "./echo-feline-pediatric-reference";
+import { echoSupplementalReferences } from "./echo-supplemental-reference";
 
 type Parameter = { key: string; label: string; unit?: string; reference?: string };
 export type EchoReportReferenceMetadata = Pick<EchoDiastolicReference, "source" | "doi" | "statistic" | "note" | "kind">;
@@ -62,7 +63,7 @@ const otherGroups: { title: string; parameters: Parameter[] }[] = [
   ] },
   { title: "Artéria pulmonar / aorta", parameters: [
     parameter("AP", "Artéria pulmonar", "mm", "ap"),
-    parameter("Ao_nivel_AP", "Aorta no nível da AP", "mm", "ao"),
+    parameter("Ao_nivel_AP", "Aorta no nível da AP", "mm"),
     parameter("AP_Ao", "AP/Ao · artéria pulmonar / aorta", "", "ap_ao"),
   ] },
   { title: "Doppler · saídas", parameters: [
@@ -107,7 +108,7 @@ const lengthKeys = new Set<string>(ECHO_LENGTH_KEYS);
 const diastolicKeys = new Set<string>(FELINE_DIASTOLIC_KEYS);
 
 function number(value: unknown): number | null {
-  if (value === null || value === undefined || String(value).trim() === "") return null;
+  if (!/^[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)$/.test(String(value ?? "").trim())) return null;
   const parsed = Number(String(value ?? "").replace(",", "."));
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -203,7 +204,9 @@ export function buildEchoReportGroups(measurements: Record<string, string>, refe
   const currentAge = age === undefined ? reference?.patient_age : age;
   const referenceCarrier = reference || makeLowWeightReference(species, weightKg, 0, {}, age);
   const safeReference = resolveEchoReferenceForMeasurements(referenceCarrier, measurements, weightKg, age);
-  const diastolicReferences = echoDiastolicReferences(measurements, species);
+  const referenceContext = { age: currentAge, weightKg: weightKg ?? reference?.patient_weight_kg };
+  const diastolicReferences = echoDiastolicReferences(measurements, species, referenceContext);
+  const supplementalReferences = echoSupplementalReferences(measurements, species, referenceContext);
   const pendingIndices = new Set<string>();
   if (["Canina", "Felina"].includes(normalizeEchoSpecies(species))) {
     if (measurements.Diastolica_ondas === "nao_confirmadas") {
@@ -244,9 +247,9 @@ export function buildEchoReportGroups(measurements: Record<string, string>, refe
       const numericValue = number(measurements[item.key]);
       const unconfirmed = outflowValue && (numericValue === null || numericValue < 0);
       const pendingIndex = pendingIndices.has(canonicalEchoDiastolicKey(item.key));
-      const referenceForKey = diastolicReferences[canonicalEchoDiastolicKey(item.key)];
+      const referenceForKey = diastolicReferences[canonicalEchoDiastolicKey(item.key)] ?? supplementalReferences[item.key];
       const diastolicReference = ambiguousKeys.has(item.key) && referenceForKey?.kind !== "uninterpretable"
-        ? undefined : diastolicReferences[canonicalEchoDiastolicKey(item.key)];
+        ? undefined : referenceForKey;
       const model = item.reference ? safeReference?.range_metadata?.[item.reference] : undefined;
       const pediatric = safeReference?.pediatric_reference;
       const cohort = pediatric?.ranges[canonicalPediatricMeasurement(item.key)];

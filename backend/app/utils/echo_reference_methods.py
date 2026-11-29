@@ -2,7 +2,11 @@
 
 ECHO_REFERENCE_METHOD_VALUES: dict[str, frozenset[str]] = {
     "Pediatria_protocolo": frozenset({"gunther_harrington_2021_sem_sedacao", "outro"}),
-    "TAPSE_metodo": frozenset({"modo_m_apical", "2d"}),
+    "TAPSE_metodo": frozenset({"modo_m_apical", "2d", "felino_modo_m_anatomico_apical", "outro"}),
+    "MAPSE_metodo": frozenset({"felino_modo_m_anatomico_apical_lateral", "felino_modo_m_anatomico_apical_septal", "outro"}),
+    "AE_funcao_metodo": frozenset({"felino_modo_m_eixo_curto", "felino_2d_eixo_longo", "outro"}),
+    "AE_diametro_metodo": frozenset({"2d_eixo_longo_fim_sistole", "outro"}),
+    "Pulmonar_fluxo_metodo": frozenset({"petrus2010_pw_esquerda_cranial", "outro"}),
     "AE_Ao_metodo": frozenset({
         "2d_eixo_curto_diastole_inicial",
         "2d_eixo_curto_diastole_inicial_sueco",

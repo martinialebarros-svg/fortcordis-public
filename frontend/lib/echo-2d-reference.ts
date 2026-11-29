@@ -1,4 +1,4 @@
-import { lowWeightAgeContext } from "./echo-low-weight-reference";
+import { referencePopulationIssue } from "./echo-reference-population";
 import { normalizeEchoSpecies } from "./echo-species";
 
 /** Visser et al. 2019, JVIM 33:1909-1920, Tables 1 and 2 (DOI 10.1111/jvim.15562). */
@@ -33,8 +33,9 @@ export function getCanine2DReference(
   view: Echo2DView | "",
   age?: unknown,
 ): Range | null {
-  // The confirmed adult acquisition must not override a known growth phase.
-  if (lowWeightAgeContext(age) === "juvenile") return null;
+  // Visser's inclusion criterion is >=1 year; a saved acquisition choice
+  // cannot confirm current age. The observed minimum was 1.1 years.
+  if (referencePopulationIssue({ age }, { minAgeMonths: 12 })) return null;
   if (!view || !Number.isFinite(weightKg) || weightKg === undefined || weightKg < 2.6 || weightKg > 67.8) {
     return null;
   }
