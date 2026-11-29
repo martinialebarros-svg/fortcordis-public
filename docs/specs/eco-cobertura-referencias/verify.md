@@ -30,3 +30,9 @@ A primeira suíte identificou fixtures antigas sem idade/população e expectati
 Publicação já autorizada pelo usuário. O preflight em 29/11 confirmou produção `23ce0465748d1cdb46425de4e0d3ed398dcb8545` e Stage `9d8340e1804f44a7c32328a85b431e18cbbd6f87`, serviços ativos e filas sem trabalho. A conclusão exige PR de feature para Stage, homologação, promoção direta Stage → main com merge commit e restauração dos trabalhos paralelos em Stage. Cada etapa terá checks terminais, SHA instalado, canário autenticado do deploy, smoke de domínios/bundles e comparação de preservação de runtime.
 
 A aprovação local não é evidência de publicação. Os SHAs, PRs, runs e verificações finais serão registrados na evidência externa de release e no Obsidian. Não houve edição de laudo real, migração nem escrita no catálogo de referências. O QA visual local não representa navegação completa em sessão autenticada de produção.
+
+## Isolamento do candidato
+
+O candidato de produção contém somente os 69 caminhos desta entrega sobre `main`; o snapshot integrado preserva 40 caminhos paralelos de Stage. Três conflitos textuais foram conciliados mantendo as implementações já publicadas de normalização de espécie. O typecheck identificou uma quarta dependência de símbolo em hunk aplicado sem conflito (`isCanineEchoSpecies`); a nova chamada foi expressa pela normalização de espécie já presente em produção, sem alterar o resultado clínico. O candidato é revalidado após essa conciliação.
+
+Validação do candidato isolado: **172 arquivos / 3.144 testes Vitest e 23 Node**, **221 testes clínicos backend e 981 subtestes**; guards SDD e promoção aprovados. A suíte do snapshot integrado inclui testes paralelos que não integram esta promoção.

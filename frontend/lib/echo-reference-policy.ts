@@ -141,7 +141,7 @@ export function resolveEchoReferenceForMeasurements(
   }
   // The editable catalog carries adult populations. Published study-specific
   // pediatric and diastolic evidence is resolved independently of this guard.
-  const ageIssue = isCanineEchoSpecies(reference.especie) || isFelineEchoSpecies(reference.especie)
+  const ageIssue = normalizeEchoSpecies(reference.especie) === "Canina" || isFelineEchoSpecies(reference.especie)
     ? referencePopulationIssue({ age: currentAge }, { minAgeMonths: 12 }) : null;
   if (ageIssue) {
     resolved.catalog_ranges = { ...reference.catalog_ranges };
