@@ -15,7 +15,7 @@ from app.services.image_header_import_service import _extract_text_with_tesserac
 
 MAX_ECO_STUDY_IMPORT_SIZE = 30 * 1024 * 1024
 MAX_ECO_STUDY_PDF_PAGES = 20
-ECO_STUDY_EXTRACTOR_VERSION = "9"
+ECO_STUDY_EXTRACTOR_VERSION = "10"
 GE_LOGIQ_E_PROFILE = "ge_logiq_e"
 GE_VIVID_IQ_PROFILE = "ge_vivid_iq"
 ALLOWED_ECO_STUDY_EXTENSIONS = {
@@ -36,7 +36,7 @@ _BIRTHDATE_LABEL_PATTERN = r"(?:birth\s*date|date\s+of\s+birth|dob|data\s+de\s+n
 _EXAM_DATE_LABEL_PATTERN = r"(?:study\s+date|exam(?:ination)?\s+date|date\s+of\s+exam|data\s+do\s+exame|data\s+exame)"
 _LVOT_LABEL = r"(?:VSVE|LVOT|via\s+de\s+saida\s+(?:do\s+)?(?:VE|ventriculo\s+esquerdo))"
 _RVOT_LABEL = r"(?:VSVD|RVOT|via\s+de\s+saida\s+(?:do\s+)?(?:VD|ventriculo\s+direito))"
-_AORTIC_LABEL = r"(?:AV|Ao|Aorta|fluxo\s+aortico)"
+_AORTIC_LABEL = r"(?:AV|VA|Ao|Aorta|fluxo\s+aortico)"
 _PULMONARY_LABEL = r"(?:PV|Pulm(?:onar|onic)?|fluxo\s+pulmonar)"
 _OUTFLOW_FIELDS = frozenset(
     f"{prefix}_{site}"
@@ -70,9 +70,10 @@ def _outflow_velocity_aliases(site: str) -> tuple[str, ...]:
 
 def _outflow_gradient_aliases(site: str) -> tuple[str, ...]:
     site = rf"{site}(?:\s*/\s*{site})*"
+    pg = r"(?:max\s*PG|PG(?:\s*max)?)"
     return (
-        rf"(?:Grad(?:iente)?\.?(?:\s*max)?|(?:max\s*)?PG)\s*{site}",
-        rf"{site}\s*(?:(?:max\s*)?PG|Grad(?:iente)?(?:\s*max)?)",
+        rf"(?:Grad(?:iente)?\.?(?:\s*max)?|{pg})\s*{site}",
+        rf"{site}\s*(?:{pg}|Grad(?:iente)?(?:\s*max)?)",
     )
 
 
@@ -614,7 +615,7 @@ def extract_measurements_from_text(
                 if definition.campo == "Aorta" and (
                     original_unit not in {"", "mm", "cm"}
                     or re.search(
-                        r"(?:Vmax|(?:max\s*)?PG|Grad(?:iente)?\.?(?:\s*max)?)\s*$",
+                        r"(?:Vmax|max\s*PG|PG(?:\s*max)?|Grad(?:iente)?\.?(?:\s*max)?)\s*$",
                         line[:match.start("label")],
                         re.IGNORECASE,
                     )

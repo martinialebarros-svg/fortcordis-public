@@ -51,6 +51,54 @@ def _pdf_bytes(lines: list[str]) -> bytes:
 
 
 class EcoStudyExtractionServiceTest(unittest.TestCase):
+    def test_portuguese_va_cw_labels_preserve_values_without_inferring_lvot(self) -> None:
+        for source in ("pdf:text", "ocr:test"):
+            for decimal in (".", ","):
+                with self.subTest(source=source, decimal=decimal):
+                    text = "\n".join([
+                        "Doppler", "Veloc. E VM 0.54 m/s", "T.Des. VM 58 ms",
+                        "Rampa Des.VM 9.3 m/s²", "Veloc. A VM 0.43 m/s", "E/A VM 1.24",
+                        "VA Vmáx 4.06 m/s", "VA PG máx 66.96 mmHg",
+                        "Vmáx VSVD 0.75 m/s", "maxPG VSVD 2.28 mmHg",
+                    ])
+                    if decimal == ",":
+                        for value in ("0.54", "9.3", "0.43", "1.24", "4.06", "66.96", "0.75", "2.28"):
+                            text = text.replace(value, value.replace(".", ","))
+                    measures, items, conflicts = consolidate_measurement_candidates(
+                        extract_measurements_from_text(text, source=source)
+                    )
+                    self.assertEqual(measures["Vmax_aorta"], 4.06)
+                    self.assertEqual(measures["Grad_aorta"], 66.96)
+                    self.assertEqual(measures["Vmax_VSVD"], 0.75)
+                    self.assertEqual(measures["Grad_VSVD"], 2.28)
+                    self.assertEqual(measures["Onda_E"], 0.54)
+                    self.assertEqual(measures["Onda_A"], 0.43)
+                    self.assertFalse(any("VSVE" in field for field in measures))
+                    self.assertEqual(conflicts, 0)
+                    self.assertEqual(next(i for i in items if i["campo"] == "Grad_aorta")["rotulo_origem"], "VA PG máx")
+
+    def test_va_pdf_import_preserves_provenance_and_conflicts(self) -> None:
+        payload = parse_eco_study_import_content("doppler.pdf", _pdf_bytes([
+            "VA Vmax 4.06 m/s", "VA PG max 66.96 mmHg",
+        ]))
+        self.assertEqual(payload["medidas"]["Grad_aorta"], 66.96)
+        self.assertEqual(payload["medidas"]["Grad_aorta_rotulo_origem"], "VA PG max")
+        self.assertEqual(payload["medidas"]["Grad_aorta_origem"], "importado")
+        measures, _, conflicts = consolidate_measurement_candidates(extract_measurements_from_text(
+            "VA PG máx 66.96 mmHg\nAV maxPG 90 mmHg\nLVOT/VA Vmax 4.06 m/s",
+            source="pdf:text",
+        ))
+        self.assertEqual(conflicts, 1)
+        self.assertEqual(measures, {})
+
+    def test_postfixed_max_gradient_does_not_create_aortic_diameter(self) -> None:
+        for label in ("PG máx Aorta", "Aorta PG máx", "maxPG Aorta", "PG Aorta"):
+            with self.subTest(label=label):
+                measures, _, _ = consolidate_measurement_candidates(extract_measurements_from_text(
+                    f"{label} 66.96", source="pdf:text",
+                ))
+                self.assertEqual(measures, {"Grad_aorta": 66.96})
+
     def test_pulmonary_support_import_requires_explicit_label_and_units(self) -> None:
         candidates = extract_measurements_from_text(
             "RPAD 25 %\nPV AT 0.04 s\nTempo de ejeção pulmonar 160 ms",
