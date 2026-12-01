@@ -1,5 +1,5 @@
 import type { EchoRangeMetadata, ReferenciaEco } from "@/app/laudos/types/referencia-eco";
-import { isFelineEchoSpecies, normalizeEchoSpecies } from "./echo-species";
+import { isCanineEchoSpecies, isFelineEchoSpecies, normalizeEchoSpecies } from "./echo-species";
 import { applyLowWeightReference, makeLowWeightReference } from "./echo-low-weight-reference";
 import { applyFelinePediatricReference, isFelinePediatricContext } from "./echo-feline-pediatric-reference";
 import { referencePopulationIssue } from "./echo-reference-population";
@@ -129,7 +129,7 @@ export function resolveEchoReferenceForMeasurements(
   for (const prefix of ["vmax_ao", "vmax_pulm"]) {
     if (!metadata[prefix]) setRange(resolved, prefix, null, null);
   }
-  if (/^canin/i.test(reference.especie)) {
+  if (isCanineEchoSpecies(reference.especie)) {
     for (const [prefix, min, maxima] of [
       ["mv_e", 0.5, [1.09, 1.1]], ["mv_a", 0.3, [0.8]], ["mv_dt", 0, [160]],
     ] as const) {
@@ -141,7 +141,7 @@ export function resolveEchoReferenceForMeasurements(
   }
   // The editable catalog carries adult populations. Published study-specific
   // pediatric and diastolic evidence is resolved independently of this guard.
-  const ageIssue = normalizeEchoSpecies(reference.especie) === "Canina" || isFelineEchoSpecies(reference.especie)
+  const ageIssue = isCanineEchoSpecies(reference.especie) || isFelineEchoSpecies(reference.especie)
     ? referencePopulationIssue({ age: currentAge }, { minAgeMonths: 12 }) : null;
   if (ageIssue) {
     resolved.catalog_ranges = { ...reference.catalog_ranges };
