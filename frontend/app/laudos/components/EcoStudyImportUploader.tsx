@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, FileSearch, Loader2, Upload, X } from "lucide-react";
 
 import { importarEstudoEco } from "@/lib/eco-study-import";
+import { directAorticImportToLvot, hasImportedLvot } from "@/lib/eco-study-outflow-review";
 import { DadosExameImportados } from "@/lib/xml-import";
 
 interface EcoStudyImportUploaderProps {
@@ -33,6 +34,7 @@ export default function EcoStudyImportUploader({
   const [result, setResult] = useState<DadosExameImportados | null>(null);
   const [filename, setFilename] = useState("");
   const [applied, setApplied] = useState(false);
+  const [aorticDestination, setAorticDestination] = useState("aorta");
   const [selectedLvTechnique, setSelectedLvTechnique] = useState<
     "" | "modo_m" | "2d"
   >("");
@@ -47,6 +49,8 @@ export default function EcoStudyImportUploader({
     [extracted]
   );
   const patientFields = [result?.paciente?.idade, result?.paciente?.peso].filter(Boolean).length;
+  const hasAorticSuggestions = suggestions.some((item) => ["Vmax_aorta", "Grad_aorta"].includes(item.campo));
+  const lvotAlreadyPresent = result ? hasImportedLvot(result) : false;
   const detectedLvTechniques = result?.meta_importacao_estudo?.tecnicas_ve_detectadas || [];
   const requiresLvTechniqueChoice =
     detectedLvTechniques.includes("modo_m") && detectedLvTechniques.includes("2d");
@@ -73,6 +77,7 @@ export default function EcoStudyImportUploader({
     setError("");
     setResult(null);
     setApplied(false);
+    setAorticDestination("aorta");
     setSelectedLvTechnique("");
     setIsLoading(true);
     try {
@@ -96,15 +101,18 @@ export default function EcoStudyImportUploader({
     setError("");
     setResult(null);
     setApplied(false);
+    setAorticDestination("aorta");
     setSelectedLvTechnique("");
   };
 
   const applySuggestions = () => {
     if (!result || !Object.keys(result.medidas || {}).length) return;
+    const reviewed = aorticDestination === "VSVE" ? directAorticImportToLvot(result) : result;
+    if (!reviewed) return;
     onDadosImportados({
-      ...result,
+      ...reviewed,
       medidas: {
-        ...result.medidas,
+        ...reviewed.medidas,
         ...(lvTechniqueForApplication
           ? { VE_tecnica_relatorio: lvTechniqueForApplication }
           : {}),
@@ -218,6 +226,21 @@ export default function EcoStudyImportUploader({
               <p className="mt-2 text-teal-800">
                 As duas séries permanecerão disponíveis no formulário; somente a técnica escolhida será exibida no PDF.
               </p>
+            </div>
+          )}
+
+          {hasAorticSuggestions && (
+            <div className="rounded-md border border-teal-200 bg-teal-50 p-3 text-xs text-teal-950">
+              <label htmlFor="eco-aortic-destination" className="font-semibold">Local de aquisição das medidas aórticas (VA/AV/Ao)</label>
+              <p className="mt-1">O rótulo do equipamento pode diferir do local medido. Confirme onde a velocidade e o gradiente foram adquiridos.</p>
+              <select id="eco-aortic-destination" value={aorticDestination} disabled={applied}
+                onChange={(event) => setAorticDestination(event.target.value)}
+                className="mt-2 w-full rounded-md border border-teal-300 bg-white px-2 py-2 text-sm">
+                <option value="aorta">Manter no fluxo aórtico</option>
+                <option value="VSVE" disabled={lvotAlreadyPresent}>Direcionar para via de saída do VE (VSVE/LVOT)</option>
+              </select>
+              {lvotAlreadyPresent && <p className="mt-2">O estudo já contém medidas da VSVE; confira os valores no formulário para evitar substituir aquisições distintas.</p>}
+              {aorticDestination === "VSVE" && <p className="mt-2">Ao aplicar, o par será levado somente à VSVE, preservando os valores e rótulos de origem. O gradiente informado não será recalculado.</p>}
             </div>
           )}
 
