@@ -26,3 +26,7 @@ Snapshot integrado de Stage com a correção: `1bc5d7f0225f6d4eb2d17dddbac9ffbc4
 Revisão adicional do portal: o bloqueio de completude alcança clínica, parceiro e tutor, inclusive tokens antigos. A suspensão manual para laudos completos mantém a regra anterior. Os 27 testes focais de guardas e portal (fundação e HTTP), incluindo os três destinatários antes da marcação de visualização/entrega dos bytes, passaram em 03/12/2026.
 
 A primeira execução geral de Stage bloqueou a instalação em 2.813 testes (61 subcasos com dados fictícios incompletos em dois arquivos). As fixtures de `test_echo_outflow_roundtrip.py` e `test_pdf_laudo_low_weight.py` foram completadas, preservando as verificações de medidas, precisão, peso, idade e origem de aquisição. Os 32 testes dos dois módulos passaram localmente após o ajuste. Nova execução geral obrigatória antes de instalar.
+
+## Sincronização do teste de referência
+
+Duas execuções independentes sobre a árvore homologada (Frontend CI 47120589842 e quality-gate 47120589792) falharam na mesma asserção imediata de `buscarReferencia`, com parâmetros de espécie diferentes e zero chamadas naquele instante. A asserção passa a usar o `waitFor` já utilizado no arquivo, aguardando exatamente os mesmos argumentos. Nenhuma verificação clínica ou de ausência de escrita é removida. A correção afeta somente teste e documentação; o código da aplicação permanece idêntico ao homologado. Exigir CI completo antes de mesclar e backport imediato para Stage.
