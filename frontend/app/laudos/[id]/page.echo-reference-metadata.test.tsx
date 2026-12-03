@@ -136,7 +136,7 @@ describe("referências diastólicas no visualizador do laudo salvo", () => {
     expect(mocks.get).toHaveBeenCalledExactlyOnceWith("/laudos/91");
     expect(mocks.post).not.toHaveBeenCalled();
     expect(mocks.put).not.toHaveBeenCalled();
-    expect(mocks.buscarReferencia).toHaveBeenCalledWith(species, 4, "2 anos");
+    await waitFor(() => expect(mocks.buscarReferencia).toHaveBeenCalledWith(species, 4, "2 anos"));
   });
 
   it.each(["septal", "fundidas"])("exibe a fonte específica ou o motivo de bloqueio tecidual: %s", async (scenario) => {
