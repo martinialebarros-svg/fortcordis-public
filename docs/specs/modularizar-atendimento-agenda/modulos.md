@@ -2,6 +2,8 @@
 
 Os arquivos originais em `backend/app/api/v1/endpoints/` reuniam 162 funções de atendimento, 155 funções de agenda e sete classes de entrada. Os pacotes de mesmo nome mantêm os pontos de importação anteriores. Cada tabela lista os imports diretos entre arquivos do próprio pacote.
 
+O [inventário anterior à extração](inventario.md) identifica cada função e classe, sua linha original e as dependências diretas entre definições.
+
 ## Atendimento clínico
 
 Diretório `backend/app/api/v1/endpoints/atendimento/`.
