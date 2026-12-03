@@ -540,11 +540,10 @@ def _build_exam_summary(
     *,
     actor_type: str,
 ) -> PortalExamSummaryResponse:
-    download_suspenso = bool(
-        actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION
-        and laudo
-        and (laudo.portal_download_suspenso or pendencias_emissao_laudo(laudo))
-    )
+    download_suspenso = bool(laudo and (
+        pendencias_emissao_laudo(laudo)
+        or (actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo.portal_download_suspenso)
+    ))
     return PortalExamSummaryResponse(
         id=exam.id,
         paciente_id=exam.paciente_id,
@@ -2162,8 +2161,11 @@ def gerar_download_url_exame_portal(
     exam, atendimentos_map, laudos_map = _load_exam_with_context(db, exame_id)
     _assert_portal_exam_access(db, portal_session, exam, atendimentos_map, laudos_map)
     laudo = laudos_map.get(exam.laudo_id)
-    if portal_session.actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo:
-        _assert_download_not_suspended(bool(laudo.portal_download_suspenso or pendencias_emissao_laudo(laudo)))
+    if laudo:
+        _assert_download_not_suspended(bool(
+            pendencias_emissao_laudo(laudo)
+            or (portal_session.actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo.portal_download_suspenso)
+        ))
 
     attachments = (
         db.query(AnexoAtendimento)
@@ -2241,16 +2243,16 @@ def baixar_arquivo_anexo_portal(
 
     # A autorização pode ter sido emitida antes da suspensão. Consulte o estado
     # atual antes de entregar os bytes ou contabilizar um download.
-    if actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION:
-        laudo_atual = (
-            db.query(Laudo)
-            .join(Exame, Exame.laudo_id == Laudo.id)
-            .filter(Exame.id == attachment.exame_id)
-            .first()
-        )
-        _assert_download_not_suspended(bool(laudo_atual and (
-            laudo_atual.portal_download_suspenso or pendencias_emissao_laudo(laudo_atual)
-        )))
+    laudo_atual = (
+        db.query(Laudo)
+        .join(Exame, Exame.laudo_id == Laudo.id)
+        .filter(Exame.id == attachment.exame_id)
+        .first()
+    )
+    _assert_download_not_suspended(bool(laudo_atual and (
+        pendencias_emissao_laudo(laudo_atual)
+        or (actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo_atual.portal_download_suspenso)
+    )))
 
     _marcar_exame_visualizado_no_portal(db, attachment.exame_id, actor_type, actor_id)
 
