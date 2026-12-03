@@ -29,6 +29,7 @@ from app.db.database import Base  # noqa: E402
 from app.models.laudo import Laudo  # noqa: E402
 from app.models.paciente import Paciente  # noqa: E402
 from app.services.laudo_pdf_service import render_laudo_pdf  # noqa: E402
+from app.services.laudo_completude_service import CAMPOS_OBRIGATORIOS_ECO
 from app.utils.ecocardiograma_medidas import (  # noqa: E402
     extrair_medidas_ecocardiograma_da_descricao,
 )
@@ -108,7 +109,8 @@ class EchoOutflowRoundtripTest(unittest.TestCase):
             "tipo_laudo": "ecocardiograma",
             "paciente": deepcopy(self.patient),
             "medidas": deepcopy(measurements),
-            "qualitativa": deepcopy(qualitative or {}),
+            "qualitativa": {**{campo: "Descrição sintética registrada." for campo in CAMPOS_OBRIGATORIOS_ECO},
+                            **deepcopy(qualitative or {})},
             "conteudo": {"conclusao": "EXEMPLO SINTÉTICO - SEM VALIDADE CLÍNICA."},
             "status": "Rascunho",
         }
@@ -249,6 +251,7 @@ class EchoOutflowRoundtripTest(unittest.TestCase):
 
     def test_saved_qualitative_headings_preserve_the_recorded_acquisition_sites(self):
         qualitative = {
+            **{campo: "Descrição sintética registrada." for campo in CAMPOS_OBRIGATORIOS_ECO},
             "vasos": "- VSVE: Registro da via esquerda.\n"
                      "- Fluxo aórtico: Registro aórtico.\n"
                      "- VSVD: Registro da via direita.\n"

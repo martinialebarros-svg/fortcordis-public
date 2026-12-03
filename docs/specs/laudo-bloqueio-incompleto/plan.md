@@ -12,4 +12,4 @@ Reverter o commit da feature. Não há migração nem alteração dos laudos exi
 
 ## Entrega isolada
 
-A homologação contém trabalhos paralelos fora de main. Instalar temporariamente em Stage uma candidata baseada em main com apenas os 23 caminhos desta correção, promover por PR Stage→main e restaurar em Stage o snapshot integrado `1bc5d7f0225f6d4eb2d17dddbac9ffbc4c6268e4`. Preservar Nginx e arquivos de runtime. A restauração deve incluir o main promovido na ancestralidade e ser conferida por árvore Git e workflow completo.
+A homologação contém trabalhos paralelos fora de main. Instalar temporariamente em Stage uma candidata baseada em main com apenas os 25 caminhos desta correção, promover por PR Stage→main e restaurar em Stage o snapshot integrado `1bc5d7f0225f6d4eb2d17dddbac9ffbc4c6268e4`. Preservar Nginx e arquivos de runtime. A restauração deve incluir o main promovido na ancestralidade e ser conferida por árvore Git e workflow completo.
