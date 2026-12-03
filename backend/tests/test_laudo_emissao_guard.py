@@ -79,22 +79,24 @@ class LaudoEmissaoGuardTest(unittest.TestCase):
             self.assertIn('Gere novamente', caught.exception.detail)
 
     def test_token_externo_antigo_nao_entrega_arquivo_apos_perder_qualitativa(self):
-        attachment = SimpleNamespace(id=5, exame_id=9)
-        attachment_query = MagicMock()
-        attachment_query.filter.return_value.first.return_value = attachment
-        laudo_query = MagicMock()
-        laudo_query.join.return_value.filter.return_value.first.return_value = self.laudo
-        self.db.query.side_effect = [attachment_query, laudo_query]
-        token = SimpleNamespace(anexo_id=5, exame_id=9, actor_type="clinica", actor_id=3, clinica_id=3)
-        request = SimpleNamespace(headers={portal.PORTAL_DOWNLOAD_TOKEN_HEADER: "token-antigo"})
-        with patch.object(portal, 'get_current_portal_download_token', return_value=token), \
-             patch.object(portal, '_marcar_exame_visualizado_no_portal') as mark, \
-             patch.object(portal, 'build_attachment_download_response') as download:
-            with self.assertRaises(HTTPException) as caught:
-                portal.baixar_arquivo_anexo_portal(5, request, self.db)
-            self.assertEqual(caught.exception.status_code, 423)
-            mark.assert_not_called()
-            download.assert_not_called()
+        for actor in ("clinica", "parceiro", "tutor"):
+            with self.subTest(actor=actor):
+                attachment = SimpleNamespace(id=5, exame_id=9)
+                attachment_query = MagicMock()
+                attachment_query.filter.return_value.first.return_value = attachment
+                laudo_query = MagicMock()
+                laudo_query.join.return_value.filter.return_value.first.return_value = self.laudo
+                self.db.query.side_effect = [attachment_query, laudo_query]
+                token = SimpleNamespace(anexo_id=5, exame_id=9, actor_type=actor, actor_id=3, clinica_id=3)
+                request = SimpleNamespace(headers={portal.PORTAL_DOWNLOAD_TOKEN_HEADER: "token-antigo"})
+                with patch.object(portal, 'get_current_portal_download_token', return_value=token), \
+                     patch.object(portal, '_marcar_exame_visualizado_no_portal') as mark, \
+                     patch.object(portal, 'build_attachment_download_response') as download:
+                    with self.assertRaises(HTTPException) as caught:
+                        portal.baixar_arquivo_anexo_portal(5, request, self.db)
+                    self.assertEqual(caught.exception.status_code, 423)
+                    mark.assert_not_called()
+                    download.assert_not_called()
 
     def test_eco_completo_pode_gerar_job(self):
         self.laudo.descricao = '## Avaliação Qualitativa\n' + '\n'.join(
