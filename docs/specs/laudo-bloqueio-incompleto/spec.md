@@ -22,3 +22,5 @@
 | CA-004 | Eco completo segue o fluxo normal e outros tipos não exigem campos de eco. |
 | CA-005 | Usuário vê os campos ausentes e o erro original; fallback de PDF não contorna HTTP 422. |
 | CA-006 | Prévia e salvamento privado permanecem disponíveis. |
+
+- NFR-002: testes do visualizador devem aguardar a conclusão observável das consultas assíncronas antes de afirmar a referência recebida, mantendo as verificações de dados e ausência de mutações.
