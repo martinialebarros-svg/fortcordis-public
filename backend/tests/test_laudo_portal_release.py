@@ -27,6 +27,7 @@ from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.clinica import Clinica
 from app.models.imagem_laudo import ImagemLaudo
 from app.models.laudo import Exame, Laudo
+from laudo_emissao_fixtures import laudo_pronto_para_emissao
 from app.models.paciente import Paciente
 from app.models.portal_clinic_auth import PortalClinicAccount, PortalClinicInvite
 from app.models.portal_clinic_exam_link import PortalClinicExamLink
@@ -128,7 +129,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             clinica = Clinica(id=8, nome="Clinica Parceira", email="contato@clinica.com", ativo=True)
             db.add_all([paciente, clinica])
             db.flush()
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -258,7 +259,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             )
             db.add_all([paciente, clinica, partner])
             db.flush()
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -327,7 +328,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             )
             db.add_all([paciente, clinica, partner])
             db.flush()
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -371,7 +372,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             clinica = Clinica(id=8, nome="Clinica Parceira", email="contato@clinica.com", ativo=True)
             db.add(clinica)
             db.flush()
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -422,7 +423,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             db.add(clinica)
             db.flush()
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo=laudos.TIPO_LAUDO_ELETROCARDIOGRAMA,
@@ -501,7 +502,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
     def test_liberar_laudo_sem_clinica_e_bloqueado(self) -> None:
         tmpdir, db, engine = self._build_session()
         try:
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -552,7 +553,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             db.add_all([paciente, clinica, account])
             db.flush()
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -613,7 +614,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             db.add_all([paciente, clinica, conta_ana, conta_bruno])
             db.flush()
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -661,7 +662,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             old_pdf_path = Path(tmpdir.name) / "eletro-antigo.pdf"
             old_pdf_path.write_bytes(b"%PDF-1.4\neletro antigo\n")
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo=laudos.TIPO_LAUDO_ELETROCARDIOGRAMA,
@@ -749,7 +750,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             old_pdf_path = Path(tmpdir.name) / "eletro-portal-antigo.pdf"
             old_pdf_path.write_bytes(b"%PDF-1.4\neletro portal antigo\n")
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo=laudos.TIPO_LAUDO_ELETROCARDIOGRAMA,
@@ -856,7 +857,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             old_pdf_path = Path(tmpdir.name) / "eco-portal-antigo.pdf"
             old_pdf_path.write_bytes(b"%PDF-1.4\neco portal antigo\n")
 
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=182,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -958,7 +959,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             clinica = Clinica(id=8, nome="Clinica Parceira", email="contato@clinica.com", ativo=True)
             db.add_all([paciente, clinica])
             db.flush()
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=paciente.id,
                 veterinario_id=7,
                 tipo="ecocardiograma",
@@ -1022,3 +1023,4 @@ class LaudoPortalReleaseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -22,6 +22,7 @@ from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.clinica import Clinica
 from app.models.imagem_laudo import ImagemLaudo
 from app.models.laudo import Exame, Laudo
+from laudo_emissao_fixtures import laudo_pronto_para_emissao
 from app.models.paciente import Paciente
 from app.models.portal_partner import (
     PORTAL_PARTNER_TYPE_VETERINARIO,
@@ -159,7 +160,7 @@ class LaudoDifusaoPorVinculoDeClinicaTest(unittest.TestCase):
                 )
             )
 
-        laudo = Laudo(
+        laudo = laudo_pronto_para_emissao(
             paciente_id=paciente.id,
             veterinario_id=7,
             tipo="ecocardiograma",

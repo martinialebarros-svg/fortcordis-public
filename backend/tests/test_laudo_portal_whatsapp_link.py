@@ -27,6 +27,7 @@ from app.core.config import settings
 from app.core.portal_release import PORTAL_RELEASED_STATUS
 from app.models.clinica import Clinica
 from app.models.laudo import Exame, Laudo
+from laudo_emissao_fixtures import laudo_pronto_para_emissao
 from app.models.paciente import Paciente
 from app.models.portal_clinic_exam_link import PortalClinicExamLink
 from app.models.portal_clinic_trusted_device import PortalClinicTrustedDevice
@@ -79,7 +80,7 @@ class LaudoPortalWhatsappLinkTest(unittest.TestCase):
         clinica = Clinica(id=8, nome="Clinica Parceira", telefone="85999990001", ativo=True)
         db.add_all([paciente, clinica])
         db.flush()
-        laudo = Laudo(
+        laudo = laudo_pronto_para_emissao(
             paciente_id=paciente.id,
             veterinario_id=7,
             tipo="ecocardiograma",

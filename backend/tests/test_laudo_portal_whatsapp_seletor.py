@@ -20,6 +20,7 @@ from app.api.v1.endpoints import laudos
 from app.core.portal_release import PORTAL_RELEASED_STATUS
 from app.models.clinica import Clinica
 from app.models.laudo import Exame, Laudo
+from laudo_emissao_fixtures import laudo_pronto_para_emissao
 from app.models.paciente import Paciente
 from app.models.portal_partner import (
     PORTAL_PARTNER_TYPE_VETERINARIO,
@@ -110,7 +111,7 @@ class LaudoPortalWhatsappSeletorTest(unittest.TestCase):
         )
         db.flush()
         db.add(PortalPartnerClinicLink(partner_id=5, clinica_id=8, receber_todos_laudos=True))
-        laudo = Laudo(
+        laudo = laudo_pronto_para_emissao(
             paciente_id=1,
             veterinario_id=7,
             tipo="ecocardiograma",
