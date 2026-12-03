@@ -18,7 +18,7 @@ class AgendaDeslocamentoCacheTest(unittest.TestCase):
         cache = {}
         db = object()
 
-        with patch.object(agenda, "obter_duracao_deslocamento", return_value=(18, "heuristica_haversine")) as mocked:
+        with patch.object(agenda.destinos, "obter_duracao_deslocamento", return_value=(18, "heuristica_haversine")) as mocked:
             first = agenda._obter_duracao_deslocamento_cacheado(
                 db,
                 origem_clinica_id=10,
@@ -42,7 +42,7 @@ class AgendaDeslocamentoCacheTest(unittest.TestCase):
         cache = {}
         db = object()
 
-        with patch.object(agenda, "obter_duracao_deslocamento", return_value=(22, "google_routes_api_traffic")) as mocked:
+        with patch.object(agenda.destinos, "obter_duracao_deslocamento", return_value=(22, "google_routes_api_traffic")) as mocked:
             _ = agenda._obter_duracao_deslocamento_cacheado(
                 db,
                 origem_clinica_id=1,

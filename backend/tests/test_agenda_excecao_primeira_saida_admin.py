@@ -7,6 +7,7 @@ from fastapi import HTTPException, Request
 
 from tests import test_agenda_excecao_deslocamento_persistente as fixtures
 from tests.test_agenda_excecao_deslocamento_persistente import ADMIN, SECRETARIA
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 
@@ -25,9 +26,9 @@ class AgendaExcecaoPrimeiraSaidaAdminTest(unittest.TestCase):
         self.db.commit()
         self.inicio = datetime(2099, 5, 25, 8, 30)
         for patcher in (
-            patch.object(agenda, "_obter_deslocamento_primeira_saida", return_value=(45, "google_distance_matrix_traffic")),
-            patch.object(agenda, "registrar_auditoria"),
-            patch.object(agenda, "_notificar_agenda_update"),
+            patch.object(agenda.primeira_saida, "_obter_deslocamento_primeira_saida", return_value=(45, "google_distance_matrix_traffic")),
+            patch.object(auditoria_service, "registrar_auditoria"),
+            patch.object(agenda.realtime, "_notificar_agenda_update"),
         ):
             started = patcher.start()
             self.addCleanup(patcher.stop)
@@ -102,7 +103,7 @@ class AgendaExcecaoPrimeiraSaidaAdminTest(unittest.TestCase):
         self.assertEqual(raised.exception.detail["codigo"], "PRIMEIRA_SAIDA_INVIAVEL")
 
     def test_missing_route_stays_blocked_until_admin_confirmation(self):
-        with patch.object(agenda, "_obter_deslocamento_primeira_saida", return_value=(None, "rota_indisponivel")):
+        with patch.object(agenda.primeira_saida, "_obter_deslocamento_primeira_saida", return_value=(None, "rota_indisponivel")):
             with self.assertRaises(HTTPException) as raised:
                 self.create()
             self.assertEqual(raised.exception.detail["codigo"], "PRIMEIRA_SAIDA_INVIAVEL")

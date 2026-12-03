@@ -136,9 +136,9 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
         confirmar_conclusao_pendencias: bool = False,
     ):
         with (
-            patch.object(atendimento, "_emitir_efeitos_finalizacao"),
+            patch.object(atendimento.finalizacao, "_emitir_efeitos_finalizacao"),
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, item: {
                     "id": item.id,
@@ -197,7 +197,7 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
         registro.queixa_principal = ""
         self.db.commit()
 
-        with patch.object(atendimento, "_auditar_conclusao_com_pendencias") as auditoria_mock:
+        with patch.object(atendimento.conclusao, "_auditar_conclusao_com_pendencias") as auditoria_mock:
             self._finalizar(registro.id, confirmar_conclusao_pendencias=True)
 
         self.db.refresh(registro)
@@ -208,7 +208,7 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
     def test_falha_de_preco_faz_rollback_dos_tres_recursos(self) -> None:
         registro, agendamento, *_ = self._seed_linked()
 
-        with patch.object(atendimento, "calcular_preco_servico", return_value=Decimal("0.00")):
+        with patch.object(atendimento.finalizacao, "calcular_preco_servico", return_value=Decimal("0.00")):
             with self.assertRaises(HTTPException) as ctx:
                 self._finalizar(registro.id)
 
@@ -326,8 +326,8 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
         registro, agendamento, *_ = self._seed_linked()
 
         with (
-            patch.object(agenda, "_adquirir_lock_escrita_agenda"),
-            patch.object(agenda, "_expirar_reservas_vencidas"),
+            patch.object(agenda.operacao, "_adquirir_lock_escrita_agenda"),
+            patch.object(agenda.reservas, "_expirar_reservas_vencidas"),
         ):
             with self.assertRaises(HTTPException) as ctx:
                 agenda.atualizar_status(
@@ -370,8 +370,8 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
         )
 
         with (
-            patch.object(agenda, "_adquirir_lock_escrita_agenda"),
-            patch.object(agenda, "_expirar_reservas_vencidas"),
+            patch.object(agenda.operacao, "_adquirir_lock_escrita_agenda"),
+            patch.object(agenda.reservas, "_expirar_reservas_vencidas"),
         ):
             with self.assertRaises(HTTPException) as ctx:
                 agenda.atualizar_status(

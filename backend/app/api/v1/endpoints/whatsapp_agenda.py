@@ -221,7 +221,7 @@ def receive_button_response(
 
     if not idempotent:
         try:
-            from app.api.v1.endpoints.agenda import _notificar_agenda_update
+            from app.api.v1.endpoints.agenda.realtime import _notificar_agenda_update
 
             _notificar_agenda_update(
                 db,

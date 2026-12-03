@@ -110,7 +110,7 @@ class AtendimentoExameLiberadoConteudoProtegidoTest(unittest.TestCase):
     def test_apos_revogar_liberacao_conteudo_volta_a_ser_editavel(self) -> None:
         from unittest.mock import patch
 
-        with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+        with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
             atendimento.revogar_liberacao_exame_no_portal(
                 exame_id=self.exame.id, db=self.db, current_user=self.user
             )

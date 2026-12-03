@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from tests import test_agenda_concorrencia_slot as fixture
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agenda_bloqueio import AgendaBloqueio
 from app.models.agendamento import Agendamento
@@ -18,8 +19,12 @@ class AgendaSobreposicaoAdminTest(fixture.AgendaConcorrenciaSlotTest):
         super().setUp()
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
-        for nome in ('registrar_auditoria', '_notificar_agenda_update', '_validar_deslocamento_agendamento'):
-            mock = self.stack.enter_context(patch.object(agenda, nome, return_value=None))
+        for modulo, nome in (
+            (auditoria_service, "registrar_auditoria"),
+            (agenda.realtime, "_notificar_agenda_update"),
+            (agenda.validacao_deslocamento, "_validar_deslocamento_agendamento"),
+        ):
+            mock = self.stack.enter_context(patch.object(modulo, nome, return_value=None))
             if nome == 'registrar_auditoria':
                 self.auditoria = mock
         self.admin = SimpleNamespace(id=91, nome='Admin Sintetico', tem_papel=lambda p: p == 'admin')
@@ -133,7 +138,7 @@ class AgendaSobreposicaoAdminTest(fixture.AgendaConcorrenciaSlotTest):
             payload, token = self.preparar(db)
             original = db.query(Agendamento).one()
             self.criar(db, self.confirmado(payload, token))
-            with patch.object(agenda, '_validar_paciente_tutor_para_status'):
+            with patch.object(agenda.relacionados, '_validar_paciente_tutor_para_status'):
                 resposta = agenda.atualizar_status(
                     original.id, SimpleNamespace(), 'Confirmado', db=db, current_user=self.secretaria,
                 )

@@ -45,8 +45,8 @@ def scenario(tmp_path, monkeypatch):
     app.include_router(api.router, prefix='/atendimentos')
     app.dependency_overrides[get_db] = get_test_db
     app.dependency_overrides[api.get_current_user] = lambda: user
-    monkeypatch.setattr(api, '_autenticar_usuario_pdf', lambda request, db: user)
-    monkeypatch.setattr(api, '_obter_branding_pdf_documento', lambda db, user: {
+    monkeypatch.setattr(api.pdf_comum, '_autenticar_usuario_pdf', lambda request, db: user)
+    monkeypatch.setattr(api.pdf_comum, '_obter_branding_pdf_documento', lambda db, user: {
         'nome_veterinario': user.nome, 'crmv': 'TESTE', 'logomarca_bytes': None,
         'assinatura_bytes': None, 'texto_rodape': 'DOCUMENTO SINTETICO - SEM VALIDADE CLINICA',
     })

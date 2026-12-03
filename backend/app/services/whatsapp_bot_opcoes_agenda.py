@@ -89,7 +89,8 @@ def servico_exato(db, exame):
 
 
 def consultar_dia(db, clinic_id, service, day, preferencia=None):
-    from app.api.v1.endpoints.agenda import SugestaoHorarioPayload, sugerir_horarios_agenda
+    from app.api.v1.endpoints.agenda.modelos import SugestaoHorarioPayload
+    from app.api.v1.endpoints.agenda.sugestoes import sugerir_horarios_agenda
     result = sugerir_horarios_agenda(payload=SugestaoHorarioPayload(
         data=day.isoformat(), clinica_id=clinic_id, servico_id=service.id,
         duracao_minutos=service.duracao_minutos, origem_atendimento='clinica_parceira',

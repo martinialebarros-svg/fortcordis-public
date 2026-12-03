@@ -92,14 +92,14 @@ class AtendimentoObservacoesPortalPreservadasTest(unittest.TestCase):
             exame = self._seed_exam(db, texto_original, tmpdir)
             user = SimpleNamespace(id=99, nome="Dr Teste")
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
 
             db.refresh(exame)
             self.assertEqual(exame.observacoes, atendimento.PORTAL_EXAME_RELEASE_MESSAGE)
             self.assertEqual(exame.observacoes_pre_portal, texto_original)
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.revogar_liberacao_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
 
             db.refresh(exame)
@@ -116,9 +116,9 @@ class AtendimentoObservacoesPortalPreservadasTest(unittest.TestCase):
             exame = self._seed_exam(db, "", tmpdir)
             user = SimpleNamespace(id=99, nome="Dr Teste")
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.revogar_liberacao_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
 
             db.refresh(exame)
@@ -140,7 +140,7 @@ class AtendimentoObservacoesPortalPreservadasTest(unittest.TestCase):
             atendimento_item = db.query(AtendimentoClinico).filter_by(id=exame.atendimento_id).first()
             user = SimpleNamespace(id=99, nome="Dr Teste")
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
             db.refresh(exame)
 
@@ -158,7 +158,7 @@ class AtendimentoObservacoesPortalPreservadasTest(unittest.TestCase):
             self.assertEqual(exame.observacoes, atendimento.PORTAL_EXAME_RELEASE_MESSAGE)
             self.assertEqual(exame.observacoes_pre_portal, texto_original)
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.revogar_liberacao_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
             db.refresh(exame)
 
@@ -175,14 +175,14 @@ class AtendimentoObservacoesPortalPreservadasTest(unittest.TestCase):
             exame = self._seed_exam(db, texto_original, tmpdir)
             user = SimpleNamespace(id=99, nome="Dr Teste")
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
                 atendimento.liberar_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
             db.refresh(exame)
 
             self.assertEqual(exame.observacoes_pre_portal, texto_original)
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.revogar_liberacao_exame_no_portal(exame_id=exame.id, db=db, current_user=user)
             db.refresh(exame)
 

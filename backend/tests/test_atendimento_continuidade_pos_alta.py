@@ -32,6 +32,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "atendimento-continuidade-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import atendimento
 from app.models.agendamento import Agendamento
 from app.models.auditoria_evento import AuditoriaEvento
@@ -198,9 +199,9 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         self.db.commit()
 
         with (
-            patch.object(atendimento, "_emitir_efeitos_finalizacao"),
+            patch.object(atendimento.finalizacao, "_emitir_efeitos_finalizacao"),
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, item: {"id": item.id, "status": item.status},
             ),
@@ -227,7 +228,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         )
 
     def _criar_adendo(self, atendimento_id, *, tipo="resultado_exame", descricao="Exame recebido pelo tutor."):
-        with patch.object(atendimento, "registrar_auditoria") as auditoria:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria:
             resposta = atendimento.criar_adendo(
                 atendimento_id,
                 AdendoPayload(tipo=tipo, descricao=descricao),
@@ -245,11 +246,11 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         )
         with (
             patch.object(
-                atendimento,
+                atendimento.anexos,
                 "store_atendimento_attachment_file",
                 return_value=("/tmp/eco.pdf", "eco.pdf", "application/pdf"),
             ),
-            patch.object(atendimento, "_registrar_upload_dedupe_metrica"),
+            patch.object(atendimento.metricas_upload, "_registrar_upload_dedupe_metrica"),
         ):
             return await atendimento.upload_anexo(
                 atendimento_id=atendimento_id,
@@ -334,7 +335,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         }
         adendo, _ = self._criar_adendo(ctx.atendimento.id, tipo="receita_complementar")
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             resposta = atendimento.criar_prescricao_complementar(
                 ctx.atendimento.id,
                 PrescricaoComplementarPayload(
@@ -372,7 +373,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
                 ordem=1,
             ),
         ]
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atualizada = atendimento.atualizar_prescricao(
                 ctx.atendimento.id,
                 complementar["id"],
@@ -403,7 +404,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         principal = self._itens_da_receita(ctx.prescricao.id)[0]
         texto = "Manhã: instrução & revisão.\nÀ noite: ângulo < 2 > 1."
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             nova = atendimento.criar_prescricao_complementar(
                 atendimento_id, PrescricaoComplementarPayload(), self.request, db=self.db, current_user=self.user,
             )["prescricao"]
@@ -487,9 +488,9 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
             return b"%PDF-fake"
 
         with (
-            patch.object(atendimento, "_autenticar_usuario_pdf", return_value=self.user),
+            patch.object(atendimento.pdf_comum, "_autenticar_usuario_pdf", return_value=self.user),
             patch.object(
-                atendimento,
+                atendimento.pdf_comum,
                 "_obter_branding_pdf_documento",
                 return_value={
                     "nome_veterinario": "Dra. Teste",
@@ -499,8 +500,8 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
                     "texto_rodape": "",
                 },
             ),
-            patch.object(atendimento, "_gerar_pdf_prescricao_bytes", side_effect=_fake_pdf),
-            patch.object(atendimento, "registrar_auditoria"),
+            patch.object(atendimento.pdf_prescricoes, "_gerar_pdf_prescricao_bytes", side_effect=_fake_pdf),
+            patch.object(auditoria_service, "registrar_auditoria"),
         ):
             atendimento.gerar_pdf_prescricao(ctx.atendimento.id, self.request, db=self.db)
             self.db.refresh(ctx.prescricao)
@@ -568,7 +569,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
             ],
         )
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria:
             atendimento.atualizar_prescricao(
                 ctx.atendimento.id,
                 ctx.prescricao.id,
@@ -600,7 +601,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         self.db.commit()
         item = self._itens_da_receita(ctx.prescricao.id)[0]
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria:
             resposta = atendimento.atualizar_prescricao(
                 ctx.atendimento.id,
                 ctx.prescricao.id,
@@ -636,7 +637,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         self.assertEqual(os_antes, 1)
 
         adendo, _ = self._criar_adendo(ctx.atendimento.id, tipo="receita_complementar")
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.criar_prescricao_complementar(
                 ctx.atendimento.id,
                 PrescricaoComplementarPayload(adendo_id=adendo["id"]),
@@ -677,7 +678,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
     def test_contrato_legado_da_prescricao_preservado(self) -> None:
         ctx = self._seed_atendimento_finalizado()
         adendo, _ = self._criar_adendo(ctx.atendimento.id, tipo="receita_complementar")
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.criar_prescricao_complementar(
                 ctx.atendimento.id,
                 PrescricaoComplementarPayload(
@@ -700,7 +701,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
     def test_put_do_atendimento_continua_sincronizando_a_receita_do_dia(self) -> None:
         ctx = self._seed_atendimento_finalizado()
         adendo, _ = self._criar_adendo(ctx.atendimento.id, tipo="receita_complementar")
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             complementar = atendimento.criar_prescricao_complementar(
                 ctx.atendimento.id,
                 PrescricaoComplementarPayload(adendo_id=adendo["id"]),
@@ -710,7 +711,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
             )["prescricao"]
 
         item = self._itens_da_receita(ctx.prescricao.id)[0]
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.atualizar_atendimento(
                 ctx.atendimento.id,
                 AtendimentoUpdatePayload(
@@ -753,7 +754,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
     def test_exclusao_remove_todas_as_receitas_e_adendos(self) -> None:
         ctx = self._seed_atendimento_finalizado()
         adendo, _ = self._criar_adendo(ctx.atendimento.id, tipo="receita_complementar")
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.criar_prescricao_complementar(
                 ctx.atendimento.id,
                 PrescricaoComplementarPayload(
@@ -767,8 +768,8 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         self.assertEqual(self.db.query(PrescricaoClinica).count(), 2)
 
         with (
-            patch.object(atendimento, "registrar_auditoria"),
-            patch.object(atendimento, "desfazer_recebimento_ordem"),
+            patch.object(auditoria_service, "registrar_auditoria"),
+            patch.object(atendimento.finalizacao, "desfazer_recebimento_ordem"),
         ):
             atendimento.excluir_atendimento(
                 ctx.atendimento.id,
@@ -815,7 +816,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         detalhe_uma, queries_uma = self._contar_queries_do_detalhe(ctx.atendimento)
         self.assertEqual(len(detalhe_uma["prescricoes"]), 1)
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             for _ in range(3):
                 adendo = atendimento.criar_adendo(
                     ctx.atendimento.id,
@@ -873,7 +874,7 @@ class AtendimentoContinuidadePosAltaTest(unittest.TestCase):
         )
         antes = atendimento._snapshot_prescricao(self.db, ctx.prescricao)
         ctx.prescricao.orientacoes_gerais = "Conduta nova."
-        with patch.object(atendimento, "registrar_auditoria") as auditoria:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria:
             atendimento._auditar_edicao_prescricao(
                 self.db, current_user=self.user, atendimento=ctx.atendimento,
                 prescricao=ctx.prescricao, antes=antes, request=self.request,

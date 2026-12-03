@@ -18,6 +18,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "laudos-fila-pendentes-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda, laudos
 from app.models.agendamento import Agendamento
 from app.models.atendimento_clinico import AtendimentoClinico
@@ -269,8 +270,8 @@ class LaudosFilaPendentesTest(unittest.TestCase):
             db.add(agendamento)
             db.commit()
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 agenda.atualizar_agendamento(
                     agendamento_id=agendamento.id,

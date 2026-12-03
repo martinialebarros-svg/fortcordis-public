@@ -11,6 +11,7 @@ from sqlalchemy import create_engine,inspect,text
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from starlette.requests import Request
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -51,8 +52,13 @@ class PedidoAgendaTests(unittest.TestCase):
         self.start=(datetime.now()+timedelta(days=7)).replace(hour=10,minute=0,second=0,microsecond=0)
         self.body=dict(pedido_whatsapp_id=self.pedido.id,pedido_whatsapp_versao=1,clinica_id=9,paciente_id=1,tutor_id=1,servico_id=1,inicio=self.start,status='Agendado')
         self.stack=ExitStack()
-        for name in ('_validar_agendamento_no_funcionamento','_validar_deslocamento_agendamento','registrar_auditoria','_notificar_agenda_update'):
-            self.stack.enter_context(patch.object(agenda,name,return_value=None))
+        for modulo, name in (
+            (agenda.funcionamento, "_validar_agendamento_no_funcionamento"),
+            (agenda.validacao_deslocamento, "_validar_deslocamento_agendamento"),
+            (auditoria_service, "registrar_auditoria"),
+            (agenda.realtime, "_notificar_agenda_update"),
+        ):
+            self.stack.enter_context(patch.object(modulo, name,return_value=None))
 
     def tearDown(self):
         self.stack.close();self.db.close();self.engine.dispose()
@@ -107,7 +113,7 @@ class PedidoAgendaTests(unittest.TestCase):
 
     def test_commit_failure_rolls_back_both(self):
         def fail(db):db.rollback();raise HTTPException(500,'falha simulada')
-        with patch.object(agenda,'_commit_agenda_write',side_effect=fail),self.assertRaises(HTTPException):self.create()
+        with patch.object(agenda.operacao,'_commit_agenda_write',side_effect=fail),self.assertRaises(HTTPException):self.create()
         self.db.refresh(self.pedido)
         self.assertIsNone(self.pedido.agendamento_id);self.assertEqual(self.pedido.versao,1)
         self.assertEqual(self.db.query(Agendamento).count(),0)

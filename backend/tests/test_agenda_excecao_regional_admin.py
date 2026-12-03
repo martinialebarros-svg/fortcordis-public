@@ -7,6 +7,7 @@ from fastapi import HTTPException, Request
 
 from tests import test_agenda_excecao_deslocamento_persistente as fixtures
 from tests.test_agenda_excecao_deslocamento_persistente import ADMIN, SECRETARIA, INICIO_ALVO
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 
@@ -30,10 +31,10 @@ class AgendaExcecaoRegionalAdminTest(unittest.TestCase):
             regional_transition_max_legs_per_day=1,
         )
         for mock in (
-            patch.object(agenda, '_obter_regras_rota_agenda', return_value=rules),
-            patch.object(agenda, '_obter_duracao_deslocamento_operacional', return_value=(75, 'manual')),
-            patch.object(agenda, 'registrar_auditoria'),
-            patch.object(agenda, '_notificar_agenda_update'),
+            patch.object(agenda.primeira_saida, '_obter_regras_rota_agenda', return_value=rules),
+            patch.object(agenda.destinos, '_obter_duracao_deslocamento_operacional', return_value=(75, 'manual')),
+            patch.object(auditoria_service, 'registrar_auditoria'),
+            patch.object(agenda.realtime, '_notificar_agenda_update'),
         ):
             started = mock.start()
             self.addCleanup(mock.stop)

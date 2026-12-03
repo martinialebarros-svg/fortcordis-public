@@ -20,6 +20,7 @@ os.environ.setdefault("SECRET_KEY", "agenda-concorrencia-slot-test-secret-key-12
 
 from fastapi import HTTPException
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -97,10 +98,10 @@ class AgendaConcorrenciaSlotTest(unittest.TestCase):
         resultado: dict[int, tuple] = {}
         barrier = threading.Barrier(2)
 
-        with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-            agenda, "_notificar_agenda_update", return_value=None
+        with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+            agenda.realtime, "_notificar_agenda_update", return_value=None
         ), patch.object(
-            agenda, "_validar_deslocamento_agendamento", return_value=None
+            agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
         ):
             threads = [
                 threading.Thread(target=self._criar_em_thread, args=(barrier, resultado, 0), daemon=True),
@@ -131,11 +132,11 @@ class AgendaConcorrenciaSlotTest(unittest.TestCase):
         usuario = SimpleNamespace(id=1, nome="User 1", tem_papel=lambda _: False)
 
         with self._session_factory() as db, patch.object(
-            agenda, "registrar_auditoria", return_value=None
+            auditoria_service, "registrar_auditoria", return_value=None
         ), patch.object(
-            agenda, "_notificar_agenda_update", return_value=None
+            agenda.realtime, "_notificar_agenda_update", return_value=None
         ), patch.object(
-            agenda, "_validar_deslocamento_agendamento", return_value=None
+            agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
         ):
             ocupado = agenda.criar_agendamento(
                 agendamento=self._payload(),
@@ -216,7 +217,7 @@ class AgendaConcorrenciaSlotTest(unittest.TestCase):
             db.refresh(reservado)
 
             with patch.object(
-                agenda, "_validar_paciente_tutor_para_status", return_value=None
+                agenda.relacionados, "_validar_paciente_tutor_para_status", return_value=None
             ), self.assertRaises(HTTPException) as contexto:
                 agenda.atualizar_status(
                     agendamento_id=int(reservado.id),
@@ -235,11 +236,11 @@ class AgendaConcorrenciaSlotTest(unittest.TestCase):
         usuario = SimpleNamespace(id=1, nome="User 1", tem_papel=lambda _: False)
 
         with self._session_factory() as db, patch.object(
-            agenda, "registrar_auditoria", return_value=None
+            auditoria_service, "registrar_auditoria", return_value=None
         ), patch.object(
-            agenda, "_notificar_agenda_update", return_value=None
+            agenda.realtime, "_notificar_agenda_update", return_value=None
         ), patch.object(
-            agenda, "_validar_deslocamento_agendamento", return_value=None
+            agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
         ):
             reservado = agenda.criar_agendamento(
                 agendamento=self._payload(),

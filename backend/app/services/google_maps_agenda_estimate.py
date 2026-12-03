@@ -25,23 +25,30 @@ SEARCH_MODELS = {
 
 def estimate_search(db, action, body):
     # Lazy import: Agenda already depends on the cost boundary.
-    from app.api.v1.endpoints import agenda
+    from app.api.v1.endpoints.agenda import (
+        constantes,
+        destinos,
+        disponibilidade,
+        horarios,
+        modelos,
+        primeira_saida,
+    )
     try:
-        payload = getattr(agenda, SEARCH_MODELS[action]).model_validate(body)
+        payload = getattr(modelos, SEARCH_MODELS[action]).model_validate(body)
     except ValidationError:
         raise HTTPException(422, "Dados inválidos para estimar esta busca da Agenda.") from None
-    rules = agenda._obter_regras_rota_agenda(db)
-    target = agenda._resolver_destino_operacional_payload(
+    rules = primeira_saida._obter_regras_rota_agenda(db)
+    target = destinos._resolver_destino_operacional_payload(
         db, origem_atendimento=payload.origem_atendimento,
         clinica_id=payload.clinica_id, tutor_id=payload.tutor_id,
         contexto="estimar consultas da busca",
     )
-    today = datetime.now(agenda.LOCAL_TZ).date()
+    today = datetime.now(constantes.LOCAL_TZ).date()
     raw_date = getattr(payload, "data", None) or getattr(payload, "inicio", None)
     try:
         reference = date.fromisoformat(str(raw_date)[:10]) if raw_date else today
         if action == "agenda_validate_offer":
-            local_start = agenda._to_local_naive(agenda._coerce_datetime(payload.inicio))
+            local_start = horarios._to_local_naive(horarios._coerce_datetime(payload.inicio))
             if local_start is None:
                 raise ValueError('invalid start')
             reference = local_start.date()
@@ -68,25 +75,25 @@ def estimate_search(db, action, body):
                 offsets.extend(override.get("force_days_ahead") or [])
         ends.append(contact + timedelta(days=max(int(x) for x in offsets)))
         if action == "agenda_offers":
-            ends.append(max(ends) + timedelta(days=agenda.ASSISTENTE_BUSCA_PROGRESSIVA_MAX_DIAS))
+            ends.append(max(ends) + timedelta(days=constantes.ASSISTENTE_BUSCA_PROGRESSIVA_MAX_DIAS))
     start, end = min(starts), max(ends)
-    items = agenda._listar_agendamentos_ativos_periodo(
+    items = disponibilidade._listar_agendamentos_ativos_periodo(
         db, start.isoformat(), end.isoformat(),
         agendamento_id_excluir=payload.ignorar_agendamento_id,
     )
     # The regional baseline may include the item being edited.
     if payload.ignorar_agendamento_id:
-        items += agenda._listar_agendamentos_ativos_periodo(db, start.isoformat(), end.isoformat())
-    items = agenda._filtrar_agendamentos_por_janela_funcionamento(db, items)
+        items += disponibilidade._listar_agendamentos_ativos_periodo(db, start.isoformat(), end.isoformat())
+    items = disponibilidade._filtrar_agendamentos_por_janela_funcionamento(db, items)
     entities, days, pairs = {}, defaultdict(dict), set()
-    target_entity = agenda._adaptar_destino_operacional_para_logistica(target)
+    target_entity = destinos._adaptar_destino_operacional_para_logistica(target)
     target_id = int(target_entity.id)
     entities[target_id] = target_entity
     for item in items:
         destination = item.get("destino_operacional") or {}
         if not destination.get("localizacao_confiavel"):
             continue
-        entity = agenda._adaptar_destino_operacional_para_logistica(destination)
+        entity = destinos._adaptar_destino_operacional_para_logistica(destination)
         if entity is None:
             continue
         entity_id = int(entity.id)

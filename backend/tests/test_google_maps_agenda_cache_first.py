@@ -15,6 +15,7 @@ from app.core.security import get_current_user
 from app.models.agendamento import Agendamento
 from app.models.clinica_deslocamento import ClinicaDeslocamento
 from app.models.google_maps_cost_control import COST_TABLES
+from app.services import auditoria_service
 from app.services import google_maps_cost_control as guard, google_maps_cost_middleware as middleware
 from app.services import logistica_service as routes
 
@@ -388,8 +389,8 @@ class GoogleMapsAgendaCacheFirstTest(unittest.TestCase):
         self.assertEqual(probe.json()['detail']['reason'], 'confirmation_required')
         self.assertTrue(probe.json()['detail']['can_retry_with_confirmation'])
         self.outbound.assert_not_called()
-        agenda._notificar_agenda_update.assert_not_called()
-        agenda.registrar_auditoria.assert_not_called()
+        agenda.realtime._notificar_agenda_update.assert_not_called()
+        auditoria_service.registrar_auditoria.assert_not_called()
         with self.sessions() as db:
             self.assertEqual(db.get(Agendamento, self.id).inicio, self.original_start)
             self.assertEqual(db.query(ClinicaDeslocamento).count(), 0)
@@ -539,7 +540,7 @@ class GoogleMapsAgendaCacheFirstTest(unittest.TestCase):
         self.assertEqual(first.status_code, 409, first.text)
         self.assertTrue(first.json()["detail"]["can_retry_with_confirmation"])
         self.outbound.assert_not_called()
-        agenda._notificar_agenda_update.assert_not_called()
+        agenda.realtime._notificar_agenda_update.assert_not_called()
         with self.sessions() as db:
             self.assertEqual(db.query(Agendamento).count(), 3)
         quoted = self.client.post("/api/v1/google-maps-control/preview", json={"method": "POST", "path": path, "body": payload, "paid_call_required": True}).json()
@@ -947,7 +948,7 @@ class GoogleMapsAgendaCacheFirstTest(unittest.TestCase):
         self.outbound.assert_not_called()  # Cancelling at this point costs nothing.
         token = self.client.post('/api/v1/google-maps-control/confirm',
             json={'quote_id': quote['quote_id']}).json()['token']
-        with patch.object(agenda, '_existe_ancora_proxima_no_dia', wraps=agenda._existe_ancora_proxima_no_dia) as anchors:
+        with patch.object(agenda.proximidade, '_existe_ancora_proxima_no_dia', wraps=agenda._existe_ancora_proxima_no_dia) as anchors:
             result = self.client.post(path, json=body, headers={'X-Google-Maps-Action': token})
         self.assertEqual(result.status_code, 200, result.text)
         self.assertTrue(result.json()['panorama_ofertas']['items'])

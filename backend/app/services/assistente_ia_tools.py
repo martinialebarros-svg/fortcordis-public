@@ -13,7 +13,20 @@ from fastapi import HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints import agenda, clinicas, configuracoes, tutores
+from app.api.v1.endpoints import clinicas, configuracoes, tutores
+from app.api.v1.endpoints.agenda import (
+    agendamentos,
+    conflitos,
+    destinos,
+    funcionamento,
+    modelos,
+    operacao,
+    relacionados,
+    reservas,
+    sugestoes,
+    transicoes,
+    validacao_deslocamento,
+)
 from app.core.agenda_config import (
     DEFAULT_AGENDA_SEMANAL,
     DEFAULT_EXCECAO_FIM,
@@ -855,7 +868,7 @@ def verificar_disponibilidade(
         data_ref = inicio + timedelta(days=offset)
         if criterio and not criterio.permite_data(data_ref):
             continue
-        payload = agenda.SugestaoHorarioPayload(
+        payload = modelos.SugestaoHorarioPayload(
             data=data_ref.isoformat(),
             origem_atendimento="clinica_parceira",
             clinica_id=int(clinica_obj.id),
@@ -867,7 +880,7 @@ def verificar_disponibilidade(
             preferencia=criterio,
         )
         try:
-            result = agenda.sugerir_horarios_agenda(
+            result = sugestoes.sugerir_horarios_agenda(
                 payload=payload,
                 db=ctx.db,
                 current_user=ctx.current_user,
@@ -1472,18 +1485,18 @@ def _build_appointment_candidate(
 
 
 def _validate_appointment_candidate(db: Session, candidate: Agendamento) -> None:
-    agenda._validar_regras_origem_agendamento(db, candidate, contexto="preparar o agendamento pela Mente FortCordis")
-    agenda._apply_service_duration_if_needed(db, candidate, force_from_service=True)
-    agenda._validar_prazo_reserva(candidate)
-    agenda._validar_agendamento_no_funcionamento(db, candidate)
-    agenda._validar_slot_disponivel(db, candidate)
-    agenda._validar_deslocamento_agendamento(
+    destinos._validar_regras_origem_agendamento(db, candidate, contexto="preparar o agendamento pela Mente FortCordis")
+    operacao._apply_service_duration_if_needed(db, candidate, force_from_service=True)
+    reservas._validar_prazo_reserva(candidate)
+    funcionamento._validar_agendamento_no_funcionamento(db, candidate)
+    conflitos._validar_slot_disponivel(db, candidate)
+    validacao_deslocamento._validar_deslocamento_agendamento(
         db,
         candidate,
         confirmar_conflito_deslocamento=False,
     )
-    related = agenda._fetch_related_names(db, candidate)
-    agenda._validar_paciente_tutor_para_status(
+    related = relacionados._fetch_related_names(db, candidate)
+    relacionados._validar_paciente_tutor_para_status(
         db,
         candidate,
         status_destino=candidate.status,
@@ -2068,8 +2081,8 @@ def solicitar_remarcacao_agendamento(
         reserva_expira_em=appointment.reserva_expira_em,
     )
     try:
-        agenda._validar_agendamento_no_funcionamento(ctx.db, candidate)
-        agenda._validar_slot_disponivel(ctx.db, candidate, agendamento_id_excluir=int(appointment.id))
+        funcionamento._validar_agendamento_no_funcionamento(ctx.db, candidate)
+        conflitos._validar_slot_disponivel(ctx.db, candidate, agendamento_id_excluir=int(appointment.id))
     except HTTPException as exc:
         return {"ok": False, "error": str(exc.detail)}
     before = _appointment_snapshot(ctx.db, appointment)
@@ -2166,7 +2179,7 @@ def solicitar_bloqueio_agenda(
         return {"ok": False, "error": "O bloqueio deve comecar no futuro."}
     candidate = Agendamento(inicio=start, fim=end, status="Agendado")
     try:
-        agenda._validar_slot_disponivel(ctx.db, candidate)
+        conflitos._validar_slot_disponivel(ctx.db, candidate)
     except HTTPException as exc:
         return {"ok": False, "error": str(exc.detail)}
     block_id = str(uuid.uuid4())
@@ -2465,7 +2478,7 @@ def _approve_appointment_creation(
     db.add(action)
     db.flush()
     try:
-        created = agenda.criar_agendamento(
+        created = agendamentos.criar_agendamento(
             agendamento=payload,
             request=request,
             db=db,
@@ -2733,7 +2746,7 @@ def _approve_reschedule_or_cancel(
     db.flush()
     try:
         if action.tipo_acao == "reschedule_appointment":
-            updated = agenda.atualizar_agendamento(
+            updated = agendamentos.atualizar_agendamento(
                 agendamento_id=int(appointment.id),
                 agendamento=AgendamentoUpdate(
                     inicio=_stored_datetime(arguments.get("inicio"), field_label="Novo horario"),
@@ -2745,7 +2758,7 @@ def _approve_reschedule_or_cancel(
             )
             message = "Agendamento remarcado com sucesso."
         else:
-            updated = agenda.atualizar_status(
+            updated = transicoes.atualizar_status(
                 agendamento_id=int(appointment.id),
                 request=request,
                 status="Cancelado",
@@ -2795,7 +2808,7 @@ def _approve_create_agenda_block(
     end = _stored_datetime(arguments.get("fim"), field_label="Fim do bloqueio")
     candidate = Agendamento(inicio=start, fim=end, status="Agendado")
     try:
-        agenda._validar_slot_disponivel(db, candidate)
+        conflitos._validar_slot_disponivel(db, candidate)
     except HTTPException as exc:
         _invalidate_pending_action(
             db,
@@ -2982,7 +2995,7 @@ def _approve_attach_patient_to_reservation(
         )
         raise HTTPException(status_code=409, detail="O paciente ou tutor mudou. Revise e solicite novamente.")
 
-    updated = agenda.atualizar_agendamento(
+    updated = agendamentos.atualizar_agendamento(
         agendamento_id=int(appointment.id),
         agendamento=AgendamentoUpdate(
             paciente_id=int(patient.id),
@@ -3156,7 +3169,7 @@ def decide_pending_action(
             detail="O agendamento mudou depois da solicitacao. Revise os dados e solicite novamente.",
         )
 
-    agenda.deletar_agendamento(
+    agendamentos.deletar_agendamento(
         agendamento_id=appointment_id,
         request=request,
         db=db,

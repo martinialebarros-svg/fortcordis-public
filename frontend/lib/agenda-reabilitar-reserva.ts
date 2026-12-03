@@ -1,6 +1,6 @@
 import { formatarPrazoReserva, formatarDateTimeLocalInput } from "./agenda-reserva-manual";
 
-// Espelha as constantes do backend (app/api/v1/endpoints/agenda.py):
+// Espelha as constantes do backend (app/api/v1/endpoints/agenda/constantes.py):
 // reabilitar uma reserva expirada devolve o horario ao status "Reservado"
 // com um novo prazo de confirmacao.
 export const PRAZO_REABILITACAO_HORAS_PADRAO = 3;

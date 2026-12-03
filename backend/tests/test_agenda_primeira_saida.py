@@ -19,6 +19,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "agenda-primeira-saida-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.core.agenda_route_rules import normalizar_agenda_rota_regras
 from app.models.agendamento import Agendamento
@@ -31,7 +32,7 @@ from tests import test_agenda_sugestao_janela_operacional as fixtures
 
 class _DateTimeMeta(type):
     def __instancecheck__(cls, value):
-        # Datetimes read from SQLite still need to pass isinstance in agenda.py.
+        # Datetimes read from SQLite still need to pass isinstance in the scheduling rules.
         return isinstance(value, datetime)
 
 
@@ -132,9 +133,9 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
 
         app.dependency_overrides[agenda.get_db] = db_isolado
         app.dependency_overrides[agenda.get_current_user] = lambda: self.user
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 12, 0)), patch.object(
-            agenda, "registrar_auditoria", return_value=None
-        ), patch.object(agenda, "_notificar_agenda_update", return_value=None), TestClient(app) as client:
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 12, 0)), patch.object(
+            auditoria_service, "registrar_auditoria", return_value=None
+        ), patch.object(agenda.realtime, "_notificar_agenda_update", return_value=None), TestClient(app) as client:
             return client.patch(
                 f"/agenda/{agendamento_id}/status",
                 params={"status": "Agendado", "confirmar_slot_reserva_expirada": confirmar_expirada},
@@ -146,7 +147,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
                 agendamento = self._criar_inativo_para_reativacao(status=status)
                 intervalo_original = (agendamento.inicio, agendamento.fim)
                 with patch.object(
-                    agenda, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
+                    agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
                 ) as rota_base:
                     resposta = self._patch_reativacao(
                         agendamento.id, confirmar_expirada=status == "Expirado"
@@ -163,7 +164,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
     def test_patch_reativa_cancelado_no_instante_original_do_inicio(self):
         agendamento = self._criar_inativo_para_reativacao(hora="12:00")
         with patch.object(
-            agenda, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
         ) as rota_base:
             resposta = self._patch_reativacao(agendamento.id)
         self.assertEqual(resposta.status_code, 200, resposta.text)
@@ -182,7 +183,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
     def test_patch_reativacao_futura_preserva_limite_de_primeira_saida(self):
         agendamento = self._criar_inativo_para_reativacao(hora="12:15")
         with patch.object(
-            agenda, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
         ):
             resposta = self._patch_reativacao(agendamento.id)
         self.assertEqual(resposta.status_code, 409, resposta.text)
@@ -193,7 +194,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
 
     def test_patch_reativacao_futura_sem_rota_confiavel_continua_bloqueada(self):
         agendamento = self._criar_inativo_para_reativacao(hora="13:00")
-        with patch.object(agenda, "estimar_deslocamento", return_value=(10.0, 25, "heuristica_haversine")):
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 25, "heuristica_haversine")):
             resposta = self._patch_reativacao(agendamento.id)
         self.assertEqual(resposta.status_code, 409, resposta.text)
         self.assertEqual(resposta.json()["detail"]["codigo"], "PRIMEIRA_SAIDA_INVIAVEL")
@@ -228,8 +229,8 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             self.db, clinica_id=self.outra.id, data="2099-05-25", hora="11:45"
         )
         with patch.object(
-            agenda, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
-        ), patch.object(agenda, "_obter_duracao_deslocamento_operacional", return_value=(75, "mock")):
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 30, "google_distance_matrix_traffic")
+        ), patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", return_value=(75, "mock")):
             resposta = self._patch_reativacao(agendamento.id)
         self.assertEqual(resposta.status_code, 409, resposta.text)
         self.assertEqual(resposta.json()["detail"]["codigo"], "CONFLITO_DESLOCAMENTO")
@@ -257,7 +258,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         config = self.db.query(Configuracao).first()
         config.agenda_rota_regras = json.dumps({"base": base})
         self.db.commit()
-        with patch.object(agenda, "estimar_deslocamento") as rota:
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento") as rota:
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
             with self.assertRaises(HTTPException) as erro:
                 agenda._validar_deslocamento_agendamento(self.db, self._novo("2099-05-25", "09:00"))
@@ -269,15 +270,15 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self._configurar_base(pisos={"Aquiraz": "08:45"})
         self.clinica.cidade = "Aquiraz"
         self.db.commit()
-        with patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
         horarios = self._horarios(resposta)
         self.assertTrue(horarios)
         self.assertTrue(all(inicio >= datetime(2099, 5, 25, 8, 45) for inicio in horarios))
 
     def test_hoje_0824_nao_oferece_primeiro_atendimento_sem_tempo_de_chegada(self):
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             resposta = self._sugerir("2099-05-25", preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
         horarios = self._horarios(resposta)
@@ -290,7 +291,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             with self.subTest(cidade=cidade):
                 self.clinica.cidade = cidade
                 self.db.commit()
-                with patch.object(agenda, "estimar_deslocamento", return_value=(10.0, 25, "google_distance_matrix_traffic")):
+                with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(10.0, 25, "google_distance_matrix_traffic")):
                     resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
                 horarios = self._horarios(resposta)
                 self.assertTrue(horarios)
@@ -311,7 +312,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             with self.subTest(cidade=cidade):
                 self.clinica.cidade = cidade
                 self.db.commit()
-                with patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
+                with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
                     resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
                 horarios = self._horarios(resposta)
                 self.assertTrue(horarios)
@@ -322,7 +323,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self.clinica.cidade = "Maracanau"
         self.clinica.estado = "SP"
         self.db.commit()
-        with patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "09:00"})
         horarios = self._horarios(resposta)
         self.assertTrue(horarios)
@@ -331,7 +332,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
     def test_viagem_longa_prevalece_sobre_piso_municipal(self):
         self.clinica.cidade = "Caucaia"
         self.db.commit()
-        with patch.object(agenda, "estimar_deslocamento", return_value=(40.0, 95, "google_distance_matrix_traffic")):
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(40.0, 95, "google_distance_matrix_traffic")):
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "11:00"})
         horarios = self._horarios(resposta)
         self.assertTrue(horarios)
@@ -347,7 +348,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             with self.subTest(cidade=cidade):
                 self.clinica.cidade = cidade
                 self.db.commit()
-                with patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
+                with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")):
                     with self.assertRaises(HTTPException) as erro:
                         agenda._validar_deslocamento_agendamento(self.db, self._novo("2099-05-25", cedo))
                     self.assertEqual(erro.exception.status_code, 409)
@@ -365,7 +366,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         ):
             self.db.info.pop("_agenda_primeira_saida_deslocamento", None)
             with self.subTest(resultado=resultado), patch.object(
-                agenda, "estimar_deslocamento", return_value=resultado
+                agenda.primeira_saida, "estimar_deslocamento", return_value=resultado
             ):
                 resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
                 with self.assertRaises(HTTPException) as erro:
@@ -391,9 +392,9 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         with patch.object(agenda.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", True), patch.object(
             agenda.settings, "GOOGLE_MAPS_API_KEY", "chave-sintetica"
         ), patch.object(
-            agenda, "geocodificar_endereco_google", return_value=geocode_result
+            agenda.primeira_saida, "geocodificar_endereco_google", return_value=geocode_result
         ) as geocodificar, patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
         self.assertTrue(resposta["items"])
@@ -405,7 +406,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
     def test_base_sem_coordenadas_e_sem_google_falha_fechada(self):
         self._configurar_base(latitude=None, longitude=None)
         with patch.object(agenda.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", False), patch.object(
-            agenda, "estimar_deslocamento"
+            agenda.primeira_saida, "estimar_deslocamento"
         ) as rota:
             resposta = self._sugerir(preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
             with self.assertRaises(HTTPException) as erro:
@@ -435,8 +436,8 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self.assertEqual(self.db.query(Agendamento).count(), 0)
 
     def test_segundos_nao_arredondam_chegada_para_baixo(self):
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 24, 59)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 24, 59)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             resposta = self._sugerir("2099-05-25", preferencia={"hora_inicio": "08:00", "hora_fim": "09:30"})
             cedo = self._novo("2099-05-25", "08:49")
@@ -446,8 +447,8 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self.assertEqual(erro.exception.status_code, 409)
 
     def test_oferta_que_envelhece_e_rejeitada_no_salvamento(self):
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             resposta = self._sugerir("2099-05-25", preferencia={"hora_inicio": "08:00", "hora_fim": "10:00"})
         horarios = self._horarios(resposta)
@@ -459,8 +460,8 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             fim="2099-05-25T09:20:00",
             status="Reservado",
         )
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 30)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 30)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             with self.assertRaises(HTTPException) as erro:
                 agenda.criar_agendamento(payload, request=SimpleNamespace(), db=self.db, current_user=self.user)
@@ -474,12 +475,12 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
             clinica_id=self.clinica.id,
             duracao_minutos=30,
         )
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 24)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             valida = agenda.validar_oferta_assistente_agenda(payload, db=self.db, current_user=self.user)
-        with patch.object(agenda, "datetime", _relogio_fixo(2099, 5, 25, 8, 30)), patch.object(
-            agenda, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
+        with patch.object(agenda.horarios, "datetime", _relogio_fixo(2099, 5, 25, 8, 30)), patch.object(
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(8.0, 20, "google_distance_matrix_traffic")
         ):
             vencida = agenda.validar_oferta_assistente_agenda(payload, db=self.db, current_user=self.user)
         self.assertTrue(valida["valido"])
@@ -492,7 +493,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self._criar_agendamento(self.db, clinica_id=self.clinica.id,
                                data="2099-05-25", hora="08:00", duracao_minutos=30)
         # A rota residencial longa não se aplica ao segundo atendimento.
-        with patch.object(agenda, "estimar_deslocamento", return_value=(40.0, 95, "google_distance_matrix_traffic")):
+        with patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(40.0, 95, "google_distance_matrix_traffic")):
             resposta = self._sugerir(preferencia={"hora_inicio": "08:35", "hora_fim": "09:35"})
             agenda._validar_deslocamento_agendamento(self.db, self._novo("2099-05-25", "08:35"))
         self.assertIn(datetime(2099, 5, 25, 8, 35), self._horarios(resposta))
@@ -525,7 +526,7 @@ class AgendaPrimeiraSaidaTest(unittest.TestCase):
         self.db.commit()
 
         with patch.object(
-            agenda, "estimar_deslocamento", return_value=(20.0, 45, "google_distance_matrix_traffic")
+            agenda.primeira_saida, "estimar_deslocamento", return_value=(20.0, 45, "google_distance_matrix_traffic")
         ):
             with self.assertRaises(HTTPException) as erro:
                 agenda.atualizar_agendamento(

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from tests import test_agenda_concorrencia_slot as fixture
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -65,8 +66,12 @@ class AgendaSobreposicaoPostgresTest(unittest.TestCase):
         self.sessions = sessionmaker(bind=self.engine, autoflush=False)
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
-        for nome in ('registrar_auditoria', '_notificar_agenda_update', '_validar_deslocamento_agendamento'):
-            self.stack.enter_context(patch.object(agenda, nome, return_value=None))
+        for modulo, nome in (
+            (auditoria_service, "registrar_auditoria"),
+            (agenda.realtime, "_notificar_agenda_update"),
+            (agenda.validacao_deslocamento, "_validar_deslocamento_agendamento"),
+        ):
+            self.stack.enter_context(patch.object(modulo, nome, return_value=None))
         self.admin = SimpleNamespace(id=1, nome='Admin Sintetico', tem_papel=lambda p: p == 'admin')
 
     def inserir(self, conn, id_, inicio='08:30', fim='09:00', concessao=None):

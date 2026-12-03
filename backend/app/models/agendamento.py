@@ -67,7 +67,7 @@ class Agendamento(Base):
     whatsapp_reminder_last_error = Column(Text, nullable=True)
 
     # Excecao de deslocamento concedida por admin (ver
-    # _validar_deslocamento_agendamento em app/api/v1/endpoints/agenda.py).
+    # _validar_deslocamento_agendamento em app/api/v1/endpoints/agenda/validacao_deslocamento.py).
     # Antes disso a concessao era transiente (`confirmar_conflito_deslocamento`
     # valia so para a requisicao em curso), entao reabilitar ou reativar o
     # agendamento depois tornava a bater na mesma validacao. A coluna de escopo

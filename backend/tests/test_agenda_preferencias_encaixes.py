@@ -8,6 +8,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.core.agenda_route_rules import normalizar_agenda_rota_regras
 from app.models.agendamento import Agendamento
@@ -26,7 +27,7 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
     def setUp(self):
         # O teste foca preferencias/encaixes; primeira viagem deterministica.
         patcher = patch.object(
-            agenda, "estimar_deslocamento",
+            agenda.primeira_saida, "estimar_deslocamento",
             return_value=(2.0, 5, "google_distance_matrix_traffic"),
         )
         patcher.start()
@@ -100,7 +101,7 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
         for hora_esperada in ["09:15", "10:00", "10:45"]:
             item = self.sugerir(limite=1)["items"][0]
             self.assertEqual(item["inicio"][-5:], hora_esperada)
-            with patch.object(agenda, "registrar_auditoria"), patch.object(agenda, "_notificar_agenda_update"):
+            with patch.object(auditoria_service, "registrar_auditoria"), patch.object(agenda.realtime, "_notificar_agenda_update"):
                 resultado = agenda.criar_agendamento(
                     agenda.AgendamentoCreate(clinica_id=self.clinica.id, servico_id=self.servico.id,
                                              inicio=item["inicio"], fim=item["fim"], status="Reservado"),
@@ -151,9 +152,9 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
         self.reservar("09:30")
         legado = self.reservar("10:10")
         original = (legado.inicio, legado.fim)
-        with patch.object(agenda, "_validar_deslocamento_agendamento") as validar, patch.object(
-            agenda, "registrar_auditoria"
-        ), patch.object(agenda, "_notificar_agenda_update"):
+        with patch.object(agenda.validacao_deslocamento, "_validar_deslocamento_agendamento") as validar, patch.object(
+            auditoria_service, "registrar_auditoria"
+        ), patch.object(agenda.realtime, "_notificar_agenda_update"):
             agenda.atualizar_agendamento(
                 legado.id, agenda.AgendamentoUpdate(observacoes="Contato atualizado"),
                 request=SimpleNamespace(), db=self.db, current_user=self.user)
@@ -184,7 +185,7 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
                 return valor.replace(tzinfo=tz) if tz else valor
 
         # O relogio fixo preserva os datetimes devolvidos pelo SQLite.
-        with patch.object(agenda, "datetime", AgoraFixo):
+        with patch.object(agenda.horarios, "datetime", AgoraFixo):
             result = self.sugerir(intervalo_minutos=15, limite=1)
         self.assertEqual(result["items"][0]["inicio"], "2099-05-25 09:07")
         self.assertEqual(result["items"][0]["risco"], 0)
@@ -204,7 +205,7 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
             })
             self.db.commit()
             with self.subTest(grade_visual=grade_visual), patch.object(
-                agenda, "_obter_duracao_deslocamento_operacional", side_effect=deslocamento
+                agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=deslocamento
             ):
                 items = self.sugerir(intervalo_minutos=15)["items"]
                 self.assertIn("2099-05-25 10:45", {item["inicio"] for item in items})
@@ -257,9 +258,9 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
     def test_assistente_respeita_data_e_a_partir_de_sem_busca_em_outros_dias(self):
         data = "2099-10-16"
         preferencia = dict(data_inicio=data, data_fim=data, hora_inicio="09:00")
-        with patch.object(agenda, "sugerir_agendamento_proximo", return_value={"politica_oferta": {}}), patch.object(
-            agenda, "sugerir_horarios_agenda", wraps=agenda.sugerir_horarios_agenda
-        ) as sugerir, patch.object(agenda, "_registrar_evento_funil_assistente"):
+        with patch.object(agenda.proximidade, "sugerir_agendamento_proximo", return_value={"politica_oferta": {}}), patch.object(
+            agenda.sugestoes, "sugerir_horarios_agenda", wraps=agenda.sugerir_horarios_agenda
+        ) as sugerir, patch.object(agenda.auditoria, "_registrar_evento_funil_assistente"):
             resposta = agenda.orquestrar_ofertas_assistente(
                 agenda.AssistenteOfertaPayload(clinica_id=self.clinica.id, servico_id=self.servico.id,
                                                data=data, preferencia=preferencia, intervalo_minutos=15, limite=8),
@@ -274,7 +275,7 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
     def test_proximidade_consulta_intervalo_declarado_alem_do_horizonte_legado(self):
         self.reservar("10:00", data="2099-07-31")
         preferencia = dict(data_inicio="2099-07-01", data_fim="2099-07-31", turno="manha")
-        with patch.object(agenda, "_classificar_politica_oferta", return_value={}):
+        with patch.object(agenda.proximidade, "_classificar_politica_oferta", return_value={}):
             result = agenda.sugerir_agendamento_proximo(
                 agenda.SugestaoProximidadePayload(clinica_id=self.clinica.id, servico_id=self.servico.id,
                                                   data="2099-05-25", preferencia=preferencia,
@@ -289,9 +290,9 @@ class AgendaPreferenciasEncaixesTest(unittest.TestCase):
             consultadas.append(payload.data)
             self.assertEqual(payload.preferencia.turno, "manha")
             return {"ok": True, "items": [], "total_encontrados": 0}
-        with patch.object(agenda, "sugerir_agendamento_proximo", return_value={"politica_oferta": {}}), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=panorama
-        ), patch.object(agenda, "_registrar_evento_funil_assistente"):
+        with patch.object(agenda.proximidade, "sugerir_agendamento_proximo", return_value={"politica_oferta": {}}), patch.object(
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=panorama
+        ), patch.object(agenda.auditoria, "_registrar_evento_funil_assistente"):
             result = agenda.orquestrar_ofertas_assistente(
                 agenda.AssistenteOfertaPayload(clinica_id=self.clinica.id, data="2099-05-25",
                                                preferencia=dict(data_inicio="2099-07-01", data_fim="2099-07-31", turno="manha")),

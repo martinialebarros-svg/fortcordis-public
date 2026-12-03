@@ -20,17 +20,27 @@ from app.services.logistica_service import _cache_only_route_available
 
 
 def buscar_oportunidades_dia(payload, db, current_user):
-    from app.api.v1.endpoints import agenda
+    from app.api.v1.endpoints.agenda import (
+        constantes,
+        destinos,
+        disponibilidade,
+        horarios,
+        modelos,
+        operacao,
+        primeira_saida,
+        relacionados,
+        sugestoes,
+    )
 
-    if not any(agenda._usuario_tem_papel(current_user, role) for role in (
+    if not any(operacao._usuario_tem_papel(current_user, role) for role in (
         "admin", "recepcao", "secretaria", "veterinario", "cardiologista",
     )):
         raise HTTPException(403, "Consulta de oportunidades disponivel somente para a equipe da agenda.")
-    data_iso = agenda._extract_date_filter(payload.data)
+    data_iso = horarios._extract_date_filter(payload.data)
     if not data_iso:
         raise HTTPException(422, "Data invalida. Use YYYY-MM-DD.")
-    hoje = datetime.now(agenda.LOCAL_TZ).date()
-    regras = agenda._obter_regras_rota_agenda(db)
+    hoje = datetime.now(constantes.LOCAL_TZ).date()
+    regras = primeira_saida._obter_regras_rota_agenda(db)
     policy = regras["route_policy"]
     historico_inicio = hoje - timedelta(days=60)
     resposta = {
@@ -50,8 +60,8 @@ def buscar_oportunidades_dia(payload, db, current_user):
 
     # The history describes completed local appointment days, never creation
     # dates, future bookings, cancelled appointments or domiciliary locations.
-    inicio = datetime.combine(historico_inicio, time.min, agenda.LOCAL_TZ)
-    fim = datetime.combine(hoje, time.min, agenda.LOCAL_TZ)
+    inicio = datetime.combine(historico_inicio, time.min, constantes.LOCAL_TZ)
+    fim = datetime.combine(hoje, time.min, constantes.LOCAL_TZ)
     volumes = defaultdict(int)
     dias = defaultdict(set)
     registros = db.query(Agendamento.clinica_id, Agendamento.inicio).filter(
@@ -60,7 +70,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
         Agendamento.inicio >= inicio, Agendamento.inicio < fim,
     ).all()
     for clinica_id, instante in registros:
-        local = agenda._to_local_naive(agenda._coerce_datetime(instante))
+        local = horarios._to_local_naive(horarios._coerce_datetime(instante))
         if local is None or not historico_inicio <= local.date() < hoje:
             continue
         volumes[clinica_id] += 1
@@ -69,8 +79,8 @@ def buscar_oportunidades_dia(payload, db, current_user):
     clinicas = db.query(Clinica).filter(Clinica.ativo.is_(True), Clinica.id.in_(list(dias))).all()
     clinicas_por_id = {c.id: c for c in clinicas}
     resposta["total_clinicas_recorrentes"] = len(clinicas)
-    ativos = agenda._listar_agendamentos_ativos_do_dia(db, data_iso)
-    ancoras = [item for item in ativos if agenda._status_conta_como_ancora(item.get("status"))]
+    ativos = disponibilidade._listar_agendamentos_ativos_do_dia(db, data_iso)
+    ancoras = [item for item in ativos if relacionados._status_conta_como_ancora(item.get("status"))]
     if not ancoras:
         resposta["motivo"] = "Ainda nao ha um atendimento de referencia neste dia para calcular as oportunidades."
         return resposta
@@ -93,7 +103,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
             rotas[(origem.id, destino.id)] = row
 
     def resolver_viagem(_db, *, origem, destino, **_kwargs):
-        if agenda._destinos_operacionais_mesma_referencia(origem, destino):
+        if destinos._destinos_operacionais_mesma_referencia(origem, destino):
             return 0, "mesmo_destino"
         if not origem or not destino or origem.get("tipo") != "clinica_parceira" or destino.get("tipo") != "clinica_parceira":
             return None, "sem_estimativa"
@@ -112,10 +122,10 @@ def buscar_oportunidades_dia(payload, db, current_user):
     preferencia = AgendaPreferencia(data_inicio=data_iso, data_fim=data_iso, hora_inicio=depois_primeiro)
     contexto_dia = {
         "regras": regras, "agendamentos": ativos, "somente_cache": True,
-        "janela": agenda._obter_janela_funcionamento_data(db, data_iso),
-        "bloqueios": agenda._listar_bloqueios_ativos(db),
-        "duracao_minutos": agenda._resolver_duracao_servico(db, servico_id=payload.servico_id, fallback_minutos=30),
-        "destinos": {c.id: agenda._criar_destino_operacional_clinica(c) for c in clinicas},
+        "janela": disponibilidade._obter_janela_funcionamento_data(db, data_iso),
+        "bloqueios": operacao._listar_bloqueios_ativos(db),
+        "duracao_minutos": operacao._resolver_duracao_servico(db, servico_id=payload.servico_id, fallback_minutos=30),
+        "destinos": {c.id: destinos._criar_destino_operacional_clinica(c) for c in clinicas},
     }
 
     def acrescimo(slot):
@@ -132,8 +142,8 @@ def buscar_oportunidades_dia(payload, db, current_user):
         if clinica.latitude is None or clinica.longitude is None:
             resposta["sem_estimativa"] += 1
             continue
-        sugestao = agenda._sugerir_horarios_agenda(
-            agenda.SugestaoHorarioPayload(data=data_iso, clinica_id=clinica.id,
+        sugestao = sugestoes._sugerir_horarios_agenda(
+            modelos.SugestaoHorarioPayload(data=data_iso, clinica_id=clinica.id,
                 servico_id=payload.servico_id, intervalo_minutos=15, limite=50, preferencia=preferencia),
             db, current_user, resolver_viagem=resolver_viagem, contexto_dia=contexto_dia,
         )

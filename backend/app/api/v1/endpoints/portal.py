@@ -29,7 +29,7 @@ from app.core.portal_release import (
     PORTAL_RELEASED_LAUDO_STATUSES,
     is_portal_released_status,
 )
-from app.api.v1.endpoints.agenda import _adquirir_lock_escrita_agenda
+from app.api.v1.endpoints.agenda.operacao import _adquirir_lock_escrita_agenda
 from app.api.v1.endpoints.ordens_servico import (
     _carregar_dados_emissor_recibo_empresa,
     _gerar_pdf_recibos_ordens,

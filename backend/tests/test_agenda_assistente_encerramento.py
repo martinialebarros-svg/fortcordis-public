@@ -12,6 +12,7 @@ os.environ.setdefault("SECRET_KEY", "agenda-assistente-encerramento-test-secret-
 
 from fastapi import HTTPException
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.clinica import Clinica
 from app.models.servico import Servico
@@ -71,7 +72,7 @@ class AgendaAssistenteEncerramentoTest(unittest.TestCase):
             contexto={"total_sugestoes": 2},
         )
 
-        with self._session_factory() as db, patch.object(agenda, "registrar_auditoria") as mocked_audit:
+        with self._session_factory() as db, patch.object(auditoria_service, "registrar_auditoria") as mocked_audit:
             resposta = agenda.registrar_encerramento_assistente(
                 payload=payload,
                 request=None,
@@ -145,7 +146,7 @@ class AgendaAssistenteEncerramentoTest(unittest.TestCase):
             contexto={"total_sugestoes": 1},
         )
 
-        with self._session_factory() as db, patch.object(agenda, "registrar_auditoria") as mocked_audit:
+        with self._session_factory() as db, patch.object(auditoria_service, "registrar_auditoria") as mocked_audit:
             resposta = agenda.registrar_encerramento_assistente(
                 payload=payload,
                 request=None,

@@ -65,7 +65,7 @@ class AtendimentoAtualizacaoParcialTest(unittest.TestCase):
     def atualizar(self, **payload):
         # Lock, mutacao, auditoria e commit sao reais; a resposta de outros
         # modulos e isolada para manter o teste em um banco temporario minimo.
-        with patch.object(atendimento, "_montar_detalhe_atendimento", return_value={}):
+        with patch.object(atendimento.consultas, "_montar_detalhe_atendimento", return_value={}):
             atendimento.atualizar_atendimento(
                 self.registro.id, AtendimentoUpdatePayload(**payload),
                 db=self.db, current_user=self.user,

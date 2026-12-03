@@ -86,7 +86,7 @@ class WhatsAppAgendaPresenceTests(unittest.TestCase):
         audit = patch.object(whatsapp_agenda, "registrar_auditoria")
         self.audit = audit.start()
         self.addCleanup(audit.stop)
-        notify = patch("app.api.v1.endpoints.agenda._notificar_agenda_update")
+        notify = patch("app.api.v1.endpoints.agenda.realtime._notificar_agenda_update")
         self.notify = notify.start()
         self.addCleanup(notify.stop)
         token = patch.object(settings, "WHATSAPP_AGENDA_INTERNAL_TOKEN", "presence-internal-test-token")

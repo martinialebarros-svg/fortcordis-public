@@ -107,7 +107,7 @@ class UploadDedupeMetricsEndpointTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 403)
 
-    @patch("app.api.v1.endpoints.atendimento.run_upload_dedupe_cleanup")
+    @patch("app.api.v1.endpoints.atendimento.metricas_upload.run_upload_dedupe_cleanup")
     def test_cleanup_upload_dedupe_metricas_returns_payload_for_admin(self, mock_run) -> None:
         mock_run.return_value = {
             "run_id": 11,
@@ -128,7 +128,7 @@ class UploadDedupeMetricsEndpointTest(unittest.TestCase):
         self.assertEqual(payload["deleted_rows"], 3)
         mock_run.assert_called_once_with(executor=atendimento.UPLOAD_DEDUPE_CLEANUP_EXECUTOR_MANUAL)
 
-    @patch("app.api.v1.endpoints.atendimento.run_upload_dedupe_cleanup")
+    @patch("app.api.v1.endpoints.atendimento.metricas_upload.run_upload_dedupe_cleanup")
     def test_cleanup_upload_dedupe_metricas_returns_409_when_busy(self, mock_run) -> None:
         mock_run.side_effect = atendimento.UploadDedupeCleanupBusyError("busy lock")
 
@@ -140,7 +140,7 @@ class UploadDedupeMetricsEndpointTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertIn("busy lock", str(ctx.exception.detail))
 
-    @patch("app.api.v1.endpoints.atendimento.run_upload_dedupe_cleanup")
+    @patch("app.api.v1.endpoints.atendimento.metricas_upload.run_upload_dedupe_cleanup")
     def test_cleanup_upload_dedupe_metricas_returns_500_on_execution_error(self, mock_run) -> None:
         mock_run.side_effect = atendimento.UploadDedupeCleanupExecutionError("cleanup failed")
 
@@ -159,7 +159,7 @@ class UploadDedupeMetricsEndpointTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 403)
 
-    @patch("app.api.v1.endpoints.atendimento.get_upload_dedupe_cleanup_status")
+    @patch("app.api.v1.endpoints.atendimento.metricas_upload.get_upload_dedupe_cleanup_status")
     def test_status_cleanup_upload_dedupe_metricas_returns_payload_for_admin(self, mock_status) -> None:
         mock_status.return_value = {
             "last_run_id": 20,

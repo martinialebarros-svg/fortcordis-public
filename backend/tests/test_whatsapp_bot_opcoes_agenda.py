@@ -166,7 +166,7 @@ class OpcoesTests(unittest.TestCase):
     def test_turno_is_sent_to_engine_before_its_ranking(self):
         from app.api.v1.endpoints import agenda
         criteria = {'turno': 'tarde'}
-        with patch.object(agenda, 'sugerir_horarios_agenda', return_value={'ok': True, 'items': []}) as engine:
+        with patch.object(agenda.sugestoes, 'sugerir_horarios_agenda', return_value={'ok': True, 'items': []}) as engine:
             op.consultar_dia(self.db, 9, self.service, self.now.date(), preferencia=criteria)
         payload = engine.call_args.kwargs['payload']
         self.assertEqual(payload.preferencia.turno, 'tarde')
@@ -240,8 +240,8 @@ class OpcoesTests(unittest.TestCase):
             helper._seed_config(db,excecoes=[])
             clinic,_=helper._seed_clinicas(db)
             service=helper._seed_servico(db,nome='Ecocardiograma',duracao_minutos=30)
-            with patch.object(agenda,'_obter_duracao_deslocamento_operacional',return_value=(0,'teste')), patch.object(
-                agenda, 'estimar_deslocamento', return_value=(2.0,5,'google_distance_matrix_traffic')
+            with patch.object(agenda.destinos,'_obter_duracao_deslocamento_operacional',return_value=(0,'teste')), patch.object(
+                agenda.primeira_saida, 'estimar_deslocamento', return_value=(2.0,5,'google_distance_matrix_traffic')
             ):
                 before=op.slots_seguros(op.consultar_dia(db,clinic.id,service,self.now.date()),service,self.now.date(),self.now)
                 self.assertTrue(before)

@@ -245,7 +245,7 @@ def _ensure_agenda_schema_compat() -> None:
     """Executa a compatibilidade legada da Agenda uma unica vez no startup."""
     db = SessionLocal()
     try:
-        agenda._ensure_agendamento_workflow_columns(db)
+        agenda.operacao._ensure_agendamento_workflow_columns(db)
     finally:
         db.close()
 

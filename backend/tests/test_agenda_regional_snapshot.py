@@ -69,7 +69,7 @@ class AgendaRegionalSnapshotTest(unittest.TestCase):
         moved.inicio = datetime(2099, 5, 25, 11, 0)
         moved.fim = moved.inicio + timedelta(minutes=30)
         c1, c2, c3, c4 = (clinic.id for clinic in self.clinics)
-        with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
+        with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
             (c1, c2): 20, (c2, c3): 20, (c1, c4): 40, (c4, c3): 40,
         })):
             with self.assertRaises(HTTPException) as raised:
@@ -94,7 +94,7 @@ class AgendaRegionalSnapshotTest(unittest.TestCase):
         moved.inicio += timedelta(minutes=15)
         moved.fim += timedelta(minutes=15)
         c1, c2, c3, _c4 = (clinic.id for clinic in self.clinics)
-        with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
+        with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
             (c1, c2): 40, (c2, c3): 40, (c1, c3): 50,
         })):
             self.assertIsNone(agenda._validar_deslocamento_agendamento(self.db, moved,
@@ -106,14 +106,14 @@ class AgendaRegionalSnapshotTest(unittest.TestCase):
         candidate = Agendamento(clinica_id=self.clinics[2].id, inicio=datetime(2099, 5, 25, 10),
             fim=datetime(2099, 5, 25, 10, 30), status="Agendado")
         c1, c2, c3, _c4 = (clinic.id for clinic in self.clinics)
-        with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
+        with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=self.routes({
             (c1, c2): 60, (c2, c3): 10,
         })):
             self.assertIsNone(agenda._validar_deslocamento_agendamento(self.db, candidate))
 
     def test_disabled_snapshot_never_reads_appointments(self):
-        with patch.object(agenda, "_obter_regras_rota_agenda", return_value={"route_policy": {}}), \
-             patch.object(agenda, "_listar_agendamentos_ativos_do_dia") as read_day:
+        with patch.object(agenda.primeira_saida, "_obter_regras_rota_agenda", return_value={"route_policy": {}}), \
+             patch.object(agenda.disponibilidade, "_listar_agendamentos_ativos_do_dia") as read_day:
             self.assertIsNone(agenda._capturar_baseline_regional_agendamento(self.db, datetime(2099, 5, 25, 10)))
         read_day.assert_not_called()
 
@@ -123,11 +123,11 @@ class AgendaRegionalSnapshotTest(unittest.TestCase):
         self.appointment(self.clinics[2], "13:00")
         old_id = self.clinics[1].id
         stop = HTTPException(409, "synthetic-stop-before-write")
-        with patch.object(agenda, "_adquirir_lock_escrita_agenda"), \
-             patch.object(agenda, "_expirar_reservas_vencidas"), \
-             patch.object(agenda, "_validar_agendamento_no_funcionamento"), \
-             patch.object(agenda, "_validar_slot_disponivel", return_value=[]), \
-             patch.object(agenda, "_validar_deslocamento_agendamento", side_effect=stop) as validate:
+        with patch.object(agenda.operacao, "_adquirir_lock_escrita_agenda"), \
+             patch.object(agenda.reservas, "_expirar_reservas_vencidas"), \
+             patch.object(agenda.funcionamento, "_validar_agendamento_no_funcionamento"), \
+             patch.object(agenda.conflitos, "_validar_slot_disponivel", return_value=[]), \
+             patch.object(agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", side_effect=stop) as validate:
             with self.assertRaises(HTTPException):
                 agenda.atualizar_agendamento(moved.id,
                     agenda.AgendamentoUpdate(clinica_id=self.clinics[3].id,
