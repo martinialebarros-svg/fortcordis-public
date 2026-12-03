@@ -26,3 +26,9 @@ Snapshot integrado de Stage com a correção: `1bc5d7f0225f6d4eb2d17dddbac9ffbc4
 Revisão adicional do portal: o bloqueio de completude alcança clínica, parceiro e tutor, inclusive tokens antigos. A suspensão manual para laudos completos mantém a regra anterior. Os 27 testes focais de guardas e portal (fundação e HTTP), incluindo os três destinatários antes da marcação de visualização/entrega dos bytes, passaram em 03/12/2026.
 
 A primeira execução geral de Stage bloqueou a instalação em 2.813 testes (61 subcasos com dados fictícios incompletos em dois arquivos). As fixtures de `test_echo_outflow_roundtrip.py` e `test_pdf_laudo_low_weight.py` foram completadas, preservando as verificações de medidas, precisão, peso, idade e origem de aquisição. Os 32 testes dos dois módulos passaram localmente após o ajuste. Nova execução geral obrigatória antes de instalar.
+
+## Homologação instalada e promoção
+
+Stage `c488840683d359ce76174f9bef1037ab954eedd8`, workflow [47117143664](https://github.com/martinialebarros-svg/fortcordis-public/actions/runs/47117143664), concluído com sucesso: suíte geral de 2.813 testes (147 condicionais ignorados), suites adicionais em PostgreSQL, lint/build, health/readiness, canário autenticado (5/5; p95 356,25 ms) e ensaio de backup/restauração. O servidor confirmou o HEAD exato; Nginx foi preservado (HTTP/2 desabilitado para esta instalação).
+
+A promoção protegida PR #91 gerou main `fbd6031140c6dec91808269b0c63f2280f2b0113`, com árvore idêntica à homologada. A instalação em produção é acompanhada no workflow 47120589792. A árvore integrada desta restauração preserva os trabalhos paralelos e inclui main na ancestralidade. Os resultados finais de produção e da restauração são consolidados nas PRs #91 e de restauração, sem novos commits de código após os testes.
