@@ -40,6 +40,7 @@ from app.models.agendamento import Agendamento
 from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.clinica import Clinica
 from app.models.laudo import Exame, Laudo
+from app.services.laudo_completude_service import pendencias_emissao_laudo
 from app.models.ordem_servico import OrdemServico
 from app.models.paciente import Paciente
 from app.models.portal_access import PortalAccessChallenge
@@ -539,11 +540,10 @@ def _build_exam_summary(
     *,
     actor_type: str,
 ) -> PortalExamSummaryResponse:
-    download_suspenso = bool(
-        actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION
-        and laudo
-        and laudo.portal_download_suspenso
-    )
+    download_suspenso = bool(laudo and (
+        pendencias_emissao_laudo(laudo)
+        or (actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo.portal_download_suspenso)
+    ))
     return PortalExamSummaryResponse(
         id=exam.id,
         paciente_id=exam.paciente_id,
@@ -1349,7 +1349,7 @@ def abrir_laudo_por_link(
 
     paciente = db.query(Paciente).filter(Paciente.id == exam.paciente_id).first()
     laudo = laudos_map.get(exam.laudo_id) if exam.laudo_id else None
-    download_suspenso = bool(laudo and laudo.portal_download_suspenso)
+    download_suspenso = bool(laudo and (laudo.portal_download_suspenso or pendencias_emissao_laudo(laudo)))
 
     # Contexto sintetico so para emitir o token de download preso a (exame, anexo).
     # actor_type "clinica" mantem a contagem de "a clinica ja viu" coerente com o
@@ -2161,8 +2161,11 @@ def gerar_download_url_exame_portal(
     exam, atendimentos_map, laudos_map = _load_exam_with_context(db, exame_id)
     _assert_portal_exam_access(db, portal_session, exam, atendimentos_map, laudos_map)
     laudo = laudos_map.get(exam.laudo_id)
-    if portal_session.actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo:
-        _assert_download_not_suspended(laudo.portal_download_suspenso)
+    if laudo:
+        _assert_download_not_suspended(bool(
+            pendencias_emissao_laudo(laudo)
+            or (portal_session.actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo.portal_download_suspenso)
+        ))
 
     attachments = (
         db.query(AnexoAtendimento)
@@ -2240,14 +2243,16 @@ def baixar_arquivo_anexo_portal(
 
     # A autorização pode ter sido emitida antes da suspensão. Consulte o estado
     # atual antes de entregar os bytes ou contabilizar um download.
-    if actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION:
-        download_suspenso = (
-            db.query(Laudo.portal_download_suspenso)
-            .join(Exame, Exame.laudo_id == Laudo.id)
-            .filter(Exame.id == attachment.exame_id)
-            .scalar()
-        )
-        _assert_download_not_suspended(bool(download_suspenso))
+    laudo_atual = (
+        db.query(Laudo)
+        .join(Exame, Exame.laudo_id == Laudo.id)
+        .filter(Exame.id == attachment.exame_id)
+        .first()
+    )
+    _assert_download_not_suspended(bool(laudo_atual and (
+        pendencias_emissao_laudo(laudo_atual)
+        or (actor_type in PORTAL_DOWNLOAD_ACTORS_SUBJECT_TO_SUSPENSION and laudo_atual.portal_download_suspenso)
+    )))
 
     _marcar_exame_visualizado_no_portal(db, attachment.exame_id, actor_type, actor_id)
 
@@ -2275,3 +2280,4 @@ def baixar_arquivo_anexo_portal(
     )
     response.headers["Cache-Control"] = "private, no-store"
     return response
+

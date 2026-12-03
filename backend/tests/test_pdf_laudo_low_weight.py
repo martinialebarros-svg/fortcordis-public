@@ -16,6 +16,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "synthetic-low-weight-pdf-test-secret-1234567890")
 
 from pypdf import PdfReader
+from app.services.laudo_completude_service import CAMPOS_OBRIGATORIOS_ECO
 from app.services.echo_reference_resolver import load_echo_reference, resolve_echo_reference
 from app.utils.pdf_laudo import (
     aplicar_referencia_eco, criar_secao_referencias_eco, formatar_referencia, gerar_pdf_laudo_eco,
@@ -24,6 +25,8 @@ from app.utils.pdf_laudo import (
 
 KEYS = {"DIVEd": "lvid_d", "DIVES": "lvid_s", "SIVd": "ivs_d", "SIVs": "ivs_s",
         "PLVEd": "lvpw_d", "PLVES": "lvpw_s"}
+QUALITATIVE_DESCRIPTION = "\n\n## Avaliacao Qualitativa\n" + "\n".join(
+    f"- {campo}: Descrição sintética registrada." for campo in CAMPOS_OBRIGATORIOS_ECO)
 MEASUREMENTS = {"VE_tecnica_relatorio": "modo_m", "DIVEd": "20", "DIVES": "12",
                 "SIVd": "5", "SIVs": "8", "PLVEd": "5", "PLVES": "8"}
 
@@ -84,7 +87,7 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                                                   peso_kg=2.25, tutor_id=None, nascimento=birth,
                                                   observacoes=observations, raca="SRD", sexo="Macho")
                         description = "## Medidas Ecocardiograficas\n" + "\n".join(
-                            f"- {key}: {value}" for key, value in MEASUREMENTS.items())
+                            f"- {key}: {value}" for key, value in MEASUREMENTS.items()) + QUALITATIVE_DESCRIPTION
                         laudo = SimpleNamespace(id=91, paciente_id=8, clinic_id=None,
                             medico_solicitante="Clinica sintetica", data_exame=exam_date,
                             data_laudo=report_date, descricao=description, diagnostico="Teste sintetico.",
@@ -159,7 +162,7 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                                           peso_kg=weight, tutor_id=None, nascimento=None,
                                           observacoes="", raca="SRD", sexo="Macho")
                 description = "## Medidas Ecocardiograficas\n" + "\n".join(
-                    f"- {key}: {value}" for key, value in MEASUREMENTS.items()) + "\n\n## Avaliacao Qualitativa\n"
+                    f"- {key}: {value}" for key, value in MEASUREMENTS.items()) + QUALITATIVE_DESCRIPTION
                 laudo = SimpleNamespace(id=91, paciente_id=8, clinic_id=None,
                                         medico_solicitante="Clinica sintetica", data_exame=date(2026, 10, 27),
                                         data_laudo=None, descricao=description, diagnostico="Teste sintetico.",
