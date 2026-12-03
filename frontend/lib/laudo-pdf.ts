@@ -8,6 +8,15 @@ type LaudoPdfJobStatus = {
   download_url?: string | null;
 };
 
+class LaudoPdfRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function responseError(response: Response, fallback: string): Promise<LaudoPdfRequestError> {
+  const body = await response.json().catch(() => null);
+  return new LaudoPdfRequestError(typeof body?.detail === "string" ? body.detail : fallback, response.status);
+}
+
 const JOB_POLL_TIMEOUT_MS = 30000;
 
 function getJobPollIntervalMs(attempt: number): number {
@@ -24,7 +33,7 @@ function extractFilename(contentDisposition: string | null, fallback: string): s
 
 async function triggerBrowserDownload(response: Response, fallbackFilename: string): Promise<void> {
   if (!response.ok) {
-    throw new Error("Erro ao baixar PDF.");
+    throw await responseError(response, "Erro ao baixar PDF.");
   }
 
   const filename = extractFilename(
@@ -92,7 +101,7 @@ export async function baixarLaudoPdf(
       credentials: "include",
     });
     if (!response.ok) {
-      throw new Error("Nao foi possivel iniciar a geracao assincrona do PDF.");
+      throw await responseError(response, "Nao foi possivel iniciar a geracao assincrona do PDF.");
     }
 
     const initialJob = (await response.json()) as LaudoPdfJobStatus;
@@ -108,6 +117,7 @@ export async function baixarLaudoPdf(
 
     await downloadFromUrl(finalJob.download_url, finalJob.arquivo_nome || fallbackFilename);
   } catch (error) {
+    if (error instanceof LaudoPdfRequestError && error.status === 422) throw error;
     await downloadSynchronously(laudoId, fallbackFilename);
   }
 }
