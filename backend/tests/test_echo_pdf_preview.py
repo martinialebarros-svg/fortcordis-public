@@ -22,7 +22,12 @@ from app.models.papel_permissao import PapelPermissao
 from app.models.referencia_eco import ReferenciaEco
 from app.models.user import User
 from app.services.laudo_pdf_service import compute_laudo_pdf_cache_key, render_laudo_pdf
+from app.services.laudo_completude_service import CAMPOS_OBRIGATORIOS_ECO
 from app.utils.echo_pulmonary_probability import make_pulmonary_review_stamp
+
+
+def qualitativa_completa(**textos):
+    return {**{campo: "Descrição sintética registrada." for campo in CAMPOS_OBRIGATORIOS_ECO}, **textos}
 
 
 def png(color="teal"):
@@ -55,6 +60,9 @@ class EchoPdfPreviewHTTPTest(unittest.TestCase):
         self.__dict__.update({key: value for key, value in self.harness.__dict__.items() if not key.startswith("_")})
         self.app.include_router(laudos.router, prefix="/api/v1")
         with self.sessions() as db:
+            # A comparação com emissão oficial usa um laudo completo; prévias
+            # incompletas são verificadas separadamente abaixo.
+            db.get(Laudo, 901).descricao = laudos._montar_descricao_ecocardiograma({}, qualitativa_completa())
             db.add_all([PapelPermissao(papel_id=1, modulo=module, visualizar=1, editar=1, excluir=0)
                         for module in ("pacientes", "tutores")])
             db.add(Clinica(id=901, nome="CLINICA SINTETICA", ativo=1))
@@ -106,7 +114,7 @@ class EchoPdfPreviewHTTPTest(unittest.TestCase):
                          "raca": "SRD", "sexo": "Macho", "peso": "2.5", "idade": "5a", "data_exame": "2026-10-01"},
             "medidas": {"DIVEd": "17.25", "DIVES": "9.5", "unidade_confirmada_DIVEd": "mm",
                         "VE_tecnica_relatorio": "modo_m", "AE_Ao": "1.41"},
-            "qualitativa": {"vasos": "Texto manual sintético preservado."},
+            "qualitativa": qualitativa_completa(vasos="Texto manual sintético preservado."),
             "conteudo": {"conclusao": "Conclusão sintética de teste.", "observacoes": "Observação privada."},
             "tipo_laudo": "ecocardiograma", "status": "Finalizado", "clinica": {"id": 901},
             "veterinario": {"nome": "Solicitante SINTETICO"}, "ecocardiograma_cabecalho": {"fc": "130"},
@@ -117,7 +125,7 @@ class EchoPdfPreviewHTTPTest(unittest.TestCase):
     def existing_body(self):
         return {"expected_revision": 1, "payload_laudo": {
             "descricao": laudos._montar_descricao_ecocardiograma({"DIVEd": "19.5", "VE_tecnica_relatorio": "modo_m"},
-                                                                 {"vasos": "Manual da edição sintética."}),
+                                                                 qualitativa_completa(vasos="Manual da edição sintética.")),
             "diagnostico": "Conclusão manual da edição.", "status": "Finalizado", "tipo_laudo": "ecocardiograma",
             "data_exame": "2026-10-01", "clinic_id": 901,
             "ecocardiograma_cabecalho": {"fc": "160", "ritmo": "Sinusal"},
@@ -195,6 +203,18 @@ class EchoPdfPreviewHTTPTest(unittest.TestCase):
             result = self.client.put("/api/v1/laudos/901/editor-update", json=update, headers=self.headers())
         self.assertEqual(result.status_code, 200, result.text)
         self.assert_preview_matches_official(response.content, 901)
+
+    def test_previa_e_salvamento_incompletos_permanecem_possiveis_mas_pdf_oficial_e_bloqueado(self):
+        self.save()
+        body = self.new_body()
+        body["payload_laudo"]["qualitativa"] = {}
+        body["payload_laudo"]["conteudo"]["conclusao"] = ""
+        self.assert_pdf(self.post(body))
+        saved = self.client.post("/api/v1/laudos", json=body["payload_laudo"], headers=self.headers())
+        self.assertEqual(saved.status_code, 201, saved.text)
+        blocked = self.client.get(f"/api/v1/laudos/{saved.json()['id']}/pdf", headers=self.headers())
+        self.assertEqual(blocked.status_code, 422, blocked.text)
+        self.assertIn("Análise qualitativa", blocked.json()["detail"])
 
     def test_other_report_types_use_same_declared_age_in_details_and_pdf(self):
         for kind in ("pressao_arterial", "ultrassonografia_abdominal"):
@@ -274,7 +294,9 @@ class EchoPdfPreviewHTTPTest(unittest.TestCase):
         body = self.new_body()
         body["payload_laudo"]["paciente"].update(id=901, tutor_id=901, idade="99a", tutor="NOME DIGITADO NÃO É VÍNCULO")
         body["payload_laudo"]["ecocardiograma_estruturado"] = {
-            "usar_no_laudo": True, "textos": {"valva_mitral": "Estruturado novo aplicado.", "conclusao": "Conclusão estruturada aplicada."}}
+            "usar_no_laudo": True, "textos": {**{key: "Descrição sintética registrada." for key in (
+                "atrio_esquerdo", "funcao_sistolica_ve", "pericardio", "aorta", "atrio_direito")},
+                "valva_mitral": "Estruturado novo aplicado.", "conclusao": "Conclusão estruturada aplicada."}}
         response = self.post(body)
         self.assert_pdf(response)
         self.assertIn("Estruturado novo aplicado", text(response.content))

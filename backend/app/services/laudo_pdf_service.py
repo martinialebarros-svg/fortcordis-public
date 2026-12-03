@@ -13,6 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.laudo import Laudo
+from app.services.laudo_completude_service import exigir_laudo_completo
 from app.models.user import User
 from app.utils.ecocardiograma_medidas import (
     extrair_medidas_ecocardiograma_da_descricao,
@@ -261,6 +262,8 @@ def render_laudo_pdf(db: Session, laudo_id: int, current_user: User) -> Generate
         laudo = db.query(Laudo).filter(Laudo.id == laudo_id).first()
         if not laudo:
             raise ValueError("Laudo nao encontrado")
+
+        exigir_laudo_completo(laudo)
 
         cache_key = compute_laudo_pdf_cache_key(db, laudo_id, current_user.id)
         paciente = db.query(Paciente).filter(Paciente.id == laudo.paciente_id).first()

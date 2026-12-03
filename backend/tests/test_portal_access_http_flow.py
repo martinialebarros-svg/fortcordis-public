@@ -31,6 +31,7 @@ from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.auditoria_evento import AuditoriaEvento
 from app.models.clinica import Clinica
 from app.models.laudo import Exame, Laudo
+from laudo_emissao_fixtures import laudo_pronto_para_emissao
 from app.models.paciente import Paciente
 from app.models.papel import Papel, usuario_papel
 from app.models.imagem_laudo import ImagemLaudo
@@ -406,7 +407,7 @@ class PortalAccessHttpFlowTest(unittest.TestCase):
         with self._session_factory() as db:
             admin = User(email="admin@example.com", nome="Operador de teste", papeis=[Papel(nome="admin")])
             partner = PortalPartnerProfile(tipo="veterinario", nome_exibicao="Veterinário de teste")
-            laudo = Laudo(
+            laudo = laudo_pronto_para_emissao(
                 paciente_id=seed["paciente_id"], veterinario_id=77, tipo="ecocardiograma",
                 titulo="Laudo fictício", clinic_id=seed["clinica_id"], status="Finalizado",
             )

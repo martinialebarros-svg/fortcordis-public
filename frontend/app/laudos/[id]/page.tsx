@@ -34,7 +34,6 @@ import AvisoWhatsAppDialog from "../components/AvisoWhatsAppDialog";
 import PortalLiberadoPara from "../components/PortalLiberadoPara";
 import PortalDownloadControl from "../components/PortalDownloadControl";
 import EchoNarrativeConsistencyNotice from "../components/EchoNarrativeConsistencyNotice";
-import EchoPreviousExamComparison from "../components/EchoPreviousExamComparison";
 import { ArrowLeft, CheckCircle, Download, FileText, Loader2, MessageCircle, Printer, Send, Upload } from "lucide-react";
 
 const PORTAL_RELEASE_STATUS = "Liberado no portal";
@@ -72,6 +71,7 @@ interface Laudo {
   descricao: string;
   medidas?: Record<string, string>;
   diagnostico: string;
+  pendencias_emissao?: string[];
   observacoes: string;
   status: string;
   data_laudo: string;
@@ -261,7 +261,15 @@ export default function VisualizarLaudoPage() {
     }
   };
 
+  const envioBloqueado = Boolean(laudo?.pendencias_emissao?.length);
+  const conferirEmissao = () => {
+    if (!envioBloqueado) return true;
+    alert(`Envio e emissão bloqueados. Preencha:\n- ${laudo?.pendencias_emissao?.join("\n- ")}`);
+    return false;
+  };
+
   const downloadPDF = async () => {
+    if (!conferirEmissao()) return;
     if (!laudoId) return;
     try {
       if (laudo?.tipo === TIPO_LAUDO_ELETROCARDIOGRAMA) {
@@ -300,15 +308,17 @@ export default function VisualizarLaudoPage() {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Erro:', error);
-      alert('Erro ao baixar PDF.');
+      alert(error instanceof Error ? error.message : 'Erro ao baixar PDF.');
     }
   };
 
   const imprimir = () => {
+    if (!conferirEmissao()) return;
     window.print();
   };
 
   const liberarNoPortalClinica = async () => {
+    if (!conferirEmissao()) return;
     if (!laudo || !laudoId || !canReleasePortal(laudo)) {
       return;
     }
@@ -376,6 +386,7 @@ export default function VisualizarLaudoPage() {
   };
 
   const abrirSeletorAvisoWhatsApp = () => {
+    if (!conferirEmissao()) return;
     if (!laudo) return;
     if (!podeAvisarWhatsApp(laudo)) {
       alert("Libere o laudo no portal antes de enviar o aviso por WhatsApp.");
@@ -576,6 +587,13 @@ export default function VisualizarLaudoPage() {
             </button>
           </div>
         </header>
+
+        {envioBloqueado && <section role="alert" className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-red-950 print:hidden">
+          <h2 className="font-bold">Envio e emissão bloqueados: laudo incompleto</h2>
+          <p className="mt-1 text-sm">Complete os itens abaixo. Quando houver limitação técnica, registre-a no campo correspondente.</p>
+          <ul className="my-2 list-inside list-disc text-sm">{laudo.pendencias_emissao?.map((item) => <li key={item}>{item}</li>)}</ul>
+          <Link href={`/laudos/${laudo.id}/editar`} className="text-sm font-bold underline">Completar laudo</Link>
+        </section>}
 
         {laudo.ordem_servico ? (
           <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 print:hidden" aria-label="Ordem de serviço vinculada">
@@ -876,8 +894,6 @@ export default function VisualizarLaudoPage() {
               </div>
             </div>
           )}
-
-          {laudoEhEco && laudo.paciente_id && <EchoPreviousExamComparison laudoId={laudo.id} pacienteId={laudo.paciente_id} />}
 
           {/* Qualitativa */}
           {!laudoEhPressao && Object.values(qualitativa).some((value) => Boolean(value?.trim())) && (

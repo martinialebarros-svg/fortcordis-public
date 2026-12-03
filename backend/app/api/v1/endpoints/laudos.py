@@ -51,14 +51,11 @@ from app.services.laudo_pdf_jobs import (
     submit_laudo_pdf_job,
 )
 from app.services.laudo_pdf_service import compute_laudo_pdf_cache_key, render_laudo_pdf
+from app.services.laudo_completude_service import (
+    LaudoIncompletoError, exigir_laudo_completo, pendencias_emissao_laudo,
+)
 from app.schemas.echo_editor_update import EchoEditorUpdate
 from app.services.echo_editor_source import load_echo_editor_source
-from app.schemas.laudo_comparacao import LaudoComparacaoAnteriorResponse
-from app.services.laudo_comparacao_service import (
-    LaudoComparacaoNaoEncontrada,
-    LaudoComparacaoPacienteAusente,
-    comparar_laudo_anterior,
-)
 from app.services.laudo_ordem_servico_service import (
     buscar_ordem_laudo, buscar_ordem_por_chave, chave_upload_ordem, criar_ordem_laudo,
     exigir_criacao_ordem, hash_upload_ordem, mesma_data, pode_acessar_ordens, resumo_ordem, validar_preco_ordem,
@@ -138,6 +135,15 @@ ULTRASSOM_ORGAOS_ABDOMINAIS = [
 ]
 
 ULTRASSOM_ORGAOS_LABELS = {key: label for key, label in ULTRASSOM_ORGAOS_ABDOMINAIS}
+
+
+def _exigir_laudo_apto_para_emissao(laudo) -> None:
+    if laudo is None:
+        raise HTTPException(status_code=404, detail="Laudo nao encontrado")
+    try:
+        exigir_laudo_completo(laudo)
+    except LaudoIncompletoError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _gerar_nome_key(nome: Optional[str]) -> str:
@@ -556,6 +562,8 @@ def _persistir_pdf_laudo_para_portal(
     exame: Exame,
     current_user: User,
 ) -> tuple[AnexoAtendimento, Optional[str], Optional[str]]:
+    _exigir_laudo_apto_para_emissao(laudo)
+
     if not exame.id:
         db.flush()
 
@@ -640,6 +648,8 @@ def _sincronizar_publicacao_laudo_no_portal(
     )
     if laudo.status != PORTAL_RELEASED_STATUS and exame is None:
         return None, None, None, None
+
+    _exigir_laudo_apto_para_emissao(laudo)
 
     released_at = exame.data_resultado if exame and exame.data_resultado else datetime.utcnow()
     laudo.status = PORTAL_RELEASED_STATUS
@@ -2037,6 +2047,7 @@ def listar_laudos(
     for laudo, paciente_nome, tutor_nome, clinica_nome, veterinario_parceiro_nome in rows:
         resultado.append({
             "id": laudo.id,
+            "pendencias_emissao": pendencias_emissao_laudo(laudo),
             "paciente_id": laudo.paciente_id,
             "agendamento_id": laudo.agendamento_id,
             "atendimento_domiciliar": laudo.agendamento_id in domiciliar_ids,
@@ -2998,22 +3009,6 @@ def atualizar_laudo_ultrassonografia_abdominal(
     }
 
 
-@router.get("/laudos/{laudo_id}/comparacao-anterior", response_model=LaudoComparacaoAnteriorResponse)
-def obter_comparacao_laudo_anterior(
-    laudo_id: int,
-    anterior_id: Optional[int] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Consulta interna protegida pela mesma permissão de visualização do laudo."""
-    try:
-        return comparar_laudo_anterior(db, laudo_id, anterior_id=anterior_id)
-    except LaudoComparacaoNaoEncontrada:
-        raise HTTPException(status_code=404, detail="Comparação não encontrada") from None
-    except LaudoComparacaoPacienteAusente:
-        raise HTTPException(status_code=422, detail="Paciente do laudo indisponível") from None
-
-
 @router.get("/laudos/{laudo_id}")
 def obter_laudo(
     laudo_id: int,
@@ -3101,6 +3096,7 @@ def obter_laudo(
     
     return {
         "id": laudo.id,
+        "pendencias_emissao": pendencias_emissao_laudo(laudo),
         "paciente_id": laudo.paciente_id,
         "paciente": {
             "id": paciente.id if paciente else None,
@@ -3488,6 +3484,8 @@ def _liberar_laudo_para_portal(
             status_code=422,
             detail="Vincule uma clinica ou um veterinario parceiro ao laudo antes de liberar no portal.",
         )
+
+    _exigir_laudo_apto_para_emissao(laudo)
 
     released_at = datetime.utcnow()
     clinic_release_now = clinic_available and not is_portal_released_status(laudo.status, kind="laudo")
@@ -3882,6 +3880,8 @@ def avisar_laudo_liberado_por_whatsapp(
         raise HTTPException(status_code=409, detail="Retome o download antes de avisar pelo WhatsApp.")
     if not is_portal_released_status(laudo.status, kind="laudo"):
         raise HTTPException(status_code=409, detail="Libere o laudo no portal antes de enviar o aviso.")
+
+    _exigir_laudo_apto_para_emissao(laudo)
 
     veterinario_parceiro = None
     if _to_optional_int(laudo.veterinario_parceiro_id) is not None:
@@ -4327,6 +4327,8 @@ def enviar_laudo_domiciliar_ao_tutor(
         raise HTTPException(status_code=404, detail="Laudo nao encontrado.")
     if laudo.status not in {"Finalizado", PORTAL_RELEASED_STATUS}:
         raise HTTPException(status_code=409, detail="Finalize o laudo antes de enviar o PDF.")
+    _exigir_laudo_apto_para_emissao(laudo)
+
     agendamento = db.query(Agendamento).filter(Agendamento.id == laudo.agendamento_id).first() if laudo.agendamento_id else None
     if agendamento is None or agendamento.origem_atendimento != "domiciliar":
         raise HTTPException(status_code=409, detail="Envio ao tutor disponivel apenas para atendimento domiciliar.")
@@ -4390,6 +4392,9 @@ def criar_job_pdf_laudo(
     current_user: User = Depends(get_current_user),
 ):
     """Enfileira a geracao de PDF do laudo e retorna o status do job."""
+    laudo = db.query(Laudo).filter(Laudo.id == laudo_id).first()
+    _exigir_laudo_apto_para_emissao(laudo)
+
     try:
         return enqueue_laudo_pdf_job(db, laudo_id, current_user.id)
     except ValueError as exc:
@@ -4427,8 +4432,13 @@ def baixar_pdf_laudo_pronto(
     job = get_laudo_pdf_job_for_user(db, job_id, current_user.id)
     if not job:
         raise HTTPException(status_code=404, detail="Job de PDF nao encontrado")
+    laudo = db.query(Laudo).filter(Laudo.id == job.laudo_id).first()
+    _exigir_laudo_apto_para_emissao(laudo)
+
     if job.status != JOB_STATUS_COMPLETED:
         raise HTTPException(status_code=409, detail="PDF ainda nao esta pronto")
+    if job.cache_key != compute_laudo_pdf_cache_key(db, job.laudo_id, current_user.id):
+        raise HTTPException(status_code=409, detail="O laudo foi alterado. Gere novamente o PDF antes de enviar.")
     if not job.arquivo_caminho or not os.path.exists(job.arquivo_caminho):
         raise HTTPException(status_code=410, detail="Arquivo PDF nao encontrado no armazenamento")
 
@@ -4448,6 +4458,9 @@ def gerar_pdf_laudo(
 ):
     """Mantem compatibilidade com download direto, reaproveitando cache quando existir."""
     from fastapi.responses import FileResponse, StreamingResponse
+
+    laudo = db.query(Laudo).filter(Laudo.id == laudo_id).first()
+    _exigir_laudo_apto_para_emissao(laudo)
 
     try:
         cached_job = None
