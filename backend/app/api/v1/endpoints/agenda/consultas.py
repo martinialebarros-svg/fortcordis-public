@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.api.v1.endpoints.tutores import GeocodeEnderecoPayload, geocode_endereco_tutor
 from app.core.security import get_current_user
 from app.db.database import get_db
@@ -26,9 +27,6 @@ from . import (
     horarios,
     relacionados,
     reservas,
-)
-from . import (
-    primeira_saida as rota_inicial,
 )
 from .constantes import AGENDA_RELACIONADOS_MAX_IDS, ORIGEM_ATENDIMENTO_DOMICILIAR
 
@@ -490,7 +488,7 @@ def obter_configuracao_agenda(
     """
     config = db.query(Configuracao).first()
     agenda_semanal, agenda_feriados, agenda_excecoes = funcionamento._obter_regras_agenda(db)
-    agenda_rota_regras = rota_inicial._obter_regras_rota_agenda(db)
+    agenda_rota_regras = agenda_api._obter_regras_rota_agenda(db)
 
     return {
         "horario_comercial_inicio": getattr(config, "horario_comercial_inicio", "08:00") if config else "08:00",

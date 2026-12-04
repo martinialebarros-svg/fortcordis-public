@@ -208,7 +208,7 @@ class AtendimentoTransactionalFinalizationTest(unittest.TestCase):
     def test_falha_de_preco_faz_rollback_dos_tres_recursos(self) -> None:
         registro, agendamento, *_ = self._seed_linked()
 
-        with patch.object(atendimento.finalizacao, "calcular_preco_servico", return_value=Decimal("0.00")):
+        with patch.object(atendimento, "calcular_preco_servico", return_value=Decimal("0.00")):
             with self.assertRaises(HTTPException) as ctx:
                 self._finalizar(registro.id)
 

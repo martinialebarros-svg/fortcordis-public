@@ -3,13 +3,13 @@
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AlertaClinico
 from app.models.paciente import Paciente
 from app.models.user import User
 from app.schemas.atendimento import AlertaPayload
-from app.services import auditoria_service
 
 from . import datas
 
@@ -66,7 +66,7 @@ def criar_alerta(
     db.commit()
     db.refresh(alerta)
 
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="alerta_clinico",
@@ -129,7 +129,7 @@ def atualizar_alerta(
         if valores_anteriores[campo] != valores_novos[campo]
     }
     if alteracoes:
-        auditoria_service.registrar_auditoria(
+        atendimento_api.registrar_auditoria(
             current_user=current_user,
             modulo="atendimento",
             entidade="alerta_clinico",
@@ -163,7 +163,7 @@ def desativar_alerta(
     alerta.ativo = 0
     db.commit()
 
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="alerta_clinico",

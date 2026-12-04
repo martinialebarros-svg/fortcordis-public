@@ -8,6 +8,7 @@ from typing import Any, Optional
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
@@ -20,9 +21,6 @@ from . import (
     funcionamento,
     horarios,
     relacionados,
-)
-from . import (
-    primeira_saida as rota_inicial,
 )
 from .constantes import (
     AGENDA_STATUS_NAO_ANCORA,
@@ -79,7 +77,7 @@ def _parse_data_assistente_agenda(value: Optional[str], *, field_label: str, def
     if not data_iso:
         raise HTTPException(status_code=422, detail=f"{field_label} invalida. Use YYYY-MM-DD.")
     try:
-        return datetime.strptime(data_iso, "%Y-%m-%d").date()
+        return agenda_api.datetime.strptime(data_iso, "%Y-%m-%d").date()
     except ValueError:
         raise HTTPException(status_code=422, detail=f"{field_label} invalida. Use YYYY-MM-DD.")
 
@@ -229,8 +227,8 @@ def _status_operacional_assistente(status_value: Optional[Any]) -> str:
 
 def _datas_periodo_assistente(inicio_iso: str, fim_iso: str) -> list[str]:
     try:
-        inicio_ref = datetime.strptime(inicio_iso, "%Y-%m-%d").date()
-        fim_ref = datetime.strptime(fim_iso, "%Y-%m-%d").date()
+        inicio_ref = agenda_api.datetime.strptime(inicio_iso, "%Y-%m-%d").date()
+        fim_ref = agenda_api.datetime.strptime(fim_iso, "%Y-%m-%d").date()
     except ValueError:
         return []
     total = max(0, (fim_ref - inicio_ref).days)
@@ -242,7 +240,7 @@ def _merge_intervalos_assistente(intervalos: list[tuple[datetime, datetime]]) ->
         [(inicio, fim) for inicio, fim in intervalos if fim > inicio],
         key=lambda item: item[0],
     )
-    merged: list[tuple[datetime, datetime]] = []
+    merged: list[tuple[agenda_api.datetime, agenda_api.datetime]] = []
     for inicio, fim in ordenados:
         if not merged or inicio > merged[-1][1]:
             merged.append((inicio, fim))
@@ -263,7 +261,7 @@ def _resumir_operacional_dia_assistente(
     agendamentos_dia = [
         item
         for item in agendamentos_periodo
-        if isinstance(item.get("inicio"), datetime) and item["inicio"].date().isoformat() == data_iso
+        if isinstance(item.get("inicio"), agenda_api.datetime) and item["inicio"].date().isoformat() == data_iso
     ]
     agendamentos_dia.sort(key=lambda item: (item["inicio"], item.get("id") or 0))
 
@@ -284,15 +282,15 @@ def _resumir_operacional_dia_assistente(
     atrasos: list[dict[str, Any]] = []
     conflitos: list[dict[str, Any]] = []
     por_clinica: dict[str, int] = {}
-    intervalos_ocupados: list[tuple[datetime, datetime]] = []
+    intervalos_ocupados: list[tuple[agenda_api.datetime, agenda_api.datetime]] = []
     anterior: Optional[dict] = None
 
     for item in agendamentos_dia:
         inicio_item = item.get("inicio")
         fim_item = item.get("fim")
-        if not isinstance(inicio_item, datetime):
+        if not isinstance(inicio_item, agenda_api.datetime):
             continue
-        if not isinstance(fim_item, datetime) or fim_item <= inicio_item:
+        if not isinstance(fim_item, agenda_api.datetime) or fim_item <= inicio_item:
             fim_item = inicio_item + timedelta(minutes=30)
             pendencias["sem_horario_fim"] += 1
 
@@ -326,7 +324,7 @@ def _resumir_operacional_dia_assistente(
 
         if anterior:
             anterior_fim = anterior.get("fim")
-            if isinstance(anterior_fim, datetime) and inicio_item < anterior_fim:
+            if isinstance(anterior_fim, agenda_api.datetime) and inicio_item < anterior_fim:
                 conflitos.append(
                     {
                         "tipo": "sobreposicao",
@@ -336,7 +334,7 @@ def _resumir_operacional_dia_assistente(
                         "fim_anterior": anterior_fim.strftime("%H:%M"),
                     }
                 )
-            if not isinstance(anterior_fim, datetime) or fim_item > anterior_fim:
+            if not isinstance(anterior_fim, agenda_api.datetime) or fim_item > anterior_fim:
                 anterior = {**item, "fim": fim_item}
         else:
             anterior = {**item, "fim": fim_item}
@@ -540,7 +538,7 @@ def obter_contexto_assistente_agenda_readonly(
         _incrementar_resumo_assistente(por_clinica, clinica_item.get("nome"))
 
     agenda_semanal, agenda_feriados, agenda_excecoes = funcionamento._obter_regras_agenda(db)
-    agenda_rota_regras = rota_inicial._obter_regras_rota_agenda(db)
+    agenda_rota_regras = agenda_api._obter_regras_rota_agenda(db)
 
     return {
         "ok": True,

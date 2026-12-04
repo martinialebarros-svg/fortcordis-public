@@ -1,12 +1,13 @@
 """Política de oferta por clínica, busca de âncoras e sugestões por proximidade."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Optional
 
 from fastapi import Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
@@ -15,16 +16,7 @@ from app.models.user import User
 from app.schemas.agenda_preferencia import AgendaPreferencia
 from app.services.logistica_service import normalizar_perfil
 
-from . import (
-    destinos,
-    disponibilidade,
-    horarios,
-    relacionados,
-    sugestoes,
-)
-from . import (
-    primeira_saida as rota_inicial,
-)
+from . import destinos, disponibilidade, horarios, relacionados
 from .constantes import LOCAL_TZ, ORIGEM_ATENDIMENTO_PADRAO
 from .modelos import SugestaoHorarioPayload, SugestaoProximidadePayload
 
@@ -36,7 +28,7 @@ def _contar_agendamentos_clinica_30d(
     data_ref_iso: str,
 ) -> int:
     try:
-        data_ref = datetime.strptime(data_ref_iso, "%Y-%m-%d").date()
+        data_ref = agenda_api.datetime.strptime(data_ref_iso, "%Y-%m-%d").date()
     except ValueError:
         data_ref = horarios._agora(LOCAL_TZ).date()
     inicio = (data_ref - timedelta(days=30)).isoformat()
@@ -67,7 +59,7 @@ def _existe_ancora_proxima_no_dia(
     if janela_inicio is None or janela_fim is None:
         return False
 
-    agendamentos_dia = disponibilidade._listar_agendamentos_ativos_do_dia(
+    agendamentos_dia = agenda_api._listar_agendamentos_ativos_do_dia(
         db,
         data_iso,
         agendamento_id_excluir=agendamento_id_excluir,
@@ -97,7 +89,7 @@ def _existe_ancora_proxima_no_dia(
             continue
         if clinica_item_id == clinica_id:
             return True
-        duracao_min, _fonte = destinos._obter_duracao_deslocamento_cacheado(
+        duracao_min, _fonte = agenda_api._obter_duracao_deslocamento_cacheado(
             db,
             origem_clinica_id=clinica_id,
             destino_clinica_id=clinica_item_id,
@@ -156,7 +148,7 @@ def _classificar_politica_oferta(
     limite_distante = int(thresholds.get("distant_clinic_min_travel_from_base_min") or 35)
     limite_baixa_frequencia = int(thresholds.get("low_frequency_max_bookings_30d") or 3)
     try:
-        data_contato_ref = datetime.strptime(data_contato_iso, "%Y-%m-%d").date()
+        data_contato_ref = agenda_api.datetime.strptime(data_contato_iso, "%Y-%m-%d").date()
     except ValueError:
         data_contato_ref = horarios._agora(LOCAL_TZ).date()
     data_d0 = data_contato_ref.isoformat()
@@ -206,7 +198,7 @@ def _classificar_politica_oferta(
         # envelope correctly covers only today's offers.
         if preferencia and not preferencia.permite_data(data_iso):
             return False
-        return _existe_ancora_proxima_no_dia(
+        return agenda_api._existe_ancora_proxima_no_dia(
             db, clinica_id=clinica_id, data_iso=data_iso,
             limite_minutos=limite_ancora, perfil_deslocamento=perfil_deslocamento,
             agendamento_id_excluir=agendamento_id_excluir,
@@ -220,7 +212,7 @@ def _classificar_politica_oferta(
                 dias_preferenciais = [2]
 
     if base_proxima:
-        agendamentos_d0 = disponibilidade._listar_agendamentos_ativos_do_dia(
+        agendamentos_d0 = agenda_api._listar_agendamentos_ativos_do_dia(
             db,
             data_d0,
             agendamento_id_excluir=agendamento_id_excluir,
@@ -263,7 +255,7 @@ def _classificar_politica_oferta(
         break
 
     if override_ancora_obrigatoria and 2 in dias_preferenciais:
-        data_d2 = (datetime.strptime(data_contato_iso, "%Y-%m-%d").date() + timedelta(days=2)).isoformat()
+        data_d2 = (agenda_api.datetime.strptime(data_contato_iso, "%Y-%m-%d").date() + timedelta(days=2)).isoformat()
         if not ancora_d2:
             ancora_d2 = _ancora_no_periodo(data_d2)
         if not ancora_d2:
@@ -304,7 +296,7 @@ def sugerir_agendamento_proximo(
         contexto="consultar sugestoes de proximidade",
     )
     destino_operacional_nome = destinos._rotulo_destino_operacional(destino_base)
-    regras_rota = rota_inicial._obter_regras_rota_agenda(db)
+    regras_rota = agenda_api._obter_regras_rota_agenda(db)
     thresholds = regras_rota.get("thresholds") if isinstance(regras_rota.get("thresholds"), dict) else {}
     limite_proximidade_default = int(thresholds.get("nearby_anchor_max_travel_min") or 20)
 
@@ -339,11 +331,11 @@ def sugerir_agendamento_proximo(
     if not data_contato_iso:
         data_contato_iso = horarios._agora(LOCAL_TZ).date().isoformat()
     try:
-        data_contato_ref = datetime.strptime(data_contato_iso, "%Y-%m-%d").date()
+        data_contato_ref = agenda_api.datetime.strptime(data_contato_iso, "%Y-%m-%d").date()
     except ValueError:
         data_contato_ref = horarios._agora(LOCAL_TZ).date()
 
-    data_ref = datetime.strptime(data_iso, "%Y-%m-%d").date()
+    data_ref = agenda_api.datetime.strptime(data_iso, "%Y-%m-%d").date()
     agora_local = horarios._agora(LOCAL_TZ).replace(tzinfo=None)
     janela_dias = int(payload.janela_dias_proximidade or 7)
     limite_minutos_payload = int(payload.limite_minutos or 0)
@@ -354,7 +346,7 @@ def sugerir_agendamento_proximo(
         limite_minutos = limite_proximidade_default
 
     if origem_atendimento == ORIGEM_ATENDIMENTO_PADRAO and payload.clinica_id:
-        politica_oferta = _classificar_politica_oferta(
+        politica_oferta = agenda_api._classificar_politica_oferta(
             db,
             clinica_id=payload.clinica_id,
             data_contato_iso=data_contato_iso,
@@ -386,12 +378,12 @@ def sugerir_agendamento_proximo(
         }
     datas_preferenciais = [
         (
-            datetime.strptime(data_contato_iso, "%Y-%m-%d").date() + timedelta(days=int(dia))
+            agenda_api.datetime.strptime(data_contato_iso, "%Y-%m-%d").date() + timedelta(days=int(dia))
         ).isoformat()
         for dia in politica_oferta.get("dias_preferenciais", [])
     ]
     datas_preferenciais_dt = [
-        datetime.strptime(data_item, "%Y-%m-%d").date() for data_item in datas_preferenciais
+        agenda_api.datetime.strptime(data_item, "%Y-%m-%d").date() for data_item in datas_preferenciais
     ]
     datas_preferenciais_set = set(datas_preferenciais)
     politica_distante_baixa = bool(politica_oferta.get("distante_base")) and bool(
@@ -442,7 +434,7 @@ def sugerir_agendamento_proximo(
             perfil_deslocamento=payload.perfil_deslocamento,
             ignorar_agendamento_id=payload.ignorar_agendamento_id,
         )
-        resposta_sugestoes = sugestoes.sugerir_horarios_agenda(
+        resposta_sugestoes = agenda_api.sugerir_horarios_agenda(
             payload=payload_sugestoes,
             db=db,
             current_user=current_user,
@@ -541,7 +533,7 @@ def sugerir_agendamento_proximo(
                 continue
 
             try:
-                inicio_slot = datetime.strptime(inicio_slot_raw, "%Y-%m-%d %H:%M")
+                inicio_slot = agenda_api.datetime.strptime(inicio_slot_raw, "%Y-%m-%d %H:%M")
             except ValueError:
                 continue
 
@@ -661,7 +653,7 @@ def sugerir_agendamento_proximo(
         if politica_distante_baixa and datas_preferenciais:
             dias_relativos = ", ".join(
                 [
-                    f"D+{(datetime.strptime(item, '%Y-%m-%d').date() - data_contato_ref).days}"
+                    f"D+{(agenda_api.datetime.strptime(item, '%Y-%m-%d').date() - data_contato_ref).days}"
                     for item in datas_preferenciais
                 ]
             )

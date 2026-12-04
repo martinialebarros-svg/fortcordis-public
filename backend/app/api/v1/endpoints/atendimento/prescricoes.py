@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import (
@@ -25,7 +26,6 @@ from app.schemas.atendimento import (
     PrescricaoPayload,
     PrescricaoSyncPayload,
 )
-from app.services import auditoria_service
 from app.services.medication_automation import analyze_prescription_items
 
 from . import adendos, datas
@@ -209,7 +209,7 @@ def _auditar_edicao_prescricao(
                   for campo in antes if antes[campo] != depois[campo]}
     if not alteracoes:
         return
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         db=db, current_user=current_user, modulo="atendimento", entidade="prescricao_clinica",
         entidade_id=prescricao.id,
         acao="EDITAR_RECEITA_EMITIDA" if prescricao.emitida_em else "PRESCRICAO_ATUALIZADA",
@@ -486,7 +486,7 @@ def criar_prescricao_complementar(
 
     db.refresh(prescricao)
 
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="prescricao_clinica",
@@ -531,7 +531,7 @@ def atualizar_prescricao(
 
     antes = _snapshot_prescricao(db, prescricao, reler=True)
     try:
-        _sync_prescricao(db, atendimento, payload, current_user, prescricao=prescricao)
+        atendimento_api._sync_prescricao(db, atendimento, payload, current_user, prescricao=prescricao)
         _auditar_edicao_prescricao(
             db, current_user=current_user, atendimento=atendimento,
             prescricao=prescricao, antes=antes, request=request,

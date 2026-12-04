@@ -9,7 +9,7 @@ import os
 import re
 import secrets
 import unicodedata
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from queue import Empty
@@ -19,7 +19,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, exists, func, inspect, or_, text
+from sqlalchemy import and_, exists, func, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -58,6 +58,7 @@ from app.schemas.agendamento import (
     AgendamentoResponse,
     AgendamentoUpdate,
 )
+from app.services import auditoria_service as _auditoria_service
 from app.services.agenda_regional_transition import avaliar_transicao_regional
 from app.services.agenda_sobreposicao import (
     assinatura as assinatura_sobreposicao,
@@ -71,31 +72,38 @@ from app.services.agenda_sobreposicao import (
 from app.services.agenda_sobreposicao import (
     validar_pedido as validar_pedido_sobreposicao,
 )
-from app.services.auditoria_service import registrar_auditoria
-from app.services.geocoding_service import GeocodingError, geocodificar_endereco_google
+from app.services.geocoding_service import GeocodingError
 from app.services.google_maps_cost_control import (
     GoogleMapsCostBlocked,
     block_cache_only_lookup,
     cache_only_operation,
 )
-from app.services.logistica_service import (
-    estimar_deslocamento,
-    normalizar_perfil,
-    obter_duracao_deslocamento,
-    obter_duracao_deslocamento_entidades,
-)
+from app.services.logistica_service import normalizar_perfil, obter_duracao_deslocamento_entidades
 from app.services.precos_service import (
     calcular_preco_servico,
     calcular_precos_servicos_em_lote,
     to_decimal,
 )
-from app.services.push_notifications import (
-    send_agenda_push_notification,
-    send_financeiro_push_notification,
-)
-from app.services.push_scheduler_service import schedule_pending_os_payment_reminder
+from app.services.push_notifications import send_agenda_push_notification
 
-from .agendamentos import atualizar_agendamento, criar_agendamento, deletar_agendamento
+from . import (
+    agendamentos,
+    auditoria,
+    conflitos,
+    destinos,
+    disponibilidade,
+    funcionamento,
+    horarios,
+    operacao,
+    primeira_saida,
+    proximidade,
+    realtime,
+    relacionados,
+    reservas,
+    sugestoes,
+    transicoes,
+    validacao_deslocamento,
+)
 from .auditoria import (
     _contexto_agendamento_auditoria,
     _descricao_contexto_agendamento,
@@ -103,9 +111,8 @@ from .auditoria import (
     _parse_detalhes_auditoria,
     _registrar_auditoria_excecao_deslocamento,
     _registrar_auditoria_excecao_operacional_concedida,
-    _registrar_evento_funil_assistente,
 )
-from .conflitos import _escopo_sobreposicao, _validar_slot_disponivel
+from .conflitos import _escopo_sobreposicao
 from .constantes import (
     AGENDA_RELACIONADOS_MAX_IDS,
     AGENDA_STATUS_BLOQUEIAM_SLOT,
@@ -184,8 +191,6 @@ from .destinos import (
     _nome_clinica_por_id,
     _nome_tutor_por_id,
     _normalizar_localidade,
-    _obter_duracao_deslocamento_cacheado,
-    _obter_duracao_deslocamento_operacional,
     _resolver_destino_operacional_agendamento,
     _resolver_destino_operacional_payload,
     _rotulo_clinica_agendamento,
@@ -201,7 +206,6 @@ from .disponibilidade import (
     _folga_cobre_deslocamento,
     _folga_necessaria_entre_destinos,
     _janela_preferencia,
-    _listar_agendamentos_ativos_do_dia,
     _listar_agendamentos_ativos_periodo,
     _marcar_slots_adjacentes_ancora,
     _obter_janela_funcionamento_cacheada,
@@ -224,7 +228,6 @@ from .funcionamento import (
     _excecao_agenda_fechada_ativa,
     _motivo_agenda_fechada_confirmavel,
     _obter_regras_agenda,
-    _validar_agendamento_no_funcionamento,
 )
 from .horarios import (
     _arredondar_para_proximo_slot,
@@ -260,10 +263,7 @@ from .ofertas import (
     registrar_encerramento_assistente,
 )
 from .operacao import (
-    _adquirir_lock_escrita_agenda,
     _apply_service_duration_if_needed,
-    _commit_agenda_write,
-    _ensure_agendamento_workflow_columns,
     _fill_data_hora_from_inicio,
     _is_slot_overlap_db_error,
     _listar_bloqueios_ativos,
@@ -271,26 +271,12 @@ from .operacao import (
     _usuario_tem_papel,
 )
 from .primeira_saida import (
-    _avaliar_primeira_saida,
     _endereco_base_primeira_saida,
     _exigir_primeira_saida_viavel,
     _geocodificar_base_primeira_saida,
-    _obter_deslocamento_primeira_saida,
-    _obter_regras_rota_agenda,
 )
-from .proximidade import (
-    _classificar_politica_oferta,
-    _clinicas_mesma_cidade_uf,
-    _contar_agendamentos_clinica_30d,
-    _existe_ancora_proxima_no_dia,
-    sugerir_agendamento_proximo,
-)
-from .realtime import (
-    _montar_payload_realtime,
-    _notificar_agenda_update,
-    _texto_realtime,
-    stream_agenda,
-)
+from .proximidade import _clinicas_mesma_cidade_uf, _contar_agendamentos_clinica_30d
+from .realtime import _montar_payload_realtime, _texto_realtime, stream_agenda
 from .relacionados import (
     _fetch_related_names,
     _normalizar_origem_atendimento,
@@ -299,32 +285,71 @@ from .relacionados import (
     _resolver_tutor_id_relacionado,
     _status_conta_como_ancora,
     _sync_denormalized_fields,
-    _validar_paciente_tutor_para_status,
 )
 from .reservas import (
     _calcular_prazo_reabilitacao_reserva,
     _exigir_confirmacao_reativacao_reserva_expirada,
-    _expirar_reservas_vencidas,
     _status_efetivo_agendamento,
     _validar_prazo_reserva,
 )
 from .rotas import router
-from .sugestoes import (
-    _sugerir_horarios_agenda,
-    listar_oportunidades_dia,
-    sugerir_horarios_agenda,
-    validar_oferta_assistente_agenda,
-)
-from .transicoes import atualizar_status, reabilitar_reserva_expirada
-from .validacao_deslocamento import (
-    _capturar_baseline_regional_agendamento,
-    _validar_deslocamento_agendamento,
-)
+from .sugestoes import listar_oportunidades_dia, validar_oferta_assistente_agenda
+from .transicoes import reabilitar_reserva_expirada
+from .validacao_deslocamento import _capturar_baseline_regional_agendamento
 
 logger = logging.getLogger(__name__)
 
-# Mantém os nomes exportados por "import *" antes da divisão em submódulos.
+# Estes colaboradores eram consultados no módulo público a cada chamada.
+# Uma substituição no pacote vale apenas para este domínio. Sem substituição,
+# a leitura acompanha o valor atual no módulo que implementa o colaborador.
+_ORIGENS = {
+    "_adquirir_lock_escrita_agenda": operacao,
+    "_avaliar_primeira_saida": primeira_saida,
+    "_classificar_politica_oferta": proximidade,
+    "_commit_agenda_write": operacao,
+    "_ensure_agendamento_workflow_columns": operacao,
+    "_existe_ancora_proxima_no_dia": proximidade,
+    "_expirar_reservas_vencidas": reservas,
+    "_listar_agendamentos_ativos_do_dia": disponibilidade,
+    "_notificar_agenda_update": realtime,
+    "_obter_deslocamento_primeira_saida": primeira_saida,
+    "_obter_duracao_deslocamento_cacheado": destinos,
+    "_obter_duracao_deslocamento_operacional": destinos,
+    "_obter_regras_rota_agenda": primeira_saida,
+    "_registrar_evento_funil_assistente": auditoria,
+    "_sugerir_horarios_agenda": sugestoes,
+    "_validar_agendamento_no_funcionamento": funcionamento,
+    "_validar_deslocamento_agendamento": validacao_deslocamento,
+    "_validar_paciente_tutor_para_status": relacionados,
+    "_validar_slot_disponivel": conflitos,
+    "atualizar_agendamento": agendamentos,
+    "atualizar_status": transicoes,
+    "criar_agendamento": agendamentos,
+    "datetime": horarios,
+    "deletar_agendamento": agendamentos,
+    "estimar_deslocamento": primeira_saida,
+    "geocodificar_endereco_google": primeira_saida,
+    "inspect": operacao,
+    "obter_duracao_deslocamento": destinos,
+    "registrar_auditoria": _auditoria_service,
+    "schedule_pending_os_payment_reminder": transicoes,
+    "send_financeiro_push_notification": transicoes,
+    "sugerir_agendamento_proximo": proximidade,
+    "sugerir_horarios_agenda": sugestoes,
+}
+
+
+def __getattr__(nome):
+    if nome in _ORIGENS:
+        return getattr(_ORIGENS[nome], nome)
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
+
+
+def __dir__():
+    return sorted(globals().keys() | _ORIGENS.keys())
+
+
 __all__ = [
-    name for name, value in globals().items()
-    if not name.startswith("_") and getattr(value, "__package__", None) != __name__
-]
+    nome for nome, valor in globals().items()
+    if not nome.startswith("_") and getattr(valor, "__package__", None) != __name__
+] + [nome for nome in _ORIGENS if not nome.startswith("_")]

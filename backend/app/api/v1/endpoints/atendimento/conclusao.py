@@ -10,13 +10,13 @@ from sqlalchemy import and_, func, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.models.agendamento import Agendamento
 from app.models.atendimento_clinico import AtendimentoClinico
 from app.models.configuracao import Configuracao
 from app.models.ordem_servico import OrdemServico
 from app.models.user import User
 from app.schemas.atendimento import DiagnosticoPayload
-from app.services import auditoria_service
 
 from .datas import ATENDIMENTO_LOCAL_TZ
 
@@ -215,7 +215,7 @@ def _auditar_conclusao_com_pendencias(
 ) -> None:
     """Concluir sem diagnostico/plano terapeutico e uma decisao clinica que
     precisa deixar rastro, mesmo sendo permitida apos confirmacao explicita."""
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="atendimento_clinico",
@@ -433,7 +433,7 @@ def _auditar_desvinculo_agendamento(
     request: Optional[Request] = None,
 ) -> None:
     """Desvincular prontuario da Agenda e acao explicita e precisa deixar rastro."""
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="atendimento_clinico",

@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AtendimentoClinico, UploadDedupeMetrica
@@ -161,7 +162,7 @@ def executar_cleanup_upload_dedupe_metricas(
     _require_admin_cleanup_access(current_user)
 
     try:
-        return run_upload_dedupe_cleanup(executor=UPLOAD_DEDUPE_CLEANUP_EXECUTOR_MANUAL)
+        return atendimento_api.run_upload_dedupe_cleanup(executor=UPLOAD_DEDUPE_CLEANUP_EXECUTOR_MANUAL)
     except UploadDedupeCleanupBusyError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except UploadDedupeCleanupExecutionError as exc:
@@ -177,4 +178,4 @@ def consultar_status_cleanup_upload_dedupe_metricas(
     current_user: User = Depends(get_current_user),
 ):
     _require_admin_cleanup_access(current_user)
-    return get_upload_dedupe_cleanup_status()
+    return atendimento_api.get_upload_dedupe_cleanup_status()

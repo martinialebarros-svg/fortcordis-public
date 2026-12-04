@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.db.database import get_db
 from app.models.atendimento_clinico import AtendimentoClinico
 from app.models.clinica import Clinica
@@ -211,7 +212,7 @@ def gerar_pdf_solicitacao_exames(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    current_user = pdf_comum._autenticar_usuario_pdf(request, db)
+    current_user = atendimento_api._autenticar_usuario_pdf(request, db)
     atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
@@ -226,7 +227,7 @@ def gerar_pdf_solicitacao_exames(
     if not exames:
         raise HTTPException(status_code=404, detail="Nao ha exames para este atendimento.")
 
-    branding = pdf_comum._obter_branding_pdf_documento(db, current_user)
+    branding = atendimento_api._obter_branding_pdf_documento(db, current_user)
     pdf_bytes = _gerar_pdf_exames_bytes(
         atendimento,
         paciente,

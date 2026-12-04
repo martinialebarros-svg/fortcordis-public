@@ -1,22 +1,22 @@
 """Orquestração de ofertas, métricas do funil e registro de encerramento."""
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Optional
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.auditoria_evento import AuditoriaEvento
 from app.models.servico import Servico
 from app.models.tutor import Tutor
 from app.models.user import User
-from app.services import auditoria_service
 
-from . import auditoria, destinos, horarios, operacao, proximidade, relacionados, sugestoes
+from . import auditoria, destinos, horarios, operacao, relacionados
 from .constantes import (
     ASSISTENTE_BUSCA_DIA_VAZIO_EXTRA_MAX_DIAS,
     ASSISTENTE_BUSCA_PROGRESSIVA_MAX_DIAS,
@@ -84,7 +84,7 @@ def orquestrar_ofertas_assistente(
     if not data_referencia:
         raise HTTPException(status_code=422, detail="Data invalida. Use o formato YYYY-MM-DD.")
     try:
-        data_referencia_ref = datetime.strptime(data_referencia, "%Y-%m-%d").date()
+        data_referencia_ref = agenda_api.datetime.strptime(data_referencia, "%Y-%m-%d").date()
     except ValueError:
         data_referencia_ref = horarios._agora(LOCAL_TZ).date()
     data_contato = (
@@ -95,7 +95,7 @@ def orquestrar_ofertas_assistente(
     if not data_contato:
         data_contato = horarios._agora(LOCAL_TZ).date().isoformat()
 
-    resposta_proximidade = proximidade.sugerir_agendamento_proximo(
+    resposta_proximidade = agenda_api.sugerir_agendamento_proximo(
         payload=SugestaoProximidadePayload(
             preferencia=payload.preferencia,
             origem_atendimento=origem_atendimento,
@@ -182,7 +182,7 @@ def orquestrar_ofertas_assistente(
         if data_candidata in cache_panorama_por_data:
             return cache_panorama_por_data[data_candidata]
 
-        resposta_tentativa = sugestoes.sugerir_horarios_agenda(
+        resposta_tentativa = agenda_api.sugerir_horarios_agenda(
             payload=SugestaoHorarioPayload(
                 preferencia=payload.preferencia,
                 data=data_candidata,
@@ -267,7 +267,7 @@ def orquestrar_ofertas_assistente(
         datas_candidatas_ref: list[date] = []
         for data_candidata, _origem in candidatos_data_base:
             try:
-                datas_candidatas_ref.append(datetime.strptime(data_candidata, "%Y-%m-%d").date())
+                datas_candidatas_ref.append(agenda_api.datetime.strptime(data_candidata, "%Y-%m-%d").date())
             except ValueError:
                 continue
 
@@ -408,7 +408,7 @@ def orquestrar_ofertas_assistente(
     else:
         mensagem_panorama = prefixo_mensagem.strip()
 
-    auditoria._registrar_evento_funil_assistente(
+    agenda_api._registrar_evento_funil_assistente(
         current_user=current_user,
         request=request,
         evento="ASSISTENTE_AGENDA_OFERTA_GERADA",
@@ -549,7 +549,7 @@ def registrar_encerramento_assistente(
                 detail=f"{field_label} invalida. Use o formato YYYY-MM-DD.",
             )
         try:
-            return datetime.strptime(raw, "%Y-%m-%d").date().isoformat()
+            return agenda_api.datetime.strptime(raw, "%Y-%m-%d").date().isoformat()
         except ValueError:
             raise HTTPException(
                 status_code=422,
@@ -602,7 +602,7 @@ def registrar_encerramento_assistente(
         )
         mensagem = "Encerramento sem agendamento registrado com sucesso."
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="assistente_agendamento",
@@ -625,7 +625,7 @@ def registrar_encerramento_assistente(
         },
         request=request,
     )
-    auditoria._registrar_evento_funil_assistente(
+    agenda_api._registrar_evento_funil_assistente(
         current_user=current_user,
         request=request,
         evento="ASSISTENTE_AGENDA_SEM_OPCAO",

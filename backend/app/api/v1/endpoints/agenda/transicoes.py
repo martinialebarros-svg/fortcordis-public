@@ -3,23 +3,21 @@
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
 from app.models.configuracao import ConfiguracaoUsuario
 from app.models.user import User
-from app.services import auditoria_service
 from app.services.precos_service import calcular_preco_servico
 from app.services.push_notifications import send_financeiro_push_notification
 from app.services.push_scheduler_service import schedule_pending_os_payment_reminder
 
 from . import (
     auditoria,
-    conflitos,
     consultas,
     destinos,
     excecoes,
@@ -50,8 +48,8 @@ def atualizar_status(
     from decimal import Decimal
 
     from app.models.ordem_servico import OrdemServico
-    operacao._adquirir_lock_escrita_agenda(db)
-    reservas._expirar_reservas_vencidas(db)
+    agenda_api._adquirir_lock_escrita_agenda(db)
+    agenda_api._expirar_reservas_vencidas(db)
 
     def _gerar_numero_os() -> str:
         mes_ano = horarios._agora().strftime("%Y%m")
@@ -93,7 +91,7 @@ def atualizar_status(
     )
     if (
         transicao_clinica_protegida
-        and "atendimentos_clinicos" in inspect(db.connection()).get_table_names()
+        and "atendimentos_clinicos" in agenda_api.inspect(db.connection()).get_table_names()
     ):
         from app.models.atendimento_clinico import AtendimentoClinico
 
@@ -123,7 +121,7 @@ def atualizar_status(
         confirmado=confirmar_slot_reserva_expirada,
     )
     related_validacao = relacionados._fetch_related_names(db, db_agendamento)
-    relacionados._validar_paciente_tutor_para_status(
+    agenda_api._validar_paciente_tutor_para_status(
         db,
         db_agendamento,
         status_destino=status_normalizado,
@@ -142,12 +140,12 @@ def atualizar_status(
     if status_normalizado in AGENDA_STATUS_BLOQUEIAM_SLOT:
         operacao._apply_service_duration_if_needed(db, db_agendamento)
         if reativando_inativo:
-            funcionamento._validar_agendamento_no_funcionamento(
+            agenda_api._validar_agendamento_no_funcionamento(
                 db,
                 db_agendamento,
                 permitir_excecao_agenda_fechada=funcionamento._excecao_agenda_fechada_ativa(db_agendamento),
             )
-        reservas_expiradas_revisadas = conflitos._validar_slot_disponivel(
+        reservas_expiradas_revisadas = agenda_api._validar_slot_disponivel(
             db,
             db_agendamento,
             agendamento_id_excluir=agendamento_id,
@@ -157,7 +155,7 @@ def atualizar_status(
         )
         if reativando_inativo:
             inicio_local = horarios._to_local_naive(horarios._coerce_datetime(db_agendamento.inicio))
-            bypass_deslocamento = validacao_deslocamento._validar_deslocamento_agendamento(
+            bypass_deslocamento = agenda_api._validar_deslocamento_agendamento(
                 db,
                 db_agendamento,
                 agendamento_id_excluir=agendamento_id,
@@ -189,7 +187,7 @@ def atualizar_status(
     os_reutilizada = False
     mensagens_adicionais: list[str] = []
 
-    operacao._commit_agenda_write(db)
+    agenda_api._commit_agenda_write(db)
     db.refresh(db_agendamento)
 
     if bypass_deslocamento:
@@ -404,7 +402,7 @@ def atualizar_status(
 
     if os_gerada and not os_reutilizada:
         try:
-            send_financeiro_push_notification(
+            agenda_api.send_financeiro_push_notification(
                 db,
                 action="os_generated",
                 os_id=int(os_gerada["id"]),
@@ -442,7 +440,7 @@ def atualizar_status(
                     lembrete_horas = 1
                 if lembrete_horas > 168:
                     lembrete_horas = 168
-                schedule_pending_os_payment_reminder(
+                agenda_api.schedule_pending_os_payment_reminder(
                     db,
                     os_id=int(os_gerada["id"]),
                     reminder_hours=lembrete_horas,
@@ -466,7 +464,7 @@ def atualizar_status(
     else:
         acao_log = "AGENDAMENTO_STATUS_ALTERADO"
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -496,7 +494,7 @@ def atualizar_status(
 
     acao_push_status = "cancelled" if status_normalizado == "Cancelado" else "status_changed"
 
-    realtime._notificar_agenda_update(
+    agenda_api._notificar_agenda_update(
         db=db,
         action=acao_push_status,
         agendamento_id=db_agendamento.id,
@@ -528,8 +526,8 @@ def reabilitar_reserva_expirada(
     conflito com outros agendamentos, a reserva volta a segurar o horario por
     mais um periodo, ate a clinica enviar os dados do paciente e do tutor.
     """
-    operacao._adquirir_lock_escrita_agenda(db)
-    reservas._expirar_reservas_vencidas(db)
+    agenda_api._adquirir_lock_escrita_agenda(db)
+    agenda_api._expirar_reservas_vencidas(db)
 
     db_agendamento = db.query(Agendamento).filter(Agendamento.id == agendamento_id).first()
     if not db_agendamento:
@@ -566,18 +564,18 @@ def reabilitar_reserva_expirada(
     operacao._apply_service_duration_if_needed(db, db_agendamento)
     destinos._validar_regras_origem_agendamento(db, db_agendamento, contexto="reabilitar a reserva")
     reservas._validar_prazo_reserva(db_agendamento)
-    funcionamento._validar_agendamento_no_funcionamento(
+    agenda_api._validar_agendamento_no_funcionamento(
         db,
         db_agendamento,
         permitir_excecao_agenda_fechada=funcionamento._excecao_agenda_fechada_ativa(db_agendamento),
     )
-    reservas_expiradas_revisadas = conflitos._validar_slot_disponivel(
+    reservas_expiradas_revisadas = agenda_api._validar_slot_disponivel(
         db,
         db_agendamento,
         agendamento_id_excluir=agendamento_id,
         confirmar_slot_reserva_expirada=payload.confirmar_slot_reserva_expirada,
     )
-    bypass_deslocamento = validacao_deslocamento._validar_deslocamento_agendamento(
+    bypass_deslocamento = agenda_api._validar_deslocamento_agendamento(
         db,
         db_agendamento,
         agendamento_id_excluir=agendamento_id,
@@ -596,7 +594,7 @@ def reabilitar_reserva_expirada(
     db_agendamento.atualizado_em = horarios._agora()
     db_agendamento.updated_at = horarios._agora()
 
-    operacao._commit_agenda_write(db)
+    agenda_api._commit_agenda_write(db)
     db.refresh(db_agendamento)
 
     if bypass_deslocamento:
@@ -613,7 +611,7 @@ def reabilitar_reserva_expirada(
     contexto = auditoria._contexto_agendamento_auditoria(db_agendamento, related)
     prazo_final = horarios._to_local_naive(horarios._coerce_datetime(db_agendamento.reserva_expira_em)) or novo_prazo
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -639,7 +637,7 @@ def reabilitar_reserva_expirada(
         request=request,
     )
 
-    realtime._notificar_agenda_update(
+    agenda_api._notificar_agenda_update(
         db=db,
         action="status_changed",
         agendamento_id=db_agendamento.id,

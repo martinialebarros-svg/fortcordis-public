@@ -4,13 +4,14 @@ import re
 from datetime import date, datetime, timedelta, tzinfo
 from typing import Optional
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agendamento import Agendamento
 
 from .constantes import DIAS_SEMANA_PT, LOCAL_TZ
 
 
 def _agora(tz: Optional[tzinfo] = None) -> datetime:
-    return datetime.now(tz)
+    return agenda_api.datetime.now(tz)
 
 
 def _parse_hora_hhmm(value: Optional[str], fallback: str) -> str:
@@ -37,7 +38,7 @@ def _hora_para_minutos(value: str) -> int:
 
 def _combine_date_hhmm(data_ref: date, hora_hhmm: str) -> datetime:
     hh, mm = hora_hhmm.split(":")
-    return datetime(
+    return agenda_api.datetime(
         data_ref.year,
         data_ref.month,
         data_ref.day,
@@ -69,7 +70,7 @@ def _formatar_data_com_semana_pt(data_iso: Optional[str]) -> str:
     if not raw:
         return "data nao informada"
     try:
-        data_ref = datetime.strptime(raw, "%Y-%m-%d").date()
+        data_ref = agenda_api.datetime.strptime(raw, "%Y-%m-%d").date()
     except ValueError:
         return raw
     return f"{raw} ({DIAS_SEMANA_PT[data_ref.weekday()]})"
@@ -112,7 +113,7 @@ def _parse_iso_datetime(value: Optional[str]) -> Optional[datetime]:
             raw = raw[:10] + sufixo
 
     try:
-        return datetime.fromisoformat(raw)
+        return agenda_api.datetime.fromisoformat(raw)
     except ValueError:
         return None
 
@@ -150,7 +151,7 @@ def _extract_date_filter(value: Optional[str]) -> Optional[str]:
 
 
 def _coerce_datetime(value) -> Optional[datetime]:
-    if isinstance(value, datetime):
+    if isinstance(value, agenda_api.datetime):
         return _to_local_aware(value)
     if isinstance(value, str):
         parsed = _parse_iso_datetime(value.replace(" ", "T", 1))
@@ -197,7 +198,7 @@ def _intervalo_local_agendamento(
     hora_hhmm = _coerce_hora_hhmm(getattr(item, "hora", None))
     if data_iso and hora_hhmm:
         try:
-            inicio_normalizado = datetime.strptime(f"{data_iso} {hora_hhmm}", "%Y-%m-%d %H:%M")
+            inicio_normalizado = agenda_api.datetime.strptime(f"{data_iso} {hora_hhmm}", "%Y-%m-%d %H:%M")
             fim_normalizado = inicio_normalizado + timedelta(minutes=duracao_min)
             return inicio_normalizado, fim_normalizado
         except ValueError:

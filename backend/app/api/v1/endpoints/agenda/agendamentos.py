@@ -5,6 +5,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.agenda_permissions import usuario_pode_excluir_agendamento
 from app.core.security import get_current_user
 from app.db.database import get_db
@@ -12,7 +13,6 @@ from app.models.agendamento import Agendamento
 from app.models.laudo import Laudo
 from app.models.user import User
 from app.schemas.agendamento import AgendamentoCreate, AgendamentoUpdate
-from app.services import auditoria_service
 from app.services.agenda_sobreposicao import (
     ler_concessao as ler_concessao_sobreposicao,
 )
@@ -22,7 +22,6 @@ from app.services.agenda_sobreposicao import (
 
 from . import (
     auditoria,
-    conflitos,
     consultas,
     destinos,
     excecoes,
@@ -44,7 +43,7 @@ def criar_agendamento(
     current_user: User = Depends(get_current_user)
 ):
     """Cria novo agendamento"""
-    operacao._adquirir_lock_escrita_agenda(db)
+    agenda_api._adquirir_lock_escrita_agenda(db)
     from app.services.whatsapp_bot_pedido_agenda import iniciar, vincular
     pedido, existente = iniciar(db, agendamento, current_user)
     if existente is not None:
@@ -112,20 +111,20 @@ def criar_agendamento(
 
     operacao._apply_service_duration_if_needed(db, db_agendamento, force_from_service=True)
     reservas._validar_prazo_reserva(db_agendamento)
-    motivo_agenda_fechada = funcionamento._validar_agendamento_no_funcionamento(
+    motivo_agenda_fechada = agenda_api._validar_agendamento_no_funcionamento(
         db,
         db_agendamento,
         permitir_excecao_agenda_fechada=confirmar_agenda_fechada,
     )
     if motivo_agenda_fechada:
         db_agendamento.excecao_agenda_fechada_escopo = funcionamento._escopo_excecao_agenda_fechada(db_agendamento)
-    reservas_expiradas_revisadas = conflitos._validar_slot_disponivel(
+    reservas_expiradas_revisadas = agenda_api._validar_slot_disponivel(
         db,
         db_agendamento,
         confirmar_slot_reserva_expirada=confirmou_slot_reserva_expirada,
         **confirmacao_sobreposicao,
     )
-    bypass_deslocamento = validacao_deslocamento._validar_deslocamento_agendamento(
+    bypass_deslocamento = agenda_api._validar_deslocamento_agendamento(
         db,
         db_agendamento,
         confirmar_conflito_deslocamento=override_conflito_deslocamento,
@@ -139,7 +138,7 @@ def criar_agendamento(
     operacao._fill_data_hora_from_inicio(db_agendamento)
     related = relacionados._fetch_related_names(db, db_agendamento)
     relacionados._sync_denormalized_fields(db_agendamento, related)
-    relacionados._validar_paciente_tutor_para_status(
+    agenda_api._validar_paciente_tutor_para_status(
         db,
         db_agendamento,
         status_destino=db_agendamento.status,
@@ -148,11 +147,11 @@ def criar_agendamento(
 
     db.add(db_agendamento)
     vincular(db, pedido, db_agendamento, current_user)
-    operacao._commit_agenda_write(db)
+    agenda_api._commit_agenda_write(db)
     db.refresh(db_agendamento)
     contexto = auditoria._contexto_agendamento_auditoria(db_agendamento, related)
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -179,7 +178,7 @@ def criar_agendamento(
         request=request,
     )
     if motivo_agenda_fechada:
-        auditoria_service.registrar_auditoria(
+        agenda_api.registrar_auditoria(
             current_user=current_user,
             modulo="agenda",
             entidade="agendamento",
@@ -199,7 +198,7 @@ def criar_agendamento(
         )
     observacoes_agendamento = str(db_agendamento.observacoes or "")
     if "[Assistente agenda] sugestao aceita" in observacoes_agendamento:
-        auditoria._registrar_evento_funil_assistente(
+        agenda_api._registrar_evento_funil_assistente(
             current_user=current_user,
             request=request,
             evento="ASSISTENTE_AGENDA_ACEITE",
@@ -229,7 +228,7 @@ def criar_agendamento(
             acao_operacional="criar_agendamento",
         )
 
-    realtime._notificar_agenda_update(
+    agenda_api._notificar_agenda_update(
         db=db,
         action="created",
         agendamento_id=db_agendamento.id,
@@ -251,8 +250,8 @@ def atualizar_agendamento(
     current_user: User = Depends(get_current_user)
 ):
     """Atualiza agendamento"""
-    operacao._adquirir_lock_escrita_agenda(db)
-    reservas._expirar_reservas_vencidas(db)
+    agenda_api._adquirir_lock_escrita_agenda(db)
+    agenda_api._expirar_reservas_vencidas(db)
 
     db_agendamento = db.query(Agendamento).filter(Agendamento.id == agendamento_id).first()
     if not db_agendamento:
@@ -436,13 +435,13 @@ def atualizar_agendamento(
             alterou_horario = alterou_horario or (tutor_original != getattr(db_agendamento, "tutor_id", None))
 
         if alterou_horario or reativando_inativo:
-            motivo_agenda_fechada = funcionamento._validar_agendamento_no_funcionamento(
+            motivo_agenda_fechada = agenda_api._validar_agendamento_no_funcionamento(
                 db, db_agendamento,
                 permitir_excecao_agenda_fechada=(confirmar_agenda_fechada or funcionamento._excecao_agenda_fechada_ativa(db_agendamento)),
             )
             if motivo_agenda_fechada and confirmar_agenda_fechada:
                 db_agendamento.excecao_agenda_fechada_escopo = funcionamento._escopo_excecao_agenda_fechada(db_agendamento)
-            reservas_expiradas_revisadas = conflitos._validar_slot_disponivel(
+            reservas_expiradas_revisadas = agenda_api._validar_slot_disponivel(
                 db,
                 db_agendamento,
                 agendamento_id_excluir=agendamento_id,
@@ -450,7 +449,7 @@ def atualizar_agendamento(
                 **confirmacao_sobreposicao,
             )
             slot_ja_validado = True
-            bypass_deslocamento = validacao_deslocamento._validar_deslocamento_agendamento(
+            bypass_deslocamento = agenda_api._validar_deslocamento_agendamento(
                 db,
                 db_agendamento,
                 agendamento_id_excluir=agendamento_id,
@@ -464,13 +463,13 @@ def atualizar_agendamento(
             )
     elif reativando_inativo:
         operacao._apply_service_duration_if_needed(db, db_agendamento)
-        motivo_agenda_fechada = funcionamento._validar_agendamento_no_funcionamento(
+        motivo_agenda_fechada = agenda_api._validar_agendamento_no_funcionamento(
             db, db_agendamento,
             permitir_excecao_agenda_fechada=(confirmar_agenda_fechada or funcionamento._excecao_agenda_fechada_ativa(db_agendamento)),
         )
         if motivo_agenda_fechada and confirmar_agenda_fechada:
             db_agendamento.excecao_agenda_fechada_escopo = funcionamento._escopo_excecao_agenda_fechada(db_agendamento)
-        reservas_expiradas_revisadas = conflitos._validar_slot_disponivel(
+        reservas_expiradas_revisadas = agenda_api._validar_slot_disponivel(
             db,
             db_agendamento,
             agendamento_id_excluir=agendamento_id,
@@ -478,7 +477,7 @@ def atualizar_agendamento(
             **confirmacao_sobreposicao,
         )
         slot_ja_validado = True
-        bypass_deslocamento = validacao_deslocamento._validar_deslocamento_agendamento(
+        bypass_deslocamento = agenda_api._validar_deslocamento_agendamento(
             db,
             db_agendamento,
             agendamento_id_excluir=agendamento_id,
@@ -490,7 +489,7 @@ def atualizar_agendamento(
         not slot_ja_validado
         and (confirmacao_sobreposicao["confirmar_sobreposicao"] or db_agendamento.excecao_sobreposicao)
     ):
-        conflitos._validar_slot_disponivel(
+        agenda_api._validar_slot_disponivel(
             db, db_agendamento, agendamento_id_excluir=agendamento_id,
             confirmar_slot_reserva_expirada=confirmou_slot_reserva_expirada or not reativando_inativo,
             **confirmacao_sobreposicao,
@@ -508,7 +507,7 @@ def atualizar_agendamento(
     related = relacionados._fetch_related_names(db, db_agendamento)
     relacionados._sync_denormalized_fields(db_agendamento, related)
     if status_anterior == "Reservado" or "status" in update_data or "paciente_id" in update_data:
-        relacionados._validar_paciente_tutor_para_status(
+        agenda_api._validar_paciente_tutor_para_status(
             db,
             db_agendamento,
             status_destino=db_agendamento.status,
@@ -518,11 +517,11 @@ def atualizar_agendamento(
     db_agendamento.atualizado_em = horarios._agora()
     db_agendamento.updated_at = horarios._agora()
 
-    operacao._commit_agenda_write(db)
+    agenda_api._commit_agenda_write(db)
     db.refresh(db_agendamento)
     contexto = auditoria._contexto_agendamento_auditoria(db_agendamento, related)
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -563,7 +562,7 @@ def atualizar_agendamento(
         request=request,
     )
     if confirmar_agenda_fechada and funcionamento._excecao_agenda_fechada_ativa(db_agendamento):
-        auditoria_service.registrar_auditoria(
+        agenda_api.registrar_auditoria(
             current_user=current_user, modulo="agenda", entidade="agendamento",
             entidade_id=db_agendamento.id, acao="AGENDAMENTO_AGENDA_FECHADA_CONFIRMADO",
             descricao=f"Administrador confirmou edicao fora do funcionamento - {auditoria._descricao_contexto_agendamento(contexto)}",
@@ -572,7 +571,7 @@ def atualizar_agendamento(
         )
     observacoes_atualizadas = str(db_agendamento.observacoes or "")
     if "[Assistente agenda] sugestao aceita" in observacoes_atualizadas:
-        auditoria._registrar_evento_funil_assistente(
+        agenda_api._registrar_evento_funil_assistente(
             current_user=current_user,
             request=request,
             evento="ASSISTENTE_AGENDA_ACEITE",
@@ -611,7 +610,7 @@ def atualizar_agendamento(
         }
         acao_push_update = "cancelled" if db_agendamento.status == "Cancelado" else "status_changed"
 
-    realtime._notificar_agenda_update(
+    agenda_api._notificar_agenda_update(
         db=db,
         action=acao_push_update,
         agendamento_id=db_agendamento.id,
@@ -683,7 +682,7 @@ def deletar_agendamento(
     db.delete(db_agendamento)
     db.commit()
 
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -694,7 +693,7 @@ def deletar_agendamento(
         request=request,
     )
 
-    realtime._notificar_agenda_update(
+    agenda_api._notificar_agenda_update(
         db=db,
         action="deleted",
         agendamento_id=agendamento_id,

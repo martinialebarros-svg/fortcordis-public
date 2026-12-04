@@ -2,14 +2,14 @@
 
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.models.atendimento_clinico import AnexoAtendimento
-from app.services.atendimento_upload_service import remove_atendimento_attachment_file
 
 from . import datas
 
 
 def _excluir_anexo_registro(db: Session, anexo: AnexoAtendimento) -> None:
-    remove_atendimento_attachment_file(anexo.caminho_arquivo)
+    atendimento_api.remove_atendimento_attachment_file(anexo.caminho_arquivo)
     db.delete(anexo)
 
 

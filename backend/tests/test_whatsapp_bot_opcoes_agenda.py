@@ -166,7 +166,7 @@ class OpcoesTests(unittest.TestCase):
     def test_turno_is_sent_to_engine_before_its_ranking(self):
         from app.api.v1.endpoints import agenda
         criteria = {'turno': 'tarde'}
-        with patch.object(agenda.sugestoes, 'sugerir_horarios_agenda', return_value={'ok': True, 'items': []}) as engine:
+        with patch.object(agenda, 'sugerir_horarios_agenda', return_value={'ok': True, 'items': []}) as engine:
             op.consultar_dia(self.db, 9, self.service, self.now.date(), preferencia=criteria)
         payload = engine.call_args.kwargs['payload']
         self.assertEqual(payload.preferencia.turno, 'tarde')

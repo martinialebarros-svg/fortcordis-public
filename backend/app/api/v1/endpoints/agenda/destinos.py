@@ -9,6 +9,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
 from app.models.paciente import Paciente
@@ -43,7 +44,7 @@ def _obter_duracao_deslocamento_cacheado(
     if isinstance(cache, dict) and chave in cache:
         return cache[chave]
 
-    resultado = obter_duracao_deslocamento(
+    resultado = agenda_api.obter_duracao_deslocamento(
         db,
         origem_clinica_id=origem_clinica_id,
         destino_clinica_id=destino_clinica_id,
@@ -410,7 +411,7 @@ def _obter_duracao_deslocamento_operacional(
         and origem_entity_id > 0
         and destino_entity_id > 0
     ):
-        return _obter_duracao_deslocamento_cacheado(
+        return agenda_api._obter_duracao_deslocamento_cacheado(
             db,
             origem_clinica_id=origem_entity_id,
             destino_clinica_id=destino_entity_id,

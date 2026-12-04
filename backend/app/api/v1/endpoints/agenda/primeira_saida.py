@@ -10,6 +10,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.agenda_route_rules import carregar_agenda_rota_regras
 from app.core.config import settings
 from app.models.configuracao import Configuracao
@@ -42,7 +43,7 @@ def _endereco_base_primeira_saida(base_cfg: dict[str, Any]) -> str:
 def _geocodificar_base_primeira_saida(endereco_completo: str):
     # A base e pequena e estavel. O cache por endereco evita geocoding repetido
     # entre requisicoes, sem persistir coordenadas deduzidas na configuracao.
-    return geocodificar_endereco_google(endereco_completo, settings.GOOGLE_MAPS_API_KEY)
+    return agenda_api.geocodificar_endereco_google(endereco_completo, settings.GOOGLE_MAPS_API_KEY)
 
 
 def _obter_deslocamento_primeira_saida(
@@ -144,7 +145,7 @@ def _obter_deslocamento_primeira_saida(
         geocode_at=None,
     )
     try:
-        _distancia_km, duracao_min, fonte = estimar_deslocamento(
+        _distancia_km, duracao_min, fonte = agenda_api.estimar_deslocamento(
             origem,
             destino_adaptado,
             perfil=perfil_norm,
@@ -182,7 +183,7 @@ def _avaliar_primeira_saida(
 ) -> Optional[dict[str, Any]]:
     """Devolve limite de chegada quando o candidato sera o primeiro compromisso ativo do dia."""
     if any(
-        isinstance(item.get("inicio"), datetime)
+        isinstance(item.get("inicio"), agenda_api.datetime)
         and item["inicio"] < inicio
         and relacionados._status_conta_como_ancora(item.get("status"))
         for item in agendamentos_dia
@@ -195,7 +196,7 @@ def _avaliar_primeira_saida(
     base_cfg = regras_rota.get("base") if isinstance(regras_rota.get("base"), dict) else {}
     thresholds = regras_rota.get("thresholds") if isinstance(regras_rota.get("thresholds"), dict) else {}
     route_policy = regras_rota.get("route_policy") if isinstance(regras_rota.get("route_policy"), dict) else {}
-    duracao_min, fonte = _obter_deslocamento_primeira_saida(
+    duracao_min, fonte = agenda_api._obter_deslocamento_primeira_saida(
         db, destino=destino, base_cfg=base_cfg, perfil=perfil,
     )
     municipio = destinos._normalizar_localidade(destino.get("cidade"))

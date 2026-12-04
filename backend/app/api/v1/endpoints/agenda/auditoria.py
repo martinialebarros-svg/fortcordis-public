@@ -1,15 +1,15 @@
 """Registro de exceções operacionais e de deslocamento, eventos do funil e leitura de detalhes."""
 
 import json
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Any, Optional
 
 from fastapi import Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agendamento import Agendamento
 from app.models.user import User
-from app.services import auditoria_service
 
 from . import horarios, relacionados
 from .constantes import LOCAL_TZ, ORIGEM_ATENDIMENTO_DOMICILIAR
@@ -43,7 +43,7 @@ def _registrar_auditoria_excecao_deslocamento(
             f"Excecao de conflito de rota previamente concedida aplicada em '{acao_operacional}' - "
             f"{_descricao_contexto_agendamento(contexto)}"
         )
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="agendamento",
@@ -113,7 +113,7 @@ def _registrar_auditoria_excecao_operacional_concedida(
     motivo: str,
 ) -> None:
     contexto = _contexto_agendamento_auditoria(agendamento, related)
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="assistente_agendamento",
@@ -142,7 +142,7 @@ def _registrar_evento_funil_assistente(
     evento: str,
     detalhes: Optional[dict[str, Any]] = None,
 ) -> None:
-    auditoria_service.registrar_auditoria(
+    agenda_api.registrar_auditoria(
         current_user=current_user,
         modulo="agenda",
         entidade="assistente_agendamento",
@@ -164,7 +164,7 @@ def _parse_detalhes_auditoria(raw: Optional[str]) -> dict[str, Any]:
 
 
 def _extrair_data_evento_local(value: Any) -> Optional[str]:
-    if isinstance(value, datetime):
+    if isinstance(value, agenda_api.datetime):
         dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
         return dt.astimezone(LOCAL_TZ).date().isoformat()
     if value is None:
@@ -173,7 +173,7 @@ def _extrair_data_evento_local(value: Any) -> Optional[str]:
     if not raw:
         return None
     try:
-        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        dt = agenda_api.datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
         return None
     if dt.tzinfo is None:

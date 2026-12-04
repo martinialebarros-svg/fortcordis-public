@@ -20,6 +20,7 @@ from app.services.logistica_service import _cache_only_route_available
 
 
 def buscar_oportunidades_dia(payload, db, current_user):
+    from app.api.v1.endpoints import agenda
     from app.api.v1.endpoints.agenda import (
         constantes,
         destinos,
@@ -27,9 +28,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
         horarios,
         modelos,
         operacao,
-        primeira_saida,
         relacionados,
-        sugestoes,
     )
 
     if not any(operacao._usuario_tem_papel(current_user, role) for role in (
@@ -40,7 +39,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
     if not data_iso:
         raise HTTPException(422, "Data invalida. Use YYYY-MM-DD.")
     hoje = datetime.now(constantes.LOCAL_TZ).date()
-    regras = primeira_saida._obter_regras_rota_agenda(db)
+    regras = agenda._obter_regras_rota_agenda(db)
     policy = regras["route_policy"]
     historico_inicio = hoje - timedelta(days=60)
     resposta = {
@@ -79,7 +78,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
     clinicas = db.query(Clinica).filter(Clinica.ativo.is_(True), Clinica.id.in_(list(dias))).all()
     clinicas_por_id = {c.id: c for c in clinicas}
     resposta["total_clinicas_recorrentes"] = len(clinicas)
-    ativos = disponibilidade._listar_agendamentos_ativos_do_dia(db, data_iso)
+    ativos = agenda._listar_agendamentos_ativos_do_dia(db, data_iso)
     ancoras = [item for item in ativos if relacionados._status_conta_como_ancora(item.get("status"))]
     if not ancoras:
         resposta["motivo"] = "Ainda nao ha um atendimento de referencia neste dia para calcular as oportunidades."
@@ -142,7 +141,7 @@ def buscar_oportunidades_dia(payload, db, current_user):
         if clinica.latitude is None or clinica.longitude is None:
             resposta["sem_estimativa"] += 1
             continue
-        sugestao = sugestoes._sugerir_horarios_agenda(
+        sugestao = agenda._sugerir_horarios_agenda(
             modelos.SugestaoHorarioPayload(data=data_iso, clinica_id=clinica.id,
                 servico_id=payload.servico_id, intervalo_minutos=15, limite=50, preferencia=preferencia),
             db, current_user, resolver_viagem=resolver_viagem, contexto_dia=contexto_dia,

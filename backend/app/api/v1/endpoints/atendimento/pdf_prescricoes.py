@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AtendimentoClinico, PrescricaoClinica, PrescricaoItem
@@ -363,8 +364,8 @@ def _responder_pdf_prescricao(
     if any(item.posologia_texto is not None and not item.posologia_texto.strip() for item in itens):
         raise HTTPException(status_code=422, detail="Preencha a posologia em texto corrido antes de gerar o PDF.")
 
-    branding = pdf_comum._obter_branding_pdf_documento(db, current_user)
-    pdf_bytes = _gerar_pdf_prescricao_bytes(
+    branding = atendimento_api._obter_branding_pdf_documento(db, current_user)
+    pdf_bytes = atendimento_api._gerar_pdf_prescricao_bytes(
         atendimento,
         paciente,
         tutor,
@@ -400,7 +401,7 @@ def gerar_pdf_prescricao(
     db: Session = Depends(get_db),
 ):
     """Receita do dia da consulta. Contrato legado, preservado."""
-    current_user = pdf_comum._autenticar_usuario_pdf(request, db)
+    current_user = atendimento_api._autenticar_usuario_pdf(request, db)
     atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
@@ -423,7 +424,7 @@ def gerar_pdf_prescricao_por_id(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    current_user = pdf_comum._autenticar_usuario_pdf(request, db)
+    current_user = atendimento_api._autenticar_usuario_pdf(request, db)
     atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
@@ -566,7 +567,7 @@ def preview_pdf_prescricao(
     if not itens_validos:
         raise HTTPException(status_code=400, detail="Adicione pelo menos um medicamento para gerar o preview.")
 
-    branding = pdf_comum._obter_branding_pdf_documento(db, current_user)
+    branding = atendimento_api._obter_branding_pdf_documento(db, current_user)
     import base64
     pdf_bytes = _gerar_pdf_prescricao_preview_bytes(
         payload,

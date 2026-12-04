@@ -5,6 +5,7 @@ from typing import List, Optional
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AtendimentoClinico, DocumentoAtendimento
@@ -54,7 +55,6 @@ from app.services.atendimento.document_template_crud_service import (
     restaurar_template_documento,
 )
 
-from . import pdf_comum
 
 
 def listar_templates_documentos_atendimento(
@@ -136,7 +136,7 @@ def criar_documento_atendimento(
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
 
     paciente, tutor, clinica = carregar_contexto_entidades_documento_service(db, atendimento)
-    branding = pdf_comum._obter_branding_pdf_documento(db, current_user)
+    branding = atendimento_api._obter_branding_pdf_documento(db, current_user)
     contexto = montar_contexto_template_documento_service(atendimento, paciente, tutor, clinica, branding)
 
     template = None

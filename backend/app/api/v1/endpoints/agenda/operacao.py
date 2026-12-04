@@ -8,6 +8,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agenda_bloqueio import AgendaBloqueio
 from app.models.agendamento import Agendamento
 from app.models.configuracao import Configuracao
@@ -33,7 +34,7 @@ def _listar_bloqueios_ativos(db: Session) -> list[AgendaBloqueio]:
     if available is None:
         # A sessao ja retém uma conexao; inspecionar o Engine pediria outra
         # ao pool e poderia bloquear a propria requisicao sob concorrencia.
-        available = "agenda_bloqueios" in inspect(db.connection()).get_table_names()
+        available = "agenda_bloqueios" in agenda_api.inspect(db.connection()).get_table_names()
         db.info[cache_key] = available
     if not available:
         return []
@@ -46,7 +47,7 @@ def _ensure_agendamento_workflow_columns(db: Session) -> None:
         return
 
     bind = db.get_bind()
-    insp = inspect(bind)
+    insp = agenda_api.inspect(bind)
     if "agendamentos" not in insp.get_table_names():
         db.info["_agenda_workflow_columns_checked"] = True
         return

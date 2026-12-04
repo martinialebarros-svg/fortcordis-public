@@ -7,13 +7,13 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.portal_release import PORTAL_RELEASED_STATUS, is_portal_released_status
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.laudo import Exame
 from app.models.user import User
-from app.services import auditoria_service
 from app.services.attachment_download_service import (
     attachment_has_download_source,
     attachment_is_verified_pdf,
@@ -48,7 +48,7 @@ def _auditar_transicao_exame_portal(
     request: Optional[Request] = None,
 ) -> None:
     """Auditoria best-effort da liberacao e da revogacao no portal."""
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="exame",
@@ -158,7 +158,7 @@ def liberar_exame_no_portal(
         **regras_exames._map_exame(exame),
         "anexos_resultado": [arquivos_anexos._serialize_anexo(anexo) for anexo in anexos_atualizados],
     }
-    _auditar_transicao_exame_portal(
+    atendimento_api._auditar_transicao_exame_portal(
         current_user=current_user,
         exame=exame,
         acao="LIBERAR_EXAME_PORTAL",
@@ -225,7 +225,7 @@ def revogar_liberacao_exame_no_portal(
         .order_by(AnexoAtendimento.created_at.desc(), AnexoAtendimento.id.desc())
         .all()
     )
-    _auditar_transicao_exame_portal(
+    atendimento_api._auditar_transicao_exame_portal(
         current_user=current_user,
         exame=exame,
         acao="REVOGAR_EXAME_PORTAL",

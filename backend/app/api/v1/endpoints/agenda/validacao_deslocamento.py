@@ -6,6 +6,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
 from app.models.paciente import Paciente
@@ -32,13 +33,13 @@ def _capturar_baseline_regional_agendamento(
     without autoflush. The route dictionaries must therefore be captured first.
     Disabled policy never queries the day's appointments for this snapshot.
     """
-    regras = rota_inicial._obter_regras_rota_agenda(db)
+    regras = agenda_api._obter_regras_rota_agenda(db)
     if not (regras.get("route_policy") or {}).get("regional_transition_enabled"):
         return None
     inicio_local = horarios._to_local_naive(horarios._coerce_datetime(inicio))
     if inicio_local is None:
         return None
-    return disponibilidade._listar_agendamentos_ativos_do_dia(db, inicio_local.date().isoformat())
+    return agenda_api._listar_agendamentos_ativos_do_dia(db, inicio_local.date().isoformat())
 
 
 def _validar_deslocamento_agendamento(
@@ -81,14 +82,14 @@ def _validar_deslocamento_agendamento(
         fim_dt = inicio_dt + timedelta(minutes=30)
 
     data_iso = inicio_dt.date().isoformat()
-    agendamentos_dia = disponibilidade._listar_agendamentos_ativos_do_dia(
+    agendamentos_dia = agenda_api._listar_agendamentos_ativos_do_dia(
         db,
         data_iso,
         agendamento_id_excluir=agendamento_id_excluir,
     )
     anterior, proximo = disponibilidade._obter_vizinhos_horario(agendamentos_dia, inicio_dt, fim_dt)
     perfil_norm = normalizar_perfil(perfil_deslocamento)
-    regras_rota = rota_inicial._obter_regras_rota_agenda(db)
+    regras_rota = agenda_api._obter_regras_rota_agenda(db)
     thresholds = regras_rota.get("thresholds") if isinstance(regras_rota.get("thresholds"), dict) else {}
     route_policy = regras_rota.get("route_policy") if isinstance(regras_rota.get("route_policy"), dict) else {}
     limite_desvio_insercao = int(thresholds.get("max_insertion_detour_min") or 25)
@@ -127,7 +128,7 @@ def _validar_deslocamento_agendamento(
 
     primeira_saida_ignorada = False
     if validar_primeira_saida and status_atual not in AGENDA_STATUS_NAO_ANCORA:
-        primeira_saida = rota_inicial._avaliar_primeira_saida(
+        primeira_saida = agenda_api._avaliar_primeira_saida(
             db,
             inicio=inicio_dt,
             destino=destino_atual,
@@ -143,7 +144,7 @@ def _validar_deslocamento_agendamento(
     if anterior:
         destino_anterior = anterior.get("destino_operacional") if isinstance(anterior, dict) else None
         if isinstance(destino_anterior, dict) and ((destino_atual_confiavel and bool(destino_anterior.get("localizacao_confiavel"))) or destinos._destinos_operacionais_mesma_referencia(destino_anterior, destino_atual)):
-            duracao_prev, fonte_prev = destinos._obter_duracao_deslocamento_operacional(
+            duracao_prev, fonte_prev = agenda_api._obter_duracao_deslocamento_operacional(
                 db,
                 origem=destino_anterior,
                 destino=destino_atual,
@@ -159,7 +160,7 @@ def _validar_deslocamento_agendamento(
     if proximo:
         destino_proximo = proximo.get("destino_operacional") if isinstance(proximo, dict) else None
         if isinstance(destino_proximo, dict) and ((destino_atual_confiavel and bool(destino_proximo.get("localizacao_confiavel"))) or destinos._destinos_operacionais_mesma_referencia(destino_atual, destino_proximo)):
-            duracao_next, fonte_next = destinos._obter_duracao_deslocamento_operacional(
+            duracao_next, fonte_next = agenda_api._obter_duracao_deslocamento_operacional(
                 db,
                 origem=destino_atual,
                 destino=destino_proximo,
@@ -174,14 +175,14 @@ def _validar_deslocamento_agendamento(
 
     baseline_avaliacao = baseline_regional if baseline_regional is not None else agendamentos_dia
     if baseline_regional is None and route_policy.get("regional_transition_enabled") and agendamento_id_excluir:
-        baseline_avaliacao = disponibilidade._listar_agendamentos_ativos_do_dia(db, data_iso)
+        baseline_avaliacao = agenda_api._listar_agendamentos_ativos_do_dia(db, data_iso)
     regional = avaliar_transicao_regional(
         baseline_avaliacao,
         {"id": agendamento_id_excluir, "inicio": inicio_dt, "fim": fim_dt,
          "status": status_atual, "destino_operacional": destino_atual},
         regras_rota=regras_rota,
         agendamento_id_excluir=agendamento_id_excluir,
-        resolver_deslocamento=lambda origem, destino: destinos._obter_duracao_deslocamento_operacional(
+        resolver_deslocamento=lambda origem, destino: agenda_api._obter_duracao_deslocamento_operacional(
             db, origem=origem, destino=destino, perfil=perfil_norm,
             cache_clinicas=cache_duracoes_clinicas, cache_operacional=cache_duracoes_operacionais,
             cache_google=cache_google, commit_cache=commit_cache,
@@ -378,7 +379,7 @@ def _validar_deslocamento_agendamento(
     ):
         destino_anterior = anterior.get("destino_operacional") if isinstance(anterior, dict) else None
         destino_proximo = proximo.get("destino_operacional") if isinstance(proximo, dict) else None
-        duracao_direta, fonte_direta = destinos._obter_duracao_deslocamento_operacional(
+        duracao_direta, fonte_direta = agenda_api._obter_duracao_deslocamento_operacional(
             db,
             origem=destino_anterior,
             destino=destino_proximo,

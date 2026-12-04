@@ -34,10 +34,7 @@ from sqlalchemy import and_, func, or_, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.ordens_servico import (
-    _bloquear_os_para_escrita,
-    desfazer_recebimento_ordem,
-)
+from app.api.v1.endpoints.ordens_servico import _bloquear_os_para_escrita
 from app.core.agenda_realtime import agenda_realtime_manager
 from app.core.portal_release import PORTAL_RELEASED_STATUS, is_portal_released_status
 from app.core.security import get_current_user
@@ -89,6 +86,7 @@ from app.schemas.atendimento import (
     PrescricaoSyncPayload,
     TriagemPayload,
 )
+from app.services import auditoria_service as _auditoria_service
 from app.services.atendimento.catalogo_exame_custom_service import (
     gerar_codigo_unico_catalogo_exame,
     obter_catalogo_exame_customizado,
@@ -159,16 +157,12 @@ from app.services.atendimento_upload_service import (
     AttachmentTooLargeError,
     AttachmentTypeError,
     build_upload_dedupe_key,
-    calculate_attachment_sha256,
-    remove_atendimento_attachment_file,
-    store_atendimento_attachment_file,
 )
 from app.services.attachment_download_service import (
     attachment_has_download_source,
     attachment_is_verified_pdf,
     build_attachment_download_response,
 )
-from app.services.auditoria_service import registrar_auditoria
 from app.services.clinical_phrase_service import montar_contexto_frases_clinicas
 from app.services.exam_catalog_service import (
     catalogo_exame_to_dict,
@@ -177,7 +171,6 @@ from app.services.exam_catalog_service import (
 from app.services.medication_automation import analyze_prescription_items, medication_to_dict
 from app.services.portal_clinic_device_trust_service import revoke_trusts_for_exam
 from app.services.portal_clinic_exam_link_service import revoke_links_for_exam
-from app.services.precos_service import calcular_preco_servico
 from app.services.push_notifications import (
     send_agenda_push_notification,
     send_financeiro_push_notification,
@@ -186,8 +179,6 @@ from app.services.upload_dedupe_cleanup_service import (
     UPLOAD_DEDUPE_CLEANUP_EXECUTOR_MANUAL,
     UploadDedupeCleanupBusyError,
     UploadDedupeCleanupExecutionError,
-    get_upload_dedupe_cleanup_status,
-    run_upload_dedupe_cleanup,
 )
 from app.utils.paciente_helpers import normalizar_sexo_paciente
 from app.utils.paciente_idade import dados_idade_paciente, idade_do_paciente
@@ -199,6 +190,18 @@ from app.utils.pdf_laudo import (
     footer_todas_paginas,
 )
 
+from . import (
+    anexos,
+    conclusao,
+    consultas,
+    exames,
+    finalizacao,
+    metricas_upload,
+    pdf_comum,
+    pdf_prescricoes,
+    portal_exames,
+    prescricoes,
+)
 from .adendos import (
     ADENDO_TIPO_LABELS,
     ADENDO_TIPOS_CANONICOS,
@@ -250,8 +253,6 @@ from .conclusao import (
     ORIGEM_ATENDIMENTO_DOMICILIAR,
     ORIGEM_ATENDIMENTO_PADRAO,
     _adquirir_lock_finalizacao,
-    _auditar_conclusao_com_pendencias,
-    _auditar_desvinculo_agendamento,
     _buscar_os_ativa,
     _calcular_pendencias_documentacao,
     _carregar_e_validar_agendamento_atendimento,
@@ -269,7 +270,6 @@ from .conclusao import (
     _validar_primeira_conclusao_atendimento,
 )
 from .consultas import (
-    _montar_detalhe_atendimento,
     listar_atendimentos,
     obter_atendimento,
     obter_contexto_agendamento,
@@ -306,9 +306,8 @@ from .exames import (
     _registrar_ajuste_exame,
     _status_exame_concluido,
     _status_exame_regressao_bloqueada,
-    _sync_exames,
 )
-from .finalizacao import _emitir_efeitos_finalizacao, excluir_atendimento, finalizar_atendimento
+from .finalizacao import excluir_atendimento, finalizar_atendimento
 from .frases import (
     atualizar_frase_clinica_atendimento,
     criar_frase_clinica_atendimento,
@@ -335,20 +334,17 @@ from .metricas_upload import (
     UPLOAD_DEDUPE_EVENT_UPLOAD_NOVO,
     UPLOAD_DEDUPE_EVENTS_VALIDOS,
     _parse_upload_metrics_date,
-    _registrar_upload_dedupe_metrica,
     _require_admin_cleanup_access,
     consultar_metricas_upload_dedupe,
     consultar_status_cleanup_upload_dedupe_metricas,
     executar_cleanup_upload_dedupe_metricas,
 )
 from .pdf_comum import (
-    _autenticar_usuario_pdf,
     _formatar_moeda_brl,
     _headers_download_pdf,
     _montar_dados_pdf_documento,
     _montar_story_cabecalho_atendimento,
     _nome_arquivo_limpo,
-    _obter_branding_pdf_documento,
     _pdf_escape,
     _texto_pdf_html,
 )
@@ -363,7 +359,6 @@ from .pdf_documentos import (
 )
 from .pdf_exames import _gerar_pdf_exames_bytes, gerar_pdf_solicitacao_exames
 from .pdf_prescricoes import (
-    _gerar_pdf_prescricao_bytes,
     _gerar_pdf_prescricao_preview_bytes,
     _prescricao_criar_box_texto,
     _prescricao_criar_card_info,
@@ -375,7 +370,6 @@ from .pdf_prescricoes import (
 )
 from .portal_exames import (
     PORTAL_EXAME_RELEASE_MESSAGE,
-    _auditar_transicao_exame_portal,
     _normalizar_tipo_exame_portal_externo,
     liberar_exame_no_portal,
     revogar_liberacao_exame_no_portal,
@@ -395,7 +389,6 @@ from .prescricoes import (
     _sequencia_prescricao,
     _serializar_prescricao,
     _snapshot_prescricao,
-    _sync_prescricao,
     atualizar_prescricao,
     criar_prescricao_complementar,
 )
@@ -414,8 +407,43 @@ from .rotas import router
 
 logger = logging.getLogger(__name__)
 
-# Mantém os nomes exportados por "import *" antes da divisão em submódulos.
+# Estes colaboradores eram consultados no módulo público a cada chamada.
+# Uma substituição no pacote vale apenas para este domínio. Sem substituição,
+# a leitura acompanha o valor atual no módulo que implementa o colaborador.
+_ORIGENS = {
+    "_auditar_conclusao_com_pendencias": conclusao,
+    "_auditar_desvinculo_agendamento": conclusao,
+    "_auditar_transicao_exame_portal": portal_exames,
+    "_autenticar_usuario_pdf": pdf_comum,
+    "_emitir_efeitos_finalizacao": finalizacao,
+    "_gerar_pdf_prescricao_bytes": pdf_prescricoes,
+    "_montar_detalhe_atendimento": consultas,
+    "_obter_branding_pdf_documento": pdf_comum,
+    "_registrar_upload_dedupe_metrica": metricas_upload,
+    "_sync_exames": exames,
+    "_sync_prescricao": prescricoes,
+    "calcular_preco_servico": finalizacao,
+    "calculate_attachment_sha256": anexos,
+    "desfazer_recebimento_ordem": finalizacao,
+    "get_upload_dedupe_cleanup_status": metricas_upload,
+    "registrar_auditoria": _auditoria_service,
+    "remove_atendimento_attachment_file": anexos,
+    "run_upload_dedupe_cleanup": metricas_upload,
+    "store_atendimento_attachment_file": anexos,
+}
+
+
+def __getattr__(nome):
+    if nome in _ORIGENS:
+        return getattr(_ORIGENS[nome], nome)
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
+
+
+def __dir__():
+    return sorted(globals().keys() | _ORIGENS.keys())
+
+
 __all__ = [
-    name for name, value in globals().items()
-    if not name.startswith("_") and getattr(value, "__package__", None) != __name__
-]
+    nome for nome, valor in globals().items()
+    if not nome.startswith("_") and getattr(valor, "__package__", None) != __name__
+] + [nome for nome in _ORIGENS if not nome.startswith("_")]

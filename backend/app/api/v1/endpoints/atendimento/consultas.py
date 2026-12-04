@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
@@ -419,4 +420,4 @@ def obter_atendimento(
     atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
-    return _montar_detalhe_atendimento(db, atendimento)
+    return atendimento_api._montar_detalhe_atendimento(db, atendimento)

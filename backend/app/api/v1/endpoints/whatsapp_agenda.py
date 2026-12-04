@@ -221,9 +221,9 @@ def receive_button_response(
 
     if not idempotent:
         try:
-            from app.api.v1.endpoints.agenda.realtime import _notificar_agenda_update
+            from app.api.v1.endpoints import agenda
 
-            _notificar_agenda_update(
+            agenda._notificar_agenda_update(
                 db,
                 action="whatsapp_reserva_resposta",
                 agendamento_id=payload.agendamento_id,

@@ -6,6 +6,7 @@ from typing import Any, Optional
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.agenda_config import DEFAULT_AGENDA_SEMANAL, obter_excecao_data, obter_feriado
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -22,7 +23,7 @@ def _obter_janela_funcionamento_data(
     data_iso: str,
 ) -> tuple[Optional[datetime], Optional[datetime], Optional[str]]:
     try:
-        data_ref = datetime.strptime(data_iso, "%Y-%m-%d").date()
+        data_ref = agenda_api.datetime.strptime(data_iso, "%Y-%m-%d").date()
     except ValueError:
         return None, None, "Data invalida. Use o formato YYYY-MM-DD."
 
@@ -166,9 +167,9 @@ def _filtrar_agendamentos_por_janela_funcionamento(
     for item in agendamentos:
         inicio_item = item.get("inicio")
         fim_item = item.get("fim")
-        if not isinstance(inicio_item, datetime):
+        if not isinstance(inicio_item, agenda_api.datetime):
             continue
-        if not isinstance(fim_item, datetime) or fim_item <= inicio_item:
+        if not isinstance(fim_item, agenda_api.datetime) or fim_item <= inicio_item:
             fim_item = inicio_item + timedelta(minutes=30)
         data_item_iso = inicio_item.date().isoformat()
         janela_inicio, janela_fim, _motivo = _obter_janela_funcionamento_cacheada(
@@ -291,7 +292,7 @@ def _marcar_slots_adjacentes_ancora(
     if not sugestoes or not ancoras_mesma_clinica:
         return
 
-    sugestoes_ordenadas: list[tuple[int, datetime, datetime]] = []
+    sugestoes_ordenadas: list[tuple[int, agenda_api.datetime, agenda_api.datetime]] = []
     for idx, sugestao in enumerate(sugestoes):
         if not isinstance(sugestao, dict):
             continue
@@ -309,7 +310,7 @@ def _marcar_slots_adjacentes_ancora(
 
     for ancora in sorted(
         ancoras_mesma_clinica,
-        key=lambda item: horarios._to_local_naive(horarios._coerce_datetime(item.get("inicio"))) or datetime.min,
+        key=lambda item: horarios._to_local_naive(horarios._coerce_datetime(item.get("inicio"))) or agenda_api.datetime.min,
     ):
         inicio_ancora = horarios._to_local_naive(horarios._coerce_datetime(ancora.get("inicio")))
         fim_ancora = horarios._to_local_naive(horarios._coerce_datetime(ancora.get("fim")))

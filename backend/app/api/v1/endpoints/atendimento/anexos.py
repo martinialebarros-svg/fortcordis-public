@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.portal_release import is_portal_released_status
 from app.core.security import get_current_user
 from app.db.database import get_db
@@ -26,7 +27,7 @@ from app.services.atendimento_upload_service import (
 )
 from app.services.attachment_download_service import build_attachment_download_response
 
-from . import adendos, arquivos_anexos, metricas_upload
+from . import adendos, arquivos_anexos
 from . import exames as regras_exames
 from .metricas_upload import (
     UPLOAD_DEDUPE_EVENT_COLLISION,
@@ -149,7 +150,7 @@ async def upload_anexo(
         )
         raise HTTPException(status_code=400, detail="Arquivo vazio.")
 
-    arquivo_hash = calculate_attachment_sha256(content)
+    arquivo_hash = atendimento_api.calculate_attachment_sha256(content)
     dedupe_key = build_upload_dedupe_key(exame.id if exame else None, arquivo_hash)
     anexo_existente = _find_existing_upload_anexo_by_dedupe_key(
         db,
@@ -165,7 +166,7 @@ async def upload_anexo(
             anexo_existente.id,
             dedupe_key,
         )
-        metricas_upload._registrar_upload_dedupe_metrica(
+        atendimento_api._registrar_upload_dedupe_metrica(
             db,
             atendimento=atendimento,
             evento=UPLOAD_DEDUPE_EVENT_PRECHECK,
@@ -183,7 +184,7 @@ async def upload_anexo(
         return JSONResponse(status_code=status.HTTP_200_OK, content=payload)
 
     try:
-        storage_path, normalized_name, normalized_mime_type = store_atendimento_attachment_file(
+        storage_path, normalized_name, normalized_mime_type = atendimento_api.store_atendimento_attachment_file(
             atendimento_id,
             arquivo.filename,
             content,
@@ -247,7 +248,7 @@ async def upload_anexo(
         db.commit()
         db.refresh(anexo)
 
-        metricas_upload._registrar_upload_dedupe_metrica(
+        atendimento_api._registrar_upload_dedupe_metrica(
             db,
             atendimento=atendimento,
             evento=UPLOAD_DEDUPE_EVENT_UPLOAD_NOVO,
@@ -258,7 +259,7 @@ async def upload_anexo(
         return payload
     except IntegrityError:
         db.rollback()
-        remove_atendimento_attachment_file(storage_path)
+        atendimento_api.remove_atendimento_attachment_file(storage_path)
         anexo_concorrente = _find_existing_upload_anexo_by_dedupe_key(
             db,
             atendimento_id=atendimento_id,
@@ -273,7 +274,7 @@ async def upload_anexo(
                 anexo_concorrente.id,
                 dedupe_key,
             )
-            metricas_upload._registrar_upload_dedupe_metrica(
+            atendimento_api._registrar_upload_dedupe_metrica(
                 db,
                 atendimento=atendimento,
                 evento=UPLOAD_DEDUPE_EVENT_COLLISION,

@@ -1,11 +1,12 @@
 """Oportunidades do dia, motor de sugestão de horários e revalidação de ofertas."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
@@ -14,18 +15,7 @@ from app.services.agenda_regional_transition import avaliar_transicao_regional
 from app.services.google_maps_cost_control import GoogleMapsCostBlocked
 from app.services.logistica_service import normalizar_perfil
 
-from . import (
-    destinos,
-    disponibilidade,
-    funcionamento,
-    horarios,
-    operacao,
-    relacionados,
-    validacao_deslocamento,
-)
-from . import (
-    primeira_saida as rota_inicial,
-)
+from . import destinos, disponibilidade, horarios, operacao, relacionados
 from .constantes import (
     LOCAL_TZ,
     MAX_DESLOCAMENTO_TRECHO_VIZINHO_MIN,
@@ -48,7 +38,7 @@ def sugerir_horarios_agenda(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return _sugerir_horarios_agenda(payload, db, current_user)
+    return agenda_api._sugerir_horarios_agenda(payload, db, current_user)
 
 
 def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None, contexto_dia=None):
@@ -80,7 +70,7 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
         tutor_id=payload.tutor_id,
         contexto="sugerir horarios",
     )
-    regras_rota = contexto_dia.get("regras") or rota_inicial._obter_regras_rota_agenda(db)
+    regras_rota = contexto_dia.get("regras") or agenda_api._obter_regras_rota_agenda(db)
     thresholds = regras_rota.get("thresholds") if isinstance(regras_rota.get("thresholds"), dict) else {}
     route_policy = regras_rota.get("route_policy") if isinstance(regras_rota.get("route_policy"), dict) else {}
     base_cfg = regras_rota.get("base") if isinstance(regras_rota.get("base"), dict) else {}
@@ -111,7 +101,7 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
 
     agendamentos_dia_todos = contexto_dia.get("agendamentos")
     if agendamentos_dia_todos is None:
-        agendamentos_dia_todos = disponibilidade._listar_agendamentos_ativos_do_dia(
+        agendamentos_dia_todos = agenda_api._listar_agendamentos_ativos_do_dia(
             db,
             data_iso,
             agendamento_id_excluir=payload.ignorar_agendamento_id,
@@ -129,7 +119,7 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
                 "motivo": "Nenhum horario dentro da preferencia informada.",
                 "duracao_minutos": duracao_minutos}
 
-    bloqueios_dia: list[tuple[datetime, datetime]] = []
+    bloqueios_dia: list[tuple[agenda_api.datetime, agenda_api.datetime]] = []
     for bloqueio in contexto_dia.get("bloqueios", []) if "bloqueios" in contexto_dia else operacao._listar_bloqueios_ativos(db):
         bloqueio_inicio = horarios._to_local_naive(horarios._coerce_datetime(bloqueio.inicio))
         bloqueio_fim = horarios._to_local_naive(horarios._coerce_datetime(bloqueio.fim))
@@ -150,8 +140,8 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
             for item in agendamentos_dia
             if destinos._destinos_operacionais_mesma_referencia(item.get("destino_operacional"), destino_base)
             and relacionados._status_conta_como_ancora(item.get("status"))
-            and isinstance(item.get("inicio"), datetime)
-            and isinstance(item.get("fim"), datetime)
+            and isinstance(item.get("inicio"), agenda_api.datetime)
+            and isinstance(item.get("fim"), agenda_api.datetime)
         ],
         key=lambda item: item["inicio"],
     )
@@ -178,11 +168,11 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
     cache_duracoes_clinicas: dict[tuple[int, int, str, bool], tuple[int, str]] = {}
     cache_duracoes_operacionais: dict[tuple[str, int, str, int, str], tuple[int, str]] = {}
     cache_google: dict = {}
-    resolver_viagem = resolver_viagem or destinos._obter_duracao_deslocamento_operacional
+    resolver_viagem = resolver_viagem or agenda_api._obter_duracao_deslocamento_operacional
     cache_regional: dict = contexto_dia.setdefault("cache_regional", {})
     baseline_regional = agendamentos_dia_todos
     if route_policy.get("regional_transition_enabled") and payload.ignorar_agendamento_id:
-        baseline_regional = disponibilidade._listar_agendamentos_ativos_do_dia(db, data_iso)
+        baseline_regional = agenda_api._listar_agendamentos_ativos_do_dia(db, data_iso)
 
     sugestoes: list[dict] = []
     # Cache-only resolvers may know a later direction even if this slot's is missing.
@@ -231,7 +221,7 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
                 continue
             primeira_saida = None
         else:
-            primeira_saida = rota_inicial._avaliar_primeira_saida(
+            primeira_saida = agenda_api._avaliar_primeira_saida(
                 db,
                 inicio=inicio_candidato,
                 destino=destino_base,
@@ -624,8 +614,8 @@ def validar_oferta_assistente_agenda(
     )
     try:
         destinos._validar_regras_origem_agendamento(db, candidato, contexto="validar a oferta")
-        funcionamento._validar_agendamento_no_funcionamento(db, candidato)
-        ocupados = disponibilidade._listar_agendamentos_ativos_do_dia(
+        agenda_api._validar_agendamento_no_funcionamento(db, candidato)
+        ocupados = agenda_api._listar_agendamentos_ativos_do_dia(
             db,
             inicio.date().isoformat(),
             agendamento_id_excluir=payload.ignorar_agendamento_id,
@@ -645,7 +635,7 @@ def validar_oferta_assistente_agenda(
                     "mensagem": "Este horario esta bloqueado. Solicite uma nova sugestao.",
                     "inicio_minimo_primeira_saida": None,
                 }
-        validacao_deslocamento._validar_deslocamento_agendamento(
+        agenda_api._validar_deslocamento_agendamento(
             db,
             candidato,
             agendamento_id_excluir=payload.ignorar_agendamento_id,

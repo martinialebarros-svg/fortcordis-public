@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.atendimento_clinico import AtendimentoClinico
@@ -14,10 +15,8 @@ from app.models.laudo import Exame
 from app.models.paciente import Paciente
 from app.models.user import User
 from app.schemas.atendimento import AtendimentoCreatePayload, AtendimentoUpdatePayload
-from app.services import auditoria_service
 
-from . import conclusao, consultas, datas
-from . import exames as regras_exames
+from . import conclusao, datas
 from . import prescricoes as regras_prescricao
 from .datas import ATENDIMENTO_LOCAL_TZ
 
@@ -141,8 +140,8 @@ def criar_atendimento(
     db.add(atendimento)
     try:
         db.flush()
-        regras_exames._sync_exames(db, atendimento, payload.exames, current_user)
-        regras_prescricao._sync_prescricao(db, atendimento, payload.prescricao, current_user)
+        atendimento_api._sync_exames(db, atendimento, payload.exames, current_user)
+        atendimento_api._sync_prescricao(db, atendimento, payload.prescricao, current_user)
     except IntegrityError as exc:
         conclusao._raise_atendimento_integrity_conflict(
             db,
@@ -153,13 +152,13 @@ def criar_atendimento(
     conclusao._commit_atendimento_com_guard(db, agendamento_id=payload.agendamento_id)
     db.refresh(atendimento)
     if pendencias_conclusao:
-        conclusao._auditar_conclusao_com_pendencias(
+        atendimento_api._auditar_conclusao_com_pendencias(
             current_user=current_user,
             atendimento=atendimento,
             pendencias=pendencias_conclusao,
             request=request,
         )
-    return consultas._montar_detalhe_atendimento(db, atendimento)
+    return atendimento_api._montar_detalhe_atendimento(db, atendimento)
 
 
 _CAMPOS_CONTEUDO_CLINICO_AUDITAVEIS = (
@@ -236,7 +235,7 @@ def _auditar_conteudo_clinico_atualizado(
     """PUT /atendimentos/{id} e o unico caminho de escrita do prontuario (save
     manual e autosave): sem isso, diagnostico/triagem/queixa podiam ser
     reescritos a qualquer momento sem nenhum rastro de quem mudou o que."""
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         db=db,
         current_user=current_user,
         modulo="atendimento",
@@ -445,11 +444,11 @@ def atualizar_atendimento(
 
     try:
         if payload.exames is not None:
-            regras_exames._sync_exames(db, atendimento, payload.exames, current_user)
+            atendimento_api._sync_exames(db, atendimento, payload.exames, current_user)
         if "prescricao" in data and payload.prescricao is not None:
             prescricao_alvo = regras_prescricao._buscar_prescricao_principal(db, atendimento.id)
             prescricao_antes = regras_prescricao._snapshot_prescricao(db, prescricao_alvo, reler=True)
-            prescricao_alvo = regras_prescricao._sync_prescricao(
+            prescricao_alvo = atendimento_api._sync_prescricao(
                 db, atendimento, payload.prescricao, current_user, prescricao=prescricao_alvo,
             )
             regras_prescricao._auditar_edicao_prescricao(
@@ -482,17 +481,17 @@ def atualizar_atendimento(
         raise
     db.refresh(atendimento)
     if desvinculando_agendamento:
-        conclusao._auditar_desvinculo_agendamento(
+        atendimento_api._auditar_desvinculo_agendamento(
             current_user=current_user,
             atendimento=atendimento,
             agendamento_id=agendamento_atual,
             request=request,
         )
     if pendencias_conclusao:
-        conclusao._auditar_conclusao_com_pendencias(
+        atendimento_api._auditar_conclusao_com_pendencias(
             current_user=current_user,
             atendimento=atendimento,
             pendencias=pendencias_conclusao,
             request=request,
         )
-    return consultas._montar_detalhe_atendimento(db, atendimento)
+    return atendimento_api._montar_detalhe_atendimento(db, atendimento)

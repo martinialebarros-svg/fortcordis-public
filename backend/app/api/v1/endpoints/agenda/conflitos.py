@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import agenda as agenda_api
 from app.models.agendamento import Agendamento
 from app.services.agenda_sobreposicao import (
     assinatura as assinatura_sobreposicao,
@@ -17,7 +18,7 @@ from app.services.agenda_sobreposicao import (
     validar_conflitos as validar_conflitos_sobreposicao,
 )
 
-from . import excecoes, horarios, operacao, relacionados, reservas
+from . import excecoes, horarios, operacao, relacionados
 from .constantes import AGENDA_STATUS_BLOQUEIAM_SLOT
 
 
@@ -40,7 +41,7 @@ def _validar_slot_disponivel(
     detalhar_sobreposicao: bool = False,
     **confirmacao_sobreposicao,
 ) -> list[Agendamento]:
-    reservas._expirar_reservas_vencidas(db)
+    agenda_api._expirar_reservas_vencidas(db)
     status_atual = (str(agendamento.status or "").strip() or "Agendado")
     if status_atual not in AGENDA_STATUS_BLOQUEIAM_SLOT:
         return []

@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import atendimento as atendimento_api
 from app.api.v1.endpoints.ordens_servico import (
     _bloquear_os_para_escrita,
     desfazer_recebimento_ordem,
@@ -30,14 +31,13 @@ from app.models.laudo import Exame
 from app.models.ordem_servico import OrdemServico
 from app.models.user import User
 from app.schemas.atendimento import AtendimentoFinalizarPayload
-from app.services import auditoria_service
 from app.services.precos_service import calcular_preco_servico
 from app.services.push_notifications import (
     send_agenda_push_notification,
     send_financeiro_push_notification,
 )
 
-from . import arquivos_anexos, conclusao, consultas
+from . import arquivos_anexos, conclusao
 from .conclusao import ATENDIMENTO_AGENDA_STATUS_TERMINAIS, ORIGEM_ATENDIMENTO_DOMICILIAR
 
 logger = logging.getLogger(__package__)
@@ -77,7 +77,7 @@ def _emitir_efeitos_finalizacao(
             )
         )
     )
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="atendimento_clinico",
@@ -100,7 +100,7 @@ def _emitir_efeitos_finalizacao(
         return
 
     if agenda_status_anterior != agendamento.status:
-        auditoria_service.registrar_auditoria(
+        atendimento_api.registrar_auditoria(
             current_user=current_user,
             modulo="agenda",
             entidade="agendamento",
@@ -237,7 +237,7 @@ def finalizar_atendimento(
             os_reutilizada = ordem_servico is not None
             if ordem_servico is None:
                 try:
-                    valor_servico = calcular_preco_servico(
+                    valor_servico = atendimento_api.calcular_preco_servico(
                         db=db,
                         clinica_id=agendamento.clinica_id,
                         servico_id=int(agendamento.servico_id),
@@ -321,7 +321,7 @@ def finalizar_atendimento(
     if ordem_servico:
         db.refresh(ordem_servico)
 
-    _emitir_efeitos_finalizacao(
+    atendimento_api._emitir_efeitos_finalizacao(
         db=db,
         request=request,
         current_user=current_user,
@@ -334,7 +334,7 @@ def finalizar_atendimento(
         tipo_horario=tipo_horario,
     )
     if pendencias_conclusao:
-        conclusao._auditar_conclusao_com_pendencias(
+        atendimento_api._auditar_conclusao_com_pendencias(
             current_user=current_user,
             atendimento=atendimento,
             pendencias=pendencias_conclusao,
@@ -351,7 +351,7 @@ def finalizar_atendimento(
         mensagem = "Atendimento finalizado sem Agenda vinculada."
 
     return {
-        "atendimento": consultas._montar_detalhe_atendimento(db, atendimento),
+        "atendimento": atendimento_api._montar_detalhe_atendimento(db, atendimento),
         "agenda": (
             {
                 "id": agendamento.id,
@@ -447,7 +447,7 @@ def excluir_atendimento(
                     # CreditoFinanceiro consumido seria restituido, divergindo
                     # do financeiro. Desfaz pelo mesmo fluxo usado manualmente
                     # antes de cancelar a OS.
-                    desfazer_recebimento_ordem(
+                    atendimento_api.desfazer_recebimento_ordem(
                         os_id=ordem_servico_ativa.id,
                         request=request,
                         db=db,
@@ -491,7 +491,7 @@ def excluir_atendimento(
             db.delete(item)
         db.delete(prescricao)
 
-    auditoria_service.registrar_auditoria(
+    atendimento_api.registrar_auditoria(
         current_user=current_user,
         modulo="atendimento",
         entidade="atendimento_clinico",
@@ -508,7 +508,7 @@ def excluir_atendimento(
         request=request,
     )
     if agendamento and agenda_status_anterior != agendamento.status:
-        auditoria_service.registrar_auditoria(
+        atendimento_api.registrar_auditoria(
             current_user=current_user,
             modulo="agenda",
             entidade="agendamento",

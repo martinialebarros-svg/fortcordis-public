@@ -25,19 +25,19 @@ SEARCH_MODELS = {
 
 def estimate_search(db, action, body):
     # Lazy import: Agenda already depends on the cost boundary.
+    from app.api.v1.endpoints import agenda
     from app.api.v1.endpoints.agenda import (
         constantes,
         destinos,
         disponibilidade,
         horarios,
         modelos,
-        primeira_saida,
     )
     try:
         payload = getattr(modelos, SEARCH_MODELS[action]).model_validate(body)
     except ValidationError:
         raise HTTPException(422, "Dados inválidos para estimar esta busca da Agenda.") from None
-    rules = primeira_saida._obter_regras_rota_agenda(db)
+    rules = agenda._obter_regras_rota_agenda(db)
     target = destinos._resolver_destino_operacional_payload(
         db, origem_atendimento=payload.origem_atendimento,
         clinica_id=payload.clinica_id, tutor_id=payload.tutor_id,
