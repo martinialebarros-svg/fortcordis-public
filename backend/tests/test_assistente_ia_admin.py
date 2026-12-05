@@ -436,7 +436,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
 
                 self.assertEqual(db.query(Agendamento).count(), 0)
                 with patch.object(
-                    assistente_ia_tools.agenda,
+                    assistente_ia_tools.agendamentos,
                     "criar_agendamento",
                     return_value={
                         "id": 321,
@@ -525,7 +525,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     prazo_confirmacao_horas=None,
                     observacoes=None,
                 )["pending_action"]
-                with patch.object(assistente_ia_tools.agenda, "criar_agendamento") as create_appointment:
+                with patch.object(assistente_ia_tools.agendamentos, "criar_agendamento") as create_appointment:
                     rejected = assistente_ia_tools.decide_pending_action(
                         db=db,
                         current_user=self.user,
@@ -564,7 +564,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                 service.updated_at = datetime.now() + timedelta(minutes=5)
                 db.add(service)
                 db.commit()
-                with patch.object(assistente_ia_tools.agenda, "criar_agendamento") as create_appointment:
+                with patch.object(assistente_ia_tools.agendamentos, "criar_agendamento") as create_appointment:
                     with self.assertRaises(HTTPException) as changed:
                         assistente_ia_tools.decide_pending_action(
                             db=db,
@@ -1030,7 +1030,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     }
                 ]
             }
-            with patch.object(assistente_ia_tools.agenda, "sugerir_horarios_agenda", return_value=suggestion):
+            with patch.object(assistente_ia_tools.sugestoes, "sugerir_horarios_agenda", return_value=suggestion):
                 result = assistente_ia_tools.verificar_disponibilidade(
                     self._context(db, conversation),
                     clinica="Animal Care",
@@ -1058,7 +1058,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     {'inicio': '2099-01-12T13:00:00-03:00', 'fim': '2099-01-12T13:30:00-03:00'},
                 ]}
 
-            with patch.object(assistente_ia_tools.agenda, 'sugerir_horarios_agenda', side_effect=suggest) as engine:
+            with patch.object(assistente_ia_tools.sugestoes, 'sugerir_horarios_agenda', side_effect=suggest) as engine:
                 result = assistente_ia_tools.execute_tool(self._context(db, conversation), name='verificar_disponibilidade', arguments={
                     'clinica': 'Animal Care', 'servico': 'Ecocardiograma',
                     'data_inicio': '2099-01-01', 'dias': 1, 'preferencia': preferencia,
@@ -1072,7 +1072,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
         with self._session_factory() as db:
             _clinic, _service, _patient, conversation = self._seed_base(db)
             ctx = self._context(db, conversation)
-            with patch.object(assistente_ia_tools.agenda, 'sugerir_horarios_agenda', return_value={'items': []}) as engine:
+            with patch.object(assistente_ia_tools.sugestoes, 'sugerir_horarios_agenda', return_value={'items': []}) as engine:
                 result = assistente_ia_tools.verificar_disponibilidade(ctx, clinica='Animal Care', servico='Ecocardiograma',
                     data_inicio=None, dias=7, preferencia={'data_inicio': '2099-01-10', 'data_fim': '2099-01-11', 'turno': 'tarde'})
                 self.assertEqual(engine.call_count, 2)
@@ -1105,7 +1105,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     {'inicio': '2099-01-11T14:00:00-03:00', 'fim': '2099-01-11T14:30:00-03:00'},
                 ]}
 
-            with patch.object(assistente_ia_tools.agenda, 'sugerir_horarios_agenda', side_effect=suggest) as engine:
+            with patch.object(assistente_ia_tools.sugestoes, 'sugerir_horarios_agenda', side_effect=suggest) as engine:
                 result = assistente_ia_tools.verificar_disponibilidade(
                     self._context(db, conversation), clinica='Animal Care', servico='Ecocardiograma',
                     data_inicio='2099-01-01', dias=7, preferencia=preferencia)
@@ -1183,7 +1183,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     return {"message": "ok"}
 
                 with patch.object(
-                    assistente_ia_tools.agenda,
+                    assistente_ia_tools.agendamentos,
                     "deletar_agendamento",
                     side_effect=delete_appointment,
                 ):
@@ -1329,7 +1329,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                 status="Agendado",
             )
             with self.assertRaises(HTTPException) as blocked:
-                assistente_ia_tools.agenda._validar_slot_disponivel(db, candidate)
+                assistente_ia_tools.conflitos._validar_slot_disponivel(db, candidate)
             self.assertEqual(blocked.exception.status_code, 409)
 
     def test_feedback_fica_vinculado_a_resposta_do_admin(self) -> None:
@@ -1477,8 +1477,8 @@ class AssistenteIAAdminTest(unittest.TestCase):
             appointment = self._appointment(db, clinic, service, patient)
             future = datetime.now(assistente_ia_tools.LOCAL_TZ) + timedelta(days=15)
             with (
-                patch.object(assistente_ia_tools.agenda, "_validar_agendamento_no_funcionamento"),
-                patch.object(assistente_ia_tools.agenda, "_validar_slot_disponivel"),
+                patch.object(assistente_ia_tools.funcionamento, "_validar_agendamento_no_funcionamento"),
+                patch.object(assistente_ia_tools.conflitos, "_validar_slot_disponivel"),
                 patch.object(assistente_ia_tools, "registrar_auditoria"),
             ):
                 prepared = assistente_ia_tools.solicitar_remarcacao_agendamento(
@@ -1489,7 +1489,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                     motivo="Solicitacao da clinica",
                 )["pending_action"]
                 with patch.object(
-                    assistente_ia_tools.agenda,
+                    assistente_ia_tools.agendamentos,
                     "atualizar_agendamento",
                     return_value={"id": appointment.id, "inicio": prepared["target"]["after"]["inicio"]},
                 ) as official_update:
@@ -1562,7 +1562,7 @@ class AssistenteIAAdminTest(unittest.TestCase):
                 self.assertEqual(prepared["type"], "attach_patient_to_reservation")
                 self.assertIsNone(reservation.paciente_id)
                 with patch.object(
-                    assistente_ia_tools.agenda,
+                    assistente_ia_tools.agendamentos,
                     "atualizar_agendamento",
                     return_value={
                         "id": reservation.id,
@@ -1637,8 +1637,8 @@ class AssistenteIAAdminTest(unittest.TestCase):
                 )
             )
             db.commit()
-            result = assistente_ia_tools.agenda.sugerir_horarios_agenda(
-                payload=assistente_ia_tools.agenda.SugestaoHorarioPayload(
+            result = assistente_ia_tools.sugestoes.sugerir_horarios_agenda(
+                payload=assistente_ia_tools.modelos.SugestaoHorarioPayload(
                     data=reference.isoformat(),
                     origem_atendimento="clinica_parceira",
                     clinica_id=clinic.id,

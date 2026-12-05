@@ -14,6 +14,18 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints import agenda, clinicas, configuracoes, tutores
+from app.api.v1.endpoints.agenda import (
+    destinos,
+    modelos,
+    operacao,
+    relacionados,
+    reservas,
+)
+# Mantém os nomes usados por consumidores que substituem o serviço pelo módulo de domínio.
+from app.api.v1.endpoints.agenda import agendamentos as agendamentos
+from app.api.v1.endpoints.agenda import conflitos as conflitos
+from app.api.v1.endpoints.agenda import funcionamento as funcionamento
+from app.api.v1.endpoints.agenda import sugestoes as sugestoes
 from app.core.agenda_config import (
     DEFAULT_AGENDA_SEMANAL,
     DEFAULT_EXCECAO_FIM,
@@ -855,7 +867,7 @@ def verificar_disponibilidade(
         data_ref = inicio + timedelta(days=offset)
         if criterio and not criterio.permite_data(data_ref):
             continue
-        payload = agenda.SugestaoHorarioPayload(
+        payload = modelos.SugestaoHorarioPayload(
             data=data_ref.isoformat(),
             origem_atendimento="clinica_parceira",
             clinica_id=int(clinica_obj.id),
@@ -1472,9 +1484,9 @@ def _build_appointment_candidate(
 
 
 def _validate_appointment_candidate(db: Session, candidate: Agendamento) -> None:
-    agenda._validar_regras_origem_agendamento(db, candidate, contexto="preparar o agendamento pela Mente FortCordis")
-    agenda._apply_service_duration_if_needed(db, candidate, force_from_service=True)
-    agenda._validar_prazo_reserva(candidate)
+    destinos._validar_regras_origem_agendamento(db, candidate, contexto="preparar o agendamento pela Mente FortCordis")
+    operacao._apply_service_duration_if_needed(db, candidate, force_from_service=True)
+    reservas._validar_prazo_reserva(candidate)
     agenda._validar_agendamento_no_funcionamento(db, candidate)
     agenda._validar_slot_disponivel(db, candidate)
     agenda._validar_deslocamento_agendamento(
@@ -1482,7 +1494,7 @@ def _validate_appointment_candidate(db: Session, candidate: Agendamento) -> None
         candidate,
         confirmar_conflito_deslocamento=False,
     )
-    related = agenda._fetch_related_names(db, candidate)
+    related = relacionados._fetch_related_names(db, candidate)
     agenda._validar_paciente_tutor_para_status(
         db,
         candidate,

@@ -26,6 +26,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "google-maps-postgres-integration-test-secret-123456")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda, google_maps_cost_control as control_api
 from app.core.security import get_current_user
 from app.models.agendamento import Agendamento
@@ -101,8 +102,8 @@ class GoogleMapsPostgresIntegrationTest(unittest.TestCase):
             patch.object(logistica_service.settings, "GOOGLE_MAPS_API_KEY", "synthetic-key"),
             patch.object(logistica_service.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", True),
             patch.object(logistica_service.settings, "LOGISTICA_GOOGLE_TRAFFIC_AWARE", False),
-            patch.object(agenda, "registrar_auditoria"),
-            patch.object(agenda, "_notificar_agenda_update"),
+            patch.object(auditoria_service, "registrar_auditoria"),
+            patch.object(agenda.realtime, "_notificar_agenda_update"),
             patch.object(logistica_service, "urlopen", side_effect=AssertionError("Real network is forbidden")),
             patch.object(logistica_service, "_http_get_json", side_effect=AssertionError("Unexpected fallback transport")),
             patch.object(geocoding_service, "urlopen", side_effect=AssertionError("Real geocoding is forbidden")),

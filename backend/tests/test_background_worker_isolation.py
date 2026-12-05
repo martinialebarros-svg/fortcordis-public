@@ -79,7 +79,7 @@ class ApiProcessRoleTest(unittest.TestCase):
     def test_agenda_schema_compatibility_uses_one_startup_session(self) -> None:
         with patch.object(main, "SessionLocal") as session_factory:
             with patch.object(
-                main.agenda,
+                main.agenda.operacao,
                 "_ensure_agendamento_workflow_columns",
             ) as ensure_columns:
                 main._ensure_agenda_schema_compat()
@@ -91,7 +91,7 @@ class ApiProcessRoleTest(unittest.TestCase):
     def test_agenda_schema_compatibility_closes_session_on_failure(self) -> None:
         with patch.object(main, "SessionLocal") as session_factory:
             with patch.object(
-                main.agenda,
+                main.agenda.operacao,
                 "_ensure_agendamento_workflow_columns",
                 side_effect=RuntimeError("schema desatualizado"),
             ):

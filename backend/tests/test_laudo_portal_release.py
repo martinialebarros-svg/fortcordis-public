@@ -19,6 +19,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 os.chdir(BACKEND_DIR)
 sys.path.insert(0, str(BACKEND_DIR))
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import laudos
 from app.api.v1.endpoints import atendimento as atendimento_module
 from app.core.portal_release import PORTAL_RELEASED_STATUS
@@ -996,7 +997,7 @@ class LaudoPortalReleaseTest(unittest.TestCase):
             anexo = db.query(AnexoAtendimento).filter(AnexoAtendimento.exame_id == exame_id).first()
             self.assertIsNotNone(anexo)
 
-            with patch.object(atendimento_module, "registrar_auditoria", return_value=None):
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None):
                 resposta = laudos.deletar_laudo(
                     laudo_id,
                     request=_make_request(),

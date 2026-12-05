@@ -115,9 +115,9 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         paciente, _tutor, _clinica = self._seed_contexto()
 
         with (
-            patch.object(atendimento, "_auditar_conclusao_com_pendencias") as auditoria_mock,
+            patch.object(atendimento.conclusao, "_auditar_conclusao_com_pendencias") as auditoria_mock,
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, registro: {
                     "id": registro.id,
@@ -162,9 +162,9 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         item = self._seed_atendimento()
 
         with (
-            patch.object(atendimento, "_auditar_conclusao_com_pendencias") as auditoria_mock,
+            patch.object(atendimento.conclusao, "_auditar_conclusao_com_pendencias") as auditoria_mock,
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, registro: {"id": registro.id, "status": registro.status},
             ),
@@ -193,7 +193,7 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         )
 
         with patch.object(
-            atendimento,
+            atendimento.consultas,
             "_montar_detalhe_atendimento",
             side_effect=lambda _db, registro: {
                 "id": registro.id,
@@ -218,7 +218,7 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         item = self._seed_atendimento(status="Concluido")
 
         with patch.object(
-            atendimento,
+            atendimento.consultas,
             "_montar_detalhe_atendimento",
             side_effect=lambda _db, registro: {
                 "id": registro.id,
@@ -251,10 +251,10 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         )
 
         with (
-            patch.object(atendimento, "_sync_exames"),
-            patch.object(atendimento, "_sync_prescricao"),
+            patch.object(atendimento.exames, "_sync_exames"),
+            patch.object(atendimento.prescricoes, "_sync_prescricao"),
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, registro: {
                     "id": registro.id,

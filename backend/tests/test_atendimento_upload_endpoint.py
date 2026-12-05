@@ -98,7 +98,7 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         arquivo = _make_upload_file("resultado.pdf", "application/pdf", b"conteudo-ok")
 
         with patch.object(
-            atendimento,
+            atendimento.anexos,
             "store_atendimento_attachment_file",
             return_value=("C:/tmp/anexo.pdf", "resultado.pdf", "application/pdf"),
         ) as store_mock:
@@ -142,8 +142,8 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         db = _FakeDB(existing_anexo_sequence=[existing_anexo])
         arquivo = _make_upload_file("resultado.pdf", "application/pdf", b"conteudo-ok")
 
-        with patch.object(atendimento, "calculate_attachment_sha256", return_value="hash-duplicado"), patch.object(
-            atendimento,
+        with patch.object(atendimento.anexos, "calculate_attachment_sha256", return_value="hash-duplicado"), patch.object(
+            atendimento.anexos,
             "store_atendimento_attachment_file",
         ) as store_mock:
             response = asyncio.run(
@@ -187,12 +187,12 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         db = _FakeDB(existing_anexo_sequence=[None, existing_anexo])
         arquivo = _make_upload_file("resultado.pdf", "application/pdf", b"conteudo-ok")
 
-        with patch.object(atendimento, "calculate_attachment_sha256", return_value="hash-duplicado"), patch.object(
-            atendimento,
+        with patch.object(atendimento.anexos, "calculate_attachment_sha256", return_value="hash-duplicado"), patch.object(
+            atendimento.anexos,
             "store_atendimento_attachment_file",
             return_value=("C:/tmp/novo.pdf", "resultado.pdf", "application/pdf"),
         ) as store_mock, patch.object(
-            atendimento, "remove_atendimento_attachment_file"
+            atendimento.anexos, "remove_atendimento_attachment_file"
         ) as remove_mock, patch.object(
             db,
             "flush",
@@ -225,7 +225,7 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         arquivo = _make_upload_file("resultado.exe", "application/octet-stream", b"fake")
 
         with patch.object(
-            atendimento,
+            atendimento.anexos,
             "store_atendimento_attachment_file",
             side_effect=AttachmentTypeError("Tipo de arquivo nao permitido."),
         ):
@@ -252,7 +252,7 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         arquivo = _make_upload_file("resultado.pdf", "application/pdf", b"x" * 16)
 
         with patch.object(
-            atendimento,
+            atendimento.anexos,
             "store_atendimento_attachment_file",
             side_effect=AttachmentTooLargeError("Arquivo excede o limite de 25MB"),
         ):
@@ -278,7 +278,7 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         db = _FakeDB()
         arquivo = _make_upload_file("vazio.pdf", "application/pdf", b"")
 
-        with patch.object(atendimento, "store_atendimento_attachment_file") as store_mock:
+        with patch.object(atendimento.anexos, "store_atendimento_attachment_file") as store_mock:
             with self.assertRaises(HTTPException) as ctx:
                 asyncio.run(
                     atendimento.upload_anexo(
@@ -303,7 +303,7 @@ class AtendimentoUploadEndpointTest(unittest.TestCase):
         arquivo = _make_upload_file("segundo-resultado.pdf", "application/pdf", b"conteudo-novo")
 
         with patch.object(
-            atendimento,
+            atendimento.anexos,
             "store_atendimento_attachment_file",
             return_value=("C:/tmp/segundo.pdf", "segundo-resultado.pdf", "application/pdf"),
         ):

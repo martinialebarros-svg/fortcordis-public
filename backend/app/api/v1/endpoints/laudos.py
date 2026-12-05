@@ -13,11 +13,9 @@ import re
 import unicodedata
 from zoneinfo import ZoneInfo
 
-from app.api.v1.endpoints.atendimento import (
-    _excluir_anexos_por_exame,
-    _motivo_bloqueio_exclusao_exame,
-    revogar_liberacao_exame_no_portal,
-)
+from app.api.v1.endpoints.atendimento.arquivos_anexos import _excluir_anexos_por_exame
+from app.api.v1.endpoints.atendimento.exames import _motivo_bloqueio_exclusao_exame
+from app.api.v1.endpoints.atendimento.portal_exames import revogar_liberacao_exame_no_portal
 from app.db.database import get_db
 from app.core.config import settings
 from app.core.portal_release import PORTAL_RELEASED_STATUS, is_portal_released_status
@@ -4798,7 +4796,7 @@ def criar_exame(
     paciente_id = exame_data["paciente_id"]
     laudo_id = exame_data.get("laudo_id")
     if laudo_id and not db.query(Laudo).filter(Laudo.id == laudo_id, Laudo.paciente_id == paciente_id).first():
-        # Mesma protecao de _sync_exames (atendimento.py) contra vincular um
+        # Mesma protecao de _sync_exames (atendimento/exames.py) contra vincular um
         # exame a um laudo de outro paciente - vazaria o exame no portal via
         # o status de liberacao do laudo alheio.
         laudo_id = None
@@ -4858,7 +4856,7 @@ def atualizar_exame(
         if field in campos_ignorados:
             continue
         if field == "laudo_id":
-            # Mesma protecao de _sync_exames (atendimento.py): so aceita um
+            # Mesma protecao de _sync_exames (atendimento/exames.py): so aceita um
             # laudo_id que pertenca ao mesmo paciente deste exame.
             if value and not db.query(Laudo).filter(Laudo.id == value, Laudo.paciente_id == exame.paciente_id).first():
                 continue

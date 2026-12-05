@@ -104,11 +104,15 @@ class AgendaDayOpportunitiesTest(unittest.TestCase):
         try:
             with ExitStack() as stack:
                 stack.enter_context(patch.object(opportunities, "datetime", _FixedDateTime))
-                stack.enter_context(patch.object(agenda, "datetime", _FixedDateTime))
+                stack.enter_context(patch.object(agenda.horarios, "datetime", _FixedDateTime))
                 forbidden_calls = []
-                for name in ("_obter_deslocamento_primeira_saida", "estimar_deslocamento",
-                             "geocodificar_endereco_google", "_obter_duracao_deslocamento_operacional"):
-                    forbidden_calls.append(stack.enter_context(patch.object(agenda, name,
+                for modulo, name in (
+                    (agenda.primeira_saida, "_obter_deslocamento_primeira_saida"),
+                    (agenda.primeira_saida, "estimar_deslocamento"),
+                    (agenda.primeira_saida, "geocodificar_endereco_google"),
+                    (agenda.destinos, "_obter_duracao_deslocamento_operacional"),
+                ):
+                    forbidden_calls.append(stack.enter_context(patch.object(modulo, name,
                         side_effect=AssertionError(f"Opportunities must not call {name}"))))
                 for module, name in ((logistica_service, "urlopen"),
                                      (logistica_service, "_http_get_json"),
@@ -291,7 +295,7 @@ class AgendaDayOpportunitiesTest(unittest.TestCase):
                 any(getattr(estimate, "duracao_min", 0) is None for estimate in cache.values())))
             return result
 
-        with patch.object(agenda, "_sugerir_horarios_agenda", side_effect=observe):
+        with patch.object(agenda.sugestoes, "_sugerir_horarios_agenda", side_effect=observe):
             result = self.call()
 
         self.assertEqual(observations, [

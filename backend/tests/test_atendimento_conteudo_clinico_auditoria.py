@@ -17,6 +17,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "atendimento-conteudo-clinico-auditoria-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import atendimento
 from app.models.agendamento import Agendamento
 from app.models.atendimento_clinico import (
@@ -89,7 +90,7 @@ class AtendimentoConteudoClinicoAuditoriaTest(unittest.TestCase):
     def test_alterar_diagnostico_gera_auditoria_com_antes_e_depois(self) -> None:
         item = self._seed_atendimento()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             atendimento.atualizar_atendimento(
                 item.id,
                 AtendimentoUpdatePayload(
@@ -114,7 +115,7 @@ class AtendimentoConteudoClinicoAuditoriaTest(unittest.TestCase):
     def test_alterar_triagem_gera_auditoria(self) -> None:
         item = self._seed_atendimento(peso=10.0)
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             atendimento.atualizar_atendimento(
                 item.id,
                 AtendimentoUpdatePayload(triagem=TriagemPayload(peso=12.5)),
@@ -135,7 +136,7 @@ class AtendimentoConteudoClinicoAuditoriaTest(unittest.TestCase):
         self.db.add(outra_clinica)
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             atendimento.atualizar_atendimento(
                 item.id,
                 AtendimentoUpdatePayload(clinica_id=outra_clinica.id),

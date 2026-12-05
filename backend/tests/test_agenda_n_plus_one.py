@@ -83,7 +83,7 @@ class AgendaNPlusOneTest(unittest.TestCase):
             self._seed_data(db)
             statements.clear()
 
-            with patch.object(agenda, "_ensure_agendamento_workflow_columns") as schema_compat:
+            with patch.object(agenda.operacao, "_ensure_agendamento_workflow_columns") as schema_compat:
                 resultado = agenda.listar_agendamentos(
                     data_inicio="2026-07-01",
                     data_fim="2026-07-31",

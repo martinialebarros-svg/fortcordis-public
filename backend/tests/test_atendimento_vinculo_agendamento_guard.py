@@ -130,9 +130,9 @@ class AtendimentoVinculoAgendamentoGuardTest(unittest.TestCase):
 
     def _atualizar(self, atendimento_id: int, payload: AtendimentoUpdatePayload):
         with (
-            patch.object(atendimento, "_auditar_desvinculo_agendamento"),
+            patch.object(atendimento.conclusao, "_auditar_desvinculo_agendamento"),
             patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, item: {
                     "id": item.id,
@@ -257,9 +257,9 @@ class AtendimentoVinculoAgendamentoGuardTest(unittest.TestCase):
     def test_desvincular_com_confirmacao_e_auditado(self):
         registro, agendamento = self._seed()
 
-        with patch.object(atendimento, "_auditar_desvinculo_agendamento") as auditoria_mock:
+        with patch.object(atendimento.conclusao, "_auditar_desvinculo_agendamento") as auditoria_mock:
             with patch.object(
-                atendimento,
+                atendimento.consultas,
                 "_montar_detalhe_atendimento",
                 side_effect=lambda _db, item: {"id": item.id},
             ):
