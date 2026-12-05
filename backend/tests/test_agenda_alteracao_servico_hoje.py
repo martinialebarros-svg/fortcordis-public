@@ -19,6 +19,7 @@ os.environ.setdefault("SECRET_KEY", "agenda-alteracao-servico-hoje-test-secret-k
 
 from fastapi import HTTPException
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -119,11 +120,11 @@ class AgendaAlteracaoServicoHojeTest(unittest.TestCase):
 
     def _atualizar(self, *, admin: bool, confirmar: bool, agendamento_id=None):
         with self._session_factory() as db, patch.object(
-            agenda, "registrar_auditoria", return_value=None
+            auditoria_service, "registrar_auditoria", return_value=None
         ), patch.object(
-            agenda, "_notificar_agenda_update", return_value=None
+            agenda.realtime, "_notificar_agenda_update", return_value=None
         ), patch.object(
-            agenda, "_validar_deslocamento_agendamento", return_value=None
+            agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
         ):
             return agenda.atualizar_agendamento(
                 agendamento_id=agendamento_id or self.agendamento_id,

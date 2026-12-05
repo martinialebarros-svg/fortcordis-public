@@ -34,7 +34,7 @@ export type FormatoMarkdownDocumento = "negrito" | "italico" | "lista";
 /**
  * Insere marcacao markdown-lite (**negrito**, *italico*, "- item") ao redor
  * da selecao atual do textarea. O PDF do documento (backend) interpreta essa
- * mesma marcacao - ver _texto_pdf_html_documento em atendimento.py.
+ * mesma marcacao - ver _texto_pdf_html_documento em atendimento/pdf_documentos.py.
  */
 export function aplicarFormatacaoMarkdownDocumento(
   textarea: HTMLTextAreaElement | null,

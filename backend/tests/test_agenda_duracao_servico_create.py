@@ -16,6 +16,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "agenda-duracao-servico-create-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from fastapi import HTTPException
 from app.models.agendamento import Agendamento
@@ -45,9 +46,9 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
         for patcher in (
             patch.object(agenda.settings, "GOOGLE_MAPS_API_KEY", "chave-sintetica"),
             patch.object(agenda.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", True),
-            patch.object(agenda, "geocodificar_endereco_google", return_value=geocode),
-            patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")),
-            patch.object(agenda, "_obter_regras_rota_agenda", side_effect=regras_com_base_sintetica),
+            patch.object(agenda.primeira_saida, "geocodificar_endereco_google", return_value=geocode),
+            patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")),
+            patch.object(agenda.primeira_saida, "_obter_regras_rota_agenda", side_effect=regras_com_base_sintetica),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -94,8 +95,8 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
                 observacoes="[Assistente agenda] sugestao aceita",
             )
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -142,8 +143,8 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
                 observacoes="[Reserva manual] destinatario: clinica",
             )
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -223,8 +224,8 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
             payload_confirmado = payload.model_copy(
                 update={"confirmar_slot_reserva_expirada": True}
             )
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload_confirmado,
@@ -297,13 +298,13 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
             )
 
             with patch.object(
-                agenda, "_validar_paciente_tutor_para_status", return_value=None
+                agenda.relacionados, "_validar_paciente_tutor_para_status", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ), patch.object(
-                agenda, "registrar_auditoria", return_value=None
+                auditoria_service, "registrar_auditoria", return_value=None
             ), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 agenda.atualizar_status(
                     agendamento_id=reserva_expirada.id,
@@ -333,9 +334,9 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
             db.refresh(outra_expirada)
 
             with patch.object(
-                agenda, "_validar_paciente_tutor_para_status", return_value=None
+                agenda.relacionados, "_validar_paciente_tutor_para_status", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ):
                 with self.assertRaises(HTTPException) as conflito:
                     agenda.atualizar_status(
@@ -416,10 +417,10 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
                 tem_papel=lambda papel: papel == "admin",
             )
 
-            with patch.object(agenda, "_validar_deslocamento_agendamento", side_effect=_validar_deslocamento_mock), patch.object(
-                agenda, "registrar_auditoria", return_value=None
+            with patch.object(agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", side_effect=_validar_deslocamento_mock), patch.object(
+                auditoria_service, "registrar_auditoria", return_value=None
             ), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -497,10 +498,10 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
                 tem_papel=lambda papel: papel == "admin",
             )
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None) as mocked_auditoria, patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None) as mocked_auditoria, patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -646,10 +647,10 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
                 tem_papel=lambda papel: papel == "admin",
             )
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None) as mocked_auditoria, patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None) as mocked_auditoria, patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -662,12 +663,12 @@ class AgendaDuracaoServicoCreateTest(unittest.TestCase):
             self.assertTrue(resposta["excecao_agenda_fechada_ativa"])
             reserva = db.query(Agendamento).filter(Agendamento.id == int(resposta["id"])).one()
             self.assertTrue(agenda._excecao_agenda_fechada_ativa(reserva))
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ), patch.object(
-                agenda, "_validar_paciente_tutor_para_status", return_value=None
+                agenda.relacionados, "_validar_paciente_tutor_para_status", return_value=None
             ):
                 atualizada = agenda.atualizar_agendamento(
                     agendamento_id=reserva.id,

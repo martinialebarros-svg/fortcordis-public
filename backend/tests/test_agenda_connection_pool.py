@@ -38,7 +38,7 @@ class AgendaConnectionPoolTest(unittest.TestCase):
     def test_bloqueios_sem_tabela_reutilizam_conexao_e_cache_da_sessao(self):
         with Session(self.engine) as db:
             db.execute(text("SELECT 1"))
-            with patch.object(agenda, "inspect", wraps=agenda.inspect) as schema_inspect:
+            with patch.object(agenda.operacao, "inspect", wraps=agenda.inspect) as schema_inspect:
                 self.assertEqual(agenda._listar_bloqueios_ativos(db), [])
                 self.assertEqual(agenda._listar_bloqueios_ativos(db), [])
             self.assertEqual(schema_inspect.call_count, 1)

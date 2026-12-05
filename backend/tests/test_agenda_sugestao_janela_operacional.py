@@ -40,7 +40,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
         # Testes de vizinhanca/grade usam rota residencial deterministica.
         # Assim a primeira saida continua exigida sem depender da rede.
         patcher = patch.object(
-            agenda, "estimar_deslocamento",
+            agenda.primeira_saida, "estimar_deslocamento",
             return_value=(2.0, 5, "google_distance_matrix_traffic"),
         )
         patcher.start()
@@ -201,7 +201,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
             clinica_base, clinica_ancora = self._seed_clinicas(db)
             self._criar_agendamento(db, clinica_id=clinica_ancora.id, data="2099-05-21", hora="10:00")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(10, "mock")) as mocked:
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(10, "mock")) as mocked:
                 possui_ancora = agenda._existe_ancora_proxima_no_dia(
                     db,
                     clinica_id=clinica_base.id,
@@ -241,7 +241,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -279,7 +279,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "datetime", DateTimeFixa):
+            with patch.object(agenda.horarios, "datetime", DateTimeFixa):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -467,7 +467,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     return (45, "mock_next")
                 return (0, "mock")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", side_effect=_mock_deslocamento):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", side_effect=_mock_deslocamento):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -526,7 +526,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     return (39, "mock")
                 return (0, "mesma_clinica")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", side_effect=_mock_deslocamento):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", side_effect=_mock_deslocamento):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -576,7 +576,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 clinica=clinica_destino.nome,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(39, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(39, "mock")):
                 with self.assertRaises(HTTPException) as ctx:
                     agenda._validar_deslocamento_agendamento(db, novo)
 
@@ -615,7 +615,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "mesma_clinica")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "mesma_clinica")):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -655,7 +655,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "mesma_clinica")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "mesma_clinica")):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -722,7 +722,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 clinica=clinica_destino.nome,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(62, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(62, "mock")):
                 with self.assertRaises(HTTPException) as ctx:
                     agenda._validar_deslocamento_agendamento(db, novo)
 
@@ -772,7 +772,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(62, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(62, "mock")):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -875,7 +875,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -982,7 +982,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     return (36, "mock_direct")
                 return (0, "mock")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
                 agenda._validar_deslocamento_agendamento(db, novo)
         finally:
             db.close()
@@ -1079,7 +1079,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 janela_dias_proximidade=0,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", side_effect=_mock_deslocamento):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1120,7 +1120,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "datetime", DateTimeFixa):
+            with patch.object(agenda.horarios, "datetime", DateTimeFixa):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -1159,7 +1159,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "datetime", DateTimeFixa):
+            with patch.object(agenda.horarios, "datetime", DateTimeFixa):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1234,7 +1234,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(42, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(42, "mock")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1316,7 +1316,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(42, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(42, "mock")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1387,7 +1387,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
             self._criar_agendamento(db, clinica_id=clinica_ancora.id, data="2099-05-19", hora="09:00")
 
             regras_rota = agenda._obter_regras_rota_agenda(db)
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
                 politica = agenda._classificar_politica_oferta(
                     db,
                     clinica_id=clinica_base.id,
@@ -1526,7 +1526,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
             self._criar_agendamento(db, clinica_id=clinica_ancora.id, data="2099-05-21", hora="10:00")
 
             regras_rota = agenda._obter_regras_rota_agenda(db)
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
                 politica = agenda._classificar_politica_oferta(
                     db,
                     clinica_id=clinica_base.id,
@@ -1604,7 +1604,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1695,7 +1695,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1727,7 +1727,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 status="Em atendimento",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(12, "mock")):
                 possui_ancora = agenda._existe_ancora_proxima_no_dia(
                     db,
                     clinica_id=clinica_base.id,
@@ -1757,7 +1757,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
             )
             self._criar_agendamento(db, clinica_id=clinica_ancora.id, data="2099-05-21", hora="09:00")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")):
                 possui_ancora = agenda._existe_ancora_proxima_no_dia(
                     db,
                     clinica_id=clinica_base.id,
@@ -1888,7 +1888,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     return (10, "mock")
                 return (30, "mock")
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", side_effect=_duracao_side_effect):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", side_effect=_duracao_side_effect):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1934,7 +1934,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=True,
             )
 
-            with patch.object(agenda, "datetime", DateTimeFixa):
+            with patch.object(agenda.horarios, "datetime", DateTimeFixa):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -1978,7 +1978,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 incluir_mesma_clinica=False,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_cacheado", return_value=(20, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(20, "mock")):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,
@@ -2043,8 +2043,8 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     ],
                 }
 
-            with patch.object(agenda, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario), patch.object(
-                agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")
+            with patch.object(agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario), patch.object(
+                agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")
             ):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
@@ -2111,8 +2111,8 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     ],
                 }
 
-            with patch.object(agenda, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario), patch.object(
-                agenda, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")
+            with patch.object(agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario), patch.object(
+                agenda.destinos, "_obter_duracao_deslocamento_cacheado", return_value=(0, "sem_matriz")
             ):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
@@ -2155,7 +2155,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 perfil_deslocamento="comercial",
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_operacional", return_value=(12, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", return_value=(12, "mock")):
                 resposta = agenda.sugerir_horarios_agenda(
                     payload=payload,
                     db=db,
@@ -2203,7 +2203,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                 tutor=tutor.nome,
             )
 
-            with patch.object(agenda, "_obter_duracao_deslocamento_operacional", return_value=(39, "mock")):
+            with patch.object(agenda.destinos, "_obter_duracao_deslocamento_operacional", return_value=(39, "mock")):
                 with self.assertRaises(HTTPException) as ctx:
                     agenda._validar_deslocamento_agendamento(db, novo)
 
@@ -2268,7 +2268,7 @@ class AgendaSugestaoJanelaOperacionalTest(unittest.TestCase):
                     ],
                 }
 
-            with patch.object(agenda, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario):
+            with patch.object(agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_sugestoes_horario):
                 resposta = agenda.sugerir_agendamento_proximo(
                     payload=payload,
                     db=db,

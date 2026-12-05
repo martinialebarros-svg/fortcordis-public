@@ -16,6 +16,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "agenda-reabilitar-reserva-expirada-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from fastapi import HTTPException
 from app.models.agendamento import Agendamento
@@ -50,9 +51,9 @@ class AgendaReabilitarReservaExpiradaTest(unittest.TestCase):
         for patcher in (
             patch.object(agenda.settings, "GOOGLE_MAPS_API_KEY", "chave-sintetica"),
             patch.object(agenda.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", True),
-            patch.object(agenda, "geocodificar_endereco_google", return_value=geocode),
-            patch.object(agenda, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")),
-            patch.object(agenda, "_obter_regras_rota_agenda", side_effect=regras_com_base_sintetica),
+            patch.object(agenda.primeira_saida, "geocodificar_endereco_google", return_value=geocode),
+            patch.object(agenda.primeira_saida, "estimar_deslocamento", return_value=(2.0, 5, "google_distance_matrix_traffic")),
+            patch.object(agenda.primeira_saida, "_obter_regras_rota_agenda", side_effect=regras_com_base_sintetica),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -109,8 +110,8 @@ class AgendaReabilitarReservaExpiradaTest(unittest.TestCase):
 
     def _reabilitar(self, db, agendamento_id, **payload_kwargs):
         payload = agenda.ReabilitarReservaPayload(**payload_kwargs)
-        with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-            agenda, "_notificar_agenda_update", return_value=None
+        with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+            agenda.realtime, "_notificar_agenda_update", return_value=None
         ):
             return agenda.reabilitar_reserva_expirada(
                 agendamento_id=agendamento_id,
@@ -156,8 +157,8 @@ class AgendaReabilitarReservaExpiradaTest(unittest.TestCase):
                     reserva = self._criar_reserva_em_agenda_fechada(
                         db, status="Cancelado", escopo_aprovado=escopo_aprovado
                     )
-                    with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                        agenda, "_notificar_agenda_update", return_value=None
+                    with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                        agenda.realtime, "_notificar_agenda_update", return_value=None
                     ):
                         if escopo_aprovado:
                             resposta = agenda.atualizar_status(

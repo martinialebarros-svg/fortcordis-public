@@ -229,7 +229,7 @@ class AtendimentoPdfSupabaseAuthTest(unittest.TestCase):
         upstream = patch.object(supabase_auth, "request_auth", return_value=self.identity)
         self.upstream = upstream.start()
         self.addCleanup(upstream.stop)
-        branding = patch.object(atendimento, "_obter_branding_pdf_documento", return_value={
+        branding = patch.object(atendimento.pdf_comum, "_obter_branding_pdf_documento", return_value={
             "nome_veterinario": "", "crmv": "", "logomarca_bytes": None,
             "assinatura_bytes": None, "texto_rodape": None,
         })

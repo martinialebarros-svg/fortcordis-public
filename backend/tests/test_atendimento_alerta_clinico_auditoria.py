@@ -17,6 +17,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "atendimento-alerta-clinico-auditoria-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import atendimento
 from app.models.atendimento_clinico import AlertaClinico
 from app.models.paciente import Paciente
@@ -66,7 +67,7 @@ class AtendimentoAlertaClinicoAuditoriaTest(unittest.TestCase):
     def test_criar_alerta_e_auditado(self) -> None:
         paciente = self._seed_paciente()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             resposta = atendimento.criar_alerta(
                 paciente.id,
                 AlertaPayload(tipo="alergia", titulo="Alergia a penicilina", gravidade="alta"),
@@ -89,7 +90,7 @@ class AtendimentoAlertaClinicoAuditoriaTest(unittest.TestCase):
         self.db.add(alerta)
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             atendimento.atualizar_alerta(
                 alerta.id,
                 AlertaPayload(tipo="alergia", titulo="Alergia a penicilina", gravidade="baixa"),
@@ -112,7 +113,7 @@ class AtendimentoAlertaClinicoAuditoriaTest(unittest.TestCase):
         self.db.add(alerta)
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             atendimento.atualizar_alerta(
                 alerta.id,
                 AlertaPayload(tipo="alergia", titulo="Alergia a penicilina", gravidade="alta"),
@@ -132,7 +133,7 @@ class AtendimentoAlertaClinicoAuditoriaTest(unittest.TestCase):
         self.db.commit()
         alerta_id = alerta.id
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             resposta = atendimento.desativar_alerta(
                 alerta_id, request=_fake_request("DELETE"), db=self.db, current_user=self.user
             )

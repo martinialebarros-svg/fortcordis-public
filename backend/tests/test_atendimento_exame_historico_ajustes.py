@@ -17,6 +17,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "atendimento-exame-historico-ajustes-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import atendimento
 from app.models.atendimento_clinico import (
     AnexoAtendimento,
@@ -69,7 +70,7 @@ class AtendimentoExameHistoricoAjustesTest(unittest.TestCase):
         paciente.tutor_id = tutor.id
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             resposta = atendimento.criar_atendimento(
                 AtendimentoCreatePayload(
                     paciente_id=paciente.id,
@@ -92,7 +93,7 @@ class AtendimentoExameHistoricoAjustesTest(unittest.TestCase):
     def test_editar_resultado_de_exame_existente_gera_historico(self) -> None:
         registro, exame_id = self._seed_atendimento_com_exame()
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             resposta = atendimento.atualizar_atendimento(
                 registro.id,
                 AtendimentoUpdatePayload(
@@ -125,7 +126,7 @@ class AtendimentoExameHistoricoAjustesTest(unittest.TestCase):
     def test_resave_sem_mudanca_nao_gera_historico(self) -> None:
         registro, exame_id = self._seed_atendimento_com_exame()
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.atualizar_atendimento(
                 registro.id,
                 AtendimentoUpdatePayload(

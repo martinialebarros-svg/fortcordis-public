@@ -1,0 +1,277 @@
+"""Registro das rotas na ordem de resolução da API."""
+
+from fastapi import APIRouter, status
+
+from . import (
+    adendos,
+    alertas,
+    anexos,
+    catalogos,
+    consultas,
+    documentos,
+    finalizacao,
+    frases,
+    historico,
+    medicamentos,
+    metricas_upload,
+    pdf_documentos,
+    pdf_exames,
+    pdf_prescricoes,
+    portal_exames,
+    prescricoes,
+    prontuario,
+)
+
+router = APIRouter()
+
+router.add_api_route("", consultas.listar_atendimentos, methods=["GET"])
+router.add_api_route("/exames/catalogo", catalogos.listar_catalogo_exames_atendimento, methods=["GET"])
+router.add_api_route(
+    "/exames/catalogo",
+    catalogos.criar_catalogo_exame_customizado_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/exames/catalogo/{exame_id}",
+    catalogos.atualizar_catalogo_exame_customizado_atendimento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/exames/catalogo/{exame_id}",
+    catalogos.excluir_catalogo_exame_customizado_atendimento,
+    methods=["DELETE"],
+)
+router.add_api_route("/paineis", catalogos.listar_paineis_customizados_atendimento, methods=["GET"])
+router.add_api_route(
+    "/paineis",
+    catalogos.criar_painel_customizado_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/paineis/{painel_id}",
+    catalogos.atualizar_painel_customizado_atendimento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/paineis/{painel_id}",
+    catalogos.excluir_painel_customizado_atendimento,
+    methods=["DELETE"],
+)
+router.add_api_route("/frases-clinicas", frases.listar_frases_clinicas_atendimento, methods=["GET"])
+router.add_api_route(
+    "/frases-clinicas",
+    frases.criar_frase_clinica_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/frases-clinicas/{phrase_id}",
+    frases.atualizar_frase_clinica_atendimento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/frases-clinicas/{phrase_id}",
+    frases.desativar_frase_clinica_atendimento,
+    methods=["DELETE"],
+)
+router.add_api_route(
+    "/frases-clinicas/{phrase_id}/restaurar",
+    frases.restaurar_frase_clinica_atendimento,
+    methods=["POST"],
+)
+router.add_api_route(
+    "/documentos/templates",
+    documentos.listar_templates_documentos_atendimento,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/documentos/templates",
+    documentos.criar_template_documento_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/documentos/templates/{template_id}",
+    documentos.atualizar_template_documento_atendimento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/documentos/templates/{template_id}",
+    documentos.desativar_template_documento_atendimento,
+    methods=["DELETE"],
+)
+router.add_api_route(
+    "/documentos/templates/{template_id}/restaurar",
+    documentos.restaurar_template_documento_atendimento,
+    methods=["POST"],
+)
+router.add_api_route(
+    "/{atendimento_id}/historico-edicoes",
+    consultas.obter_historico_edicoes_atendimento,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos",
+    documentos.listar_documentos_atendimento,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos",
+    documentos.criar_documento_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos/{documento_id}",
+    documentos.atualizar_documento_atendimento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos/{documento_id}",
+    documentos.excluir_documento_atendimento,
+    methods=["DELETE"],
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos/{documento_id}/restaurar",
+    documentos.restaurar_documento_atendimento,
+    methods=["POST"],
+)
+router.add_api_route("/contexto", consultas.obter_contexto_agendamento, methods=["GET"])
+router.add_api_route("/{atendimento_id}", consultas.obter_atendimento, methods=["GET"])
+router.add_api_route(
+    "/{atendimento_id}/prescricao/pdf",
+    pdf_prescricoes.gerar_pdf_prescricao,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/prescricoes/{prescricao_id}/pdf",
+    pdf_prescricoes.gerar_pdf_prescricao_por_id,
+    methods=["GET"],
+)
+router.add_api_route("/prescricao/preview", pdf_prescricoes.preview_pdf_prescricao, methods=["POST"])
+router.add_api_route(
+    "/{atendimento_id}/exames/pdf",
+    pdf_exames.gerar_pdf_solicitacao_exames,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/documentos/{documento_id}/pdf",
+    pdf_documentos.gerar_pdf_documento_atendimento,
+    methods=["GET"],
+)
+router.add_api_route(
+    "",
+    prontuario.criar_atendimento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route("/{atendimento_id}", prontuario.atualizar_atendimento, methods=["PUT"])
+router.add_api_route(
+    "/{atendimento_id}/finalizar",
+    finalizacao.finalizar_atendimento,
+    methods=["POST"],
+)
+router.add_api_route("/{atendimento_id}", finalizacao.excluir_atendimento, methods=["DELETE"])
+router.add_api_route("/medicamentos/banco", medicamentos.listar_medicamentos, methods=["GET"])
+router.add_api_route(
+    "/medicamentos/banco",
+    medicamentos.criar_medicamento,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/medicamentos/banco/{medicamento_id}",
+    medicamentos.atualizar_medicamento,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/medicamentos/banco/{medicamento_id}",
+    medicamentos.desativar_medicamento,
+    methods=["DELETE"],
+)
+router.add_api_route("/{atendimento_id}/evolucoes", adendos.listar_evolucoes, methods=["GET"])
+router.add_api_route(
+    "/{atendimento_id}/evolucoes",
+    adendos.criar_evolucao,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route("/{atendimento_id}/adendos", adendos.listar_adendos, methods=["GET"])
+router.add_api_route(
+    "/{atendimento_id}/adendos",
+    adendos.criar_adendo,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/{atendimento_id}/prescricoes",
+    prescricoes.criar_prescricao_complementar,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/{atendimento_id}/prescricoes/{prescricao_id}",
+    prescricoes.atualizar_prescricao,
+    methods=["PUT"],
+)
+router.add_api_route(
+    "/upload-metrics/dedupe",
+    metricas_upload.consultar_metricas_upload_dedupe,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/upload-metrics/dedupe/cleanup",
+    metricas_upload.executar_cleanup_upload_dedupe_metricas,
+    methods=["POST"],
+)
+router.add_api_route(
+    "/upload-metrics/dedupe/cleanup/status",
+    metricas_upload.consultar_status_cleanup_upload_dedupe_metricas,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/exames/{exame_id}/portal/liberar",
+    portal_exames.liberar_exame_no_portal,
+    methods=["POST"],
+)
+router.add_api_route(
+    "/exames/{exame_id}/portal/revogar",
+    portal_exames.revogar_liberacao_exame_no_portal,
+    methods=["POST"],
+)
+router.add_api_route("/{atendimento_id}/anexos", anexos.listar_anexos, methods=["GET"])
+router.add_api_route(
+    "/{atendimento_id}/anexos",
+    anexos.criar_anexo,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route(
+    "/{atendimento_id}/anexos/upload",
+    anexos.upload_anexo,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route("/anexos/{anexo_id}/arquivo", anexos.baixar_arquivo_anexo, methods=["GET"])
+router.add_api_route("/anexos/{anexo_id}", anexos.excluir_anexo, methods=["DELETE"])
+router.add_api_route(
+    "/paciente/{paciente_id}/alertas",
+    alertas.listar_alertas_paciente,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/paciente/{paciente_id}/alertas",
+    alertas.criar_alerta,
+    methods=["POST"],
+    status_code=status.HTTP_201_CREATED,
+)
+router.add_api_route("/alertas/{alerta_id}", alertas.atualizar_alerta, methods=["PUT"])
+router.add_api_route("/alertas/{alerta_id}", alertas.desativar_alerta, methods=["DELETE"])
+router.add_api_route(
+    "/paciente/{paciente_id}/historico",
+    historico.historico_paciente,
+    methods=["GET"],
+)
+router.add_api_route("/paciente/{paciente_id}/timeline", historico.timeline_paciente, methods=["GET"])

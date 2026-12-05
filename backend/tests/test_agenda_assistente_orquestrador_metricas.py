@@ -162,11 +162,11 @@ class AgendaAssistenteOrquestradorTest(unittest.TestCase):
             return mapa[str(payload.data)]
 
         with self._session_factory() as db, patch.object(
-            agenda, "sugerir_agendamento_proximo", return_value=proximidade_mock
+            agenda.proximidade, "sugerir_agendamento_proximo", return_value=proximidade_mock
         ), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=_mock_panorama
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_panorama
         ) as mocked_panorama, patch.object(
-            agenda, "_registrar_evento_funil_assistente", return_value=None
+            agenda.auditoria, "_registrar_evento_funil_assistente", return_value=None
         ):
             resposta = agenda.orquestrar_ofertas_assistente(
                 payload=payload,
@@ -215,11 +215,11 @@ class AgendaAssistenteOrquestradorTest(unittest.TestCase):
             return mapa[str(payload.data)]
 
         with self._session_factory() as db, patch.object(
-            agenda, "sugerir_agendamento_proximo", return_value=proximidade_mock
+            agenda.proximidade, "sugerir_agendamento_proximo", return_value=proximidade_mock
         ), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=_mock_panorama
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_panorama
         ) as mocked_panorama, patch.object(
-            agenda, "_registrar_evento_funil_assistente", return_value=None
+            agenda.auditoria, "_registrar_evento_funil_assistente", return_value=None
         ):
             resposta = agenda.orquestrar_ofertas_assistente(
                 payload=payload,
@@ -268,11 +268,11 @@ class AgendaAssistenteOrquestradorTest(unittest.TestCase):
             return mapa[str(payload.data)]
 
         with self._session_factory() as db, patch.object(
-            agenda, "sugerir_agendamento_proximo", return_value=proximidade_mock
+            agenda.proximidade, "sugerir_agendamento_proximo", return_value=proximidade_mock
         ), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=_mock_panorama
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_panorama
         ) as mocked_panorama, patch.object(
-            agenda, "_registrar_evento_funil_assistente", return_value=None
+            agenda.auditoria, "_registrar_evento_funil_assistente", return_value=None
         ):
             resposta = agenda.orquestrar_ofertas_assistente(
                 payload=payload,
@@ -327,11 +327,11 @@ class AgendaAssistenteOrquestradorTest(unittest.TestCase):
             )
 
         with self._session_factory() as db, patch.object(
-            agenda, "sugerir_agendamento_proximo", return_value=proximidade_mock
+            agenda.proximidade, "sugerir_agendamento_proximo", return_value=proximidade_mock
         ), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=_mock_panorama
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_panorama
         ) as mocked_panorama, patch.object(
-            agenda, "_registrar_evento_funil_assistente", return_value=None
+            agenda.auditoria, "_registrar_evento_funil_assistente", return_value=None
         ):
             resposta = agenda.orquestrar_ofertas_assistente(
                 payload=payload,
@@ -394,11 +394,11 @@ class AgendaAssistenteOrquestradorTest(unittest.TestCase):
             )
 
         with self._session_factory() as db, patch.object(
-            agenda, "sugerir_agendamento_proximo", return_value=proximidade_mock
+            agenda.proximidade, "sugerir_agendamento_proximo", return_value=proximidade_mock
         ), patch.object(
-            agenda, "sugerir_horarios_agenda", side_effect=_mock_panorama
+            agenda.sugestoes, "sugerir_horarios_agenda", side_effect=_mock_panorama
         ) as mocked_panorama, patch.object(
-            agenda, "_registrar_evento_funil_assistente", return_value=None
+            agenda.auditoria, "_registrar_evento_funil_assistente", return_value=None
         ):
             resposta = agenda.orquestrar_ofertas_assistente(
                 payload=payload,

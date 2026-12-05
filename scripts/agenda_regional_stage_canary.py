@@ -32,7 +32,13 @@ def run_checks(engine) -> dict:
     from fastapi import FastAPI, HTTPException
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker
-    from app.api.v1.endpoints import agenda
+    from app.api.v1.endpoints.agenda import (
+        constantes, disponibilidade, horarios, modelos,
+        primeira_saida, sugestoes, validacao_deslocamento,
+    )
+    from app.api.v1.endpoints.agenda.rotas import router
+    from app.core.security import get_current_user
+    from app.db.database import get_db
     from app.models.agendamento import Agendamento
     from app.models.agenda_bloqueio import AgendaBloqueio
     from app.models.clinica import Clinica
@@ -52,7 +58,7 @@ def run_checks(engine) -> dict:
     sessions = sessionmaker(bind=engine, autoflush=False)
     actor = SimpleNamespace(id=1, nome="Stage QA", tem_papel=lambda _: True)
     checks: dict[str, bool] = {}
-    local = agenda.LOCAL_TZ
+    local = constantes.LOCAL_TZ
     friday = "2026-10-23"
     fixed_now = datetime(2026, 10, 22, 12, tzinfo=local)
 
@@ -135,31 +141,31 @@ def run_checks(engine) -> dict:
     with ExitStack() as stack:
         # Cost policy reads must use the same disposable database too.
         stack.enter_context(patch.object(google_maps_cost_control.database, "engine", engine))
-        stack.enter_context(patch.object(agenda, "datetime", FrozenDateTime))
+        stack.enter_context(patch.object(horarios, "datetime", FrozenDateTime))
         for module, name in ((logistica_service, "urlopen"), (logistica_service, "_http_get_json"),
                              (logistica_service, "_http_post_json"), (geocoding_service, "urlopen"),
-                             (agenda, "geocodificar_endereco_google")):
+                             (primeira_saida, "geocodificar_endereco_google")):
             stack.enter_context(patch.object(module, name, side_effect=forbidden))
         # First departure has its own independent rule; its synthetic 50 min
         # is never inserted in the list of appointment-to-appointment legs.
-        departure = stack.enter_context(patch.object(agenda, "_obter_deslocamento_primeira_saida",
+        departure = stack.enter_context(patch.object(primeira_saida, "_obter_deslocamento_primeira_saida",
                                            return_value=(50, "google_routes_api_cache")))
 
         def suggestions(db, name):
-            return agenda.sugerir_horarios_agenda(agenda.SugestaoHorarioPayload(
+            return sugestoes.sugerir_horarios_agenda(modelos.SugestaoHorarioPayload(
                 data=friday, clinica_id=ids[name], duracao_minutos=30,
                 intervalo_minutos=5, limite=50, preferencia={"hora_inicio": "09:30"}),
                 db=db, current_user=actor)
 
         def validate(db, name, time):
-            return agenda.validar_oferta_assistente_agenda(agenda.ValidarOfertaAssistentePayload(
+            return sugestoes.validar_oferta_assistente_agenda(modelos.ValidarOfertaAssistentePayload(
                 inicio=f"{friday} {time}", clinica_id=ids[name], duracao_minutos=30),
                 db=db, current_user=actor)
 
         def assert_writer(db, name, time, expected):
             candidate = appointment(name, time)
             try:
-                agenda._validar_deslocamento_agendamento(db, candidate)
+                validacao_deslocamento._validar_deslocamento_agendamento(db, candidate)
                 passed = True
             except HTTPException as error:
                 if error.status_code != 409:
@@ -174,7 +180,7 @@ def run_checks(engine) -> dict:
             rules["route_policy"]["regional_transition_enabled"] = True
             cfg.agenda_rota_regras = json.dumps(rules)
             db.commit()
-            active = agenda._listar_agendamentos_ativos_do_dia(db, friday)
+            active = disponibilidade._listar_agendamentos_ativos_do_dia(db, friday)
             assert len(active) == 1 and active[0]["clinica_id"] == ids["Zoomare"]
             checks["cancelled_celeiro_is_not_a_neighbour_or_a_quota_leg"] = True
 
@@ -199,7 +205,7 @@ def run_checks(engine) -> dict:
             assert_writer(db, "Boundary 51", "12:00", False)
             checks["offer_and_writer_enforce_50_minutes_plus_15_total_margin"] = True
 
-            agenda._validar_deslocamento_agendamento(db, db.get(Agendamento, zoomare_id),
+            validacao_deslocamento._validar_deslocamento_agendamento(db, db.get(Agendamento, zoomare_id),
                                                     agendamento_id_excluir=zoomare_id)
             assert departure.called
             assert_writer(db, "Uninassau", "10:30", True)
@@ -218,8 +224,8 @@ def run_checks(engine) -> dict:
 
             from app.services import agenda_day_opportunities
             with (patch.object(agenda_day_opportunities, "datetime", FrozenDateTime),
-                  patch.object(agenda, "_avaliar_primeira_saida", side_effect=forbidden)):
-                opportunities = agenda.listar_oportunidades_dia(agenda.OportunidadesDiaPayload(
+                  patch.object(primeira_saida, "_avaliar_primeira_saida", side_effect=forbidden)):
+                opportunities = sugestoes.listar_oportunidades_dia(modelos.OportunidadesDiaPayload(
                     data=friday, limite=20), db=db, current_user=actor)
             recurrent = [item for item in opportunities["items"]
                          if item.get("clinica_id") in {ids["Vet World"], ids["Animal Care"],
@@ -248,16 +254,16 @@ def run_checks(engine) -> dict:
             row.hora = "23:30"
             db.commit()
             app = FastAPI()
-            app.include_router(agenda.router, prefix="/api/v1/agenda")
+            app.include_router(router, prefix="/api/v1/agenda")
 
             def isolated_request_db():
                 with sessions() as request_db:
                     yield request_db
 
-            app.dependency_overrides[agenda.get_db] = isolated_request_db
-            app.dependency_overrides[agenda.get_current_user] = lambda: actor
+            app.dependency_overrides[get_db] = isolated_request_db
+            app.dependency_overrides[get_current_user] = lambda: actor
             with (patch.object(agenda_day_opportunities, "datetime", FrozenDateTime),
-                  patch.object(agenda, "_avaliar_primeira_saida", side_effect=forbidden),
+                  patch.object(primeira_saida, "_avaliar_primeira_saida", side_effect=forbidden),
                   TestClient(app) as client):
                 response = client.post("/api/v1/agenda/oportunidades-dia", json={"data": friday})
             assert response.status_code == 200
@@ -292,8 +298,8 @@ def run_checks(engine) -> dict:
 
             def cached_opportunities():
                 with (patch.object(agenda_day_opportunities, "datetime", FrozenDateTime),
-                      patch.object(agenda, "_avaliar_primeira_saida", side_effect=forbidden)):
-                    response = agenda.listar_oportunidades_dia(agenda.OportunidadesDiaPayload(
+                      patch.object(primeira_saida, "_avaliar_primeira_saida", side_effect=forbidden)):
+                    response = sugestoes.listar_oportunidades_dia(modelos.OportunidadesDiaPayload(
                         data=friday, limite=20), db=db, current_user=actor)
                 assert response["consultas_google"] == 0
                 return {item["clinica_id"]: item for item in response["items"]}

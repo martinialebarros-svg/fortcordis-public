@@ -18,6 +18,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "agenda-origem-domiciliar-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -166,10 +167,10 @@ class AgendaOrigemDomiciliarTest(unittest.TestCase):
                 observacoes="teste domiciliar com georef",
             )
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ), patch.object(
-                agenda, "_validar_deslocamento_agendamento", return_value=None
+                agenda.validacao_deslocamento, "_validar_deslocamento_agendamento", return_value=None
             ):
                 resposta = agenda.criar_agendamento(
                     agendamento=payload,
@@ -248,12 +249,12 @@ class AgendaOrigemDomiciliarTest(unittest.TestCase):
             db.commit()
             db.refresh(agendamento)
 
-            with patch.object(agenda, "registrar_auditoria", return_value=None), patch.object(
-                agenda, "_notificar_agenda_update", return_value=None
+            with patch.object(auditoria_service, "registrar_auditoria", return_value=None), patch.object(
+                agenda.realtime, "_notificar_agenda_update", return_value=None
             ), patch.object(
-                agenda, "send_financeiro_push_notification", return_value={"sent": 0, "failed": 0}
+                agenda.transicoes, "send_financeiro_push_notification", return_value={"sent": 0, "failed": 0}
             ), patch.object(
-                agenda, "schedule_pending_os_payment_reminder", return_value=None
+                agenda.transicoes, "schedule_pending_os_payment_reminder", return_value=None
             ):
                 resposta = agenda.atualizar_status(
                     agendamento_id=agendamento.id,

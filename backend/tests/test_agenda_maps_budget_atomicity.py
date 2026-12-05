@@ -19,6 +19,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "agenda-budget-atomicity-synthetic-secret-123456")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.assistente_ia import AssistenteIAAcaoPendente
@@ -89,8 +90,8 @@ class AgendaMapsBudgetAtomicityTest(unittest.TestCase):
         for patcher in (
             patch.object(logistica_service.settings, "GOOGLE_MAPS_API_KEY", "synthetic-key"),
             patch.object(logistica_service.settings, "LOGISTICA_ALLOW_LIVE_GOOGLE_LOOKUPS_ON_READ", True),
-            patch.object(agenda, "registrar_auditoria"),
-            patch.object(agenda, "_notificar_agenda_update"),
+            patch.object(auditoria_service, "registrar_auditoria"),
+            patch.object(agenda.realtime, "_notificar_agenda_update"),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -217,7 +218,7 @@ class AgendaMapsBudgetAtomicityTest(unittest.TestCase):
             ctx = assistente_ia_tools.AssistenteIAToolContext(
                 db=db, current_user=SimpleNamespace(id=1), conversa=SimpleNamespace(id="synthetic-conversation"),
             )
-            with patch.object(agenda, "sugerir_horarios_agenda", side_effect=GoogleMapsCostBlocked("month_limit")) as search:
+            with patch.object(agenda.sugestoes, "sugerir_horarios_agenda", side_effect=GoogleMapsCostBlocked("month_limit")) as search:
                 with self.assertRaises(GoogleMapsCostBlocked):
                     assistente_ia_tools.verificar_disponibilidade(
                         ctx, clinica="Clínica sintética 1", servico="Serviço sintético",

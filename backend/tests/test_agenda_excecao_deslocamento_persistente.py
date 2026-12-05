@@ -26,6 +26,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "agenda-excecao-deslocamento-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import agenda
 from app.models.agendamento import Agendamento
 from app.models.clinica import Clinica
@@ -150,15 +151,15 @@ class AgendaExcecaoDeslocamentoPersistenteTest(unittest.TestCase):
 
     def _patch_rota(self):
         return patch.object(
-            agenda,
+            agenda.destinos,
             "_obter_duracao_deslocamento_operacional",
             return_value=(DESLOCAMENTO_CONFLITANTE_MIN, "mock"),
         )
 
     def _patch_efeitos_colaterais(self):
         return (
-            patch.object(agenda, "registrar_auditoria", return_value=None),
-            patch.object(agenda, "_notificar_agenda_update", return_value=None),
+            patch.object(auditoria_service, "registrar_auditoria", return_value=None),
+            patch.object(agenda.realtime, "_notificar_agenda_update", return_value=None),
         )
 
     # ------------------------------------------------------------------

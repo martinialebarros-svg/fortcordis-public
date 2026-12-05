@@ -20,6 +20,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./fortcordis.db")
 os.environ.setdefault("SECRET_KEY", "atendimento-delete-guard-test-secret-key-1234567890")
 
+from app.services import auditoria_service
 from app.api.v1.endpoints import atendimento
 from app.api.v1.endpoints import ordens_servico as ordens_servico_module
 from app.models.agendamento import Agendamento
@@ -175,7 +176,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
     def test_delete_concluido_sem_confirmacao_retorna_409_e_nao_apaga(self) -> None:
         registro, agendamento, ordem_servico = self._seed_vinculado()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             with self.assertRaises(HTTPException) as ctx:
                 atendimento.excluir_atendimento(
                     registro.id,
@@ -202,7 +203,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         registro, agendamento, ordem_servico = self._seed_vinculado()
         registro_id, agendamento_id, ordem_servico_id = registro.id, agendamento.id, ordem_servico.id
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             resposta = atendimento.excluir_atendimento(
                 registro_id,
                 self.request,
@@ -227,7 +228,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         registro = self._seed_avulso()
         registro_id = registro.id
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             resposta = atendimento.excluir_atendimento(
                 registro_id,
                 self.request,
@@ -245,7 +246,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         registro = self._seed_avulso(atendimento_status="Em atendimento")
         registro_id = registro.id
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             resposta = atendimento.excluir_atendimento(
                 registro_id,
                 self.request,
@@ -281,7 +282,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         )
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             atendimento.excluir_atendimento(
                 registro_id,
                 self.request,
@@ -313,7 +314,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         self.db.add(exame)
         self.db.commit()
 
-        with patch.object(atendimento, "registrar_auditoria") as auditoria_mock:
+        with patch.object(auditoria_service, "registrar_auditoria") as auditoria_mock:
             with self.assertRaises(HTTPException) as ctx:
                 atendimento.excluir_atendimento(
                     registro_id,
@@ -330,7 +331,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         self.assertIsNotNone(self.db.query(AtendimentoClinico).filter_by(id=registro_id).first())
         self.assertIsNotNone(self.db.query(Exame).filter_by(id=exame.id).first())
 
-        with patch.object(atendimento, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"):
             resposta = atendimento.excluir_atendimento(
                 registro_id,
                 self.request,
@@ -362,7 +363,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
         self.db.commit()
         transacao_id = transacao.id
 
-        with patch.object(atendimento, "registrar_auditoria"), patch.object(
+        with patch.object(auditoria_service, "registrar_auditoria"), patch.object(
             ordens_servico_module, "registrar_auditoria"
         ):
             resposta = atendimento.excluir_atendimento(
@@ -394,7 +395,7 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
             concorrente.commit()
         # O objeto carregado na sessao da exclusao ainda esta desatualizado.
         self.assertEqual(ordem.status, "Pendente")
-        with patch.object(atendimento, "registrar_auditoria"), patch.object(ordens_servico_module, "registrar_auditoria"):
+        with patch.object(auditoria_service, "registrar_auditoria"), patch.object(ordens_servico_module, "registrar_auditoria"):
             atendimento.excluir_atendimento(
                 registro_id, self.request, confirmar_exclusao=True, db=self.db, current_user=self.user,
             )
@@ -424,9 +425,9 @@ class AtendimentoDeleteGuardTest(unittest.TestCase):
             return result
 
         with (
-            patch.object(atendimento, "registrar_auditoria"),
+            patch.object(auditoria_service, "registrar_auditoria"),
             patch.object(ordens_servico_module, "registrar_auditoria"),
-            patch.object(atendimento, "desfazer_recebimento_ordem", side_effect=desfazer_e_receber_novamente),
+            patch.object(atendimento.finalizacao, "desfazer_recebimento_ordem", side_effect=desfazer_e_receber_novamente),
         ):
             with self.assertRaises(HTTPException) as raised:
                 atendimento.excluir_atendimento(

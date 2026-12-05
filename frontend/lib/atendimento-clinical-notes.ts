@@ -78,7 +78,7 @@ export interface ClinicalQuickSummary {
 
 // Mesmos 3 grupos (logica OR) exigidos por `_calcular_pendencias_documentacao`
 // no backend para permitir a primeira conclusao do atendimento - mantidos em
-// sincronia manual com `backend/app/api/v1/endpoints/atendimento.py`.
+// sincronia manual com `backend/app/api/v1/endpoints/atendimento/conclusao.py`.
 const GRUPOS_COBERTURA_MINIMA: Array<{ label: string; keys: ClinicalFieldKey[] }> = [
   { label: "Queixa principal", keys: ["queixa_principal"] },
   { label: "Anamnese, exame fisico ou dados clinicos", keys: ["anamnese", "exame_fisico", "dados_clinicos"] },

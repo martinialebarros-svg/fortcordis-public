@@ -115,7 +115,7 @@ def iniciar(db, request, user):
     row=obter(db,request.pedido_whatsapp_id,user,lock=True)
     if row.agendamento_id:
         previous=db.get(Agendamento,row.agendamento_id)
-        from app.api.v1.endpoints.agenda import _coerce_datetime
+        from app.api.v1.endpoints.agenda.horarios import _coerce_datetime
         same=previous and all(getattr(previous,k)==getattr(request,k) for k in ('paciente_id','tutor_id','clinica_id','servico_id')) and _coerce_datetime(previous.inicio)==_coerce_datetime(request.inicio)
         if not same or previous.status not in ('Agendado','Confirmado'):
             raise HTTPException(409, 'Este pedido já tem agendamento. Consulte a agenda para alterações.')

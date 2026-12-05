@@ -109,7 +109,7 @@ def test_edicoes_concorrentes_encadeiam_historico_sem_reabrir_nem_alterar_os(alv
 
         # O teste exercita lock, mutacao, auditoria e commit reais. Somente a
         # montagem da resposta, que consulta outros modulos, e isolada.
-        with patch.object(api, "_montar_detalhe_atendimento", side_effect=lambda db, item: {"id": item.id}):
+        with patch.object(api.consultas, "_montar_detalhe_atendimento", side_effect=lambda db, item: {"id": item.id}):
             with ThreadPoolExecutor(max_workers=2) as executor:
                 resultados = list(executor.map(editar, [1, 2]))
         assert len(resultados) == 2

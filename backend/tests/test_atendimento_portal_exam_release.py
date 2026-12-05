@@ -107,7 +107,7 @@ class AtendimentoPortalExamReleaseTest(unittest.TestCase):
 
             # A auditoria abre sessao propria contra o banco real; manter o teste
             # hermetico ao banco temporario.
-            with patch.object(atendimento, "_auditar_transicao_exame_portal") as auditoria_mock:
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal") as auditoria_mock:
                 payload = atendimento.liberar_exame_no_portal(
                     exame_id=exame.id,
                     db=db,
@@ -162,7 +162,7 @@ class AtendimentoPortalExamReleaseTest(unittest.TestCase):
             exame.visualizado_portal_em = datetime(2026, 7, 1, 8, 0)
             db.commit()
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 payload = atendimento.liberar_exame_no_portal(
                     exame_id=exame.id,
                     db=db,
@@ -181,7 +181,7 @@ class AtendimentoPortalExamReleaseTest(unittest.TestCase):
         tmpdir, db, engine = self._build_session()
         try:
             _, exame = self._seed_exam(db, tmpdir, tipo_exame="ECG", pdf=True)
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(
                     exame_id=exame.id,
                     db=db,
@@ -191,7 +191,7 @@ class AtendimentoPortalExamReleaseTest(unittest.TestCase):
             exame.visualizado_portal_em = datetime(2026, 7, 2, 9, 0)
             db.commit()
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 payload = atendimento.revogar_liberacao_exame_no_portal(
                     exame_id=exame.id,
                     db=db,

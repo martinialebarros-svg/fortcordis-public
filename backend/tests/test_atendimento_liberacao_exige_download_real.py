@@ -129,7 +129,7 @@ class AtendimentoLiberacaoExigeDownloadRealTest(unittest.TestCase):
             )
             db.commit()
 
-            with patch.object(atendimento, "_auditar_transicao_exame_portal"):
+            with patch.object(atendimento.portal_exames, "_auditar_transicao_exame_portal"):
                 atendimento.liberar_exame_no_portal(
                     exame_id=exame.id,
                     db=db,
