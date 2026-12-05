@@ -1,6 +1,6 @@
 # Verificação da modularização
 
-A base de comparação é `stage` em `26feeb395fd12f4c6c1cd6739809fa822aadb233`. Comparamos a aplicação original com os novos pacotes antes e depois da retirada de `atendimento.py` e `agenda.py`.
+A base da extração inicial é `stage` em `26feeb395fd12f4c6c1cd6739809fa822aadb233`. Comparamos a aplicação original com os novos pacotes antes e depois da retirada de `atendimento.py` e `agenda.py`.
 
 | Critério | Status | Evidência |
 | --- | --- | --- |
@@ -25,3 +25,19 @@ O [mapa dos módulos](modulos.md) descreve as responsabilidades e os imports. O 
 - A importação em processos novos passou para os dois pacotes, o assistente de IA, o portal, os laudos e a aplicação principal. Os dez cenários do canário regional passaram com SQLite e zero chamadas reais ao Google.
 - Conferimos os 330 arquivos de testes de `stage` contra seus identificadores de conteúdo no Git e executamos essa cópia intacta com o backend final. Passaram 3.129 testes e 2.811 subtestes. Com os testes da branch, passaram 3.133 testes e 2.901 subtestes. As duas execuções usaram SQLite e PostgreSQL 16.16. Em cada uma, o teste de lock específico de PostgreSQL foi pulado em SQLite e passou em PostgreSQL.
 - O frontend passou nos 3.235 testes Vitest e nos 23 testes nativos do Node.js 20. Também passaram os 82 testes Python de infraestrutura, os dez scripts de teste em shell e as 27 rotinas do serviço WhatsApp.
+
+## Candidata isolada de produção
+
+A candidata usa a árvore de produção `6c1ae729d0d775876c44580ded125daf2339f8ff` como base e aplica a modularização revisada do PR #93. Sua ancestralidade inclui Stage para permitir a homologação e a promoção Stage→main.
+
+| Critério | Status | Evidência |
+| --- | --- | --- |
+| CA-05 | validado | O diff contra produção tem 121 caminhos dentro do escopo. Os outros 1.481 objetos Git coincidem com produção. Passaram os testes da candidata e os 327 arquivos intactos de testes da base de produção. |
+
+- O OpenAPI integral, as 514 rotas da aplicação e seus registros de dependências coincidem com produção. As 83 rotas dos dois pacotes, os 395 nomes exportados e as 90 assinaturas públicas preservam os contratos verificados. As sete classes de payload são exportadas pelo pacote `agenda` e implementadas em `agenda.modelos`.
+- A suíte da candidata passou em 3.093 testes e 2.843 subtestes. A cópia intacta dos testes de produção passou em 3.089 testes e 2.753 subtestes. Ambas usaram SQLite e PostgreSQL 16.16 em instâncias descartáveis. A parametrização SQLite pula o teste de lock específico de PostgreSQL, executado com sucesso nesse banco.
+- O frontend passou em 3.152 testes Vitest e 23 testes nativos do Node.js 20. Passaram também os 82 testes Python de infraestrutura e os dez cenários do canário regional de agenda, com zero chamadas reais ao Google.
+- O workflow manual `.github/workflows/repair-stage-alias-tls.yml` é a dependência adicional. Sua presença é exigida pelo teste existente `scripts/tests/test_repair_stage_alias_tls.py`.
+- A árvore integrada de Stage foi preservada no GitHub em `preserve/stage-antes-promocao-modularizacao-20261205`, no commit `29d32e95f21def19b77be3cdf5a6f3f65c33a5aa`. A homologação usará temporariamente a candidata. Os trabalhos paralelos poderão ser recompostos a partir dessa referência após a promoção.
+
+Os resultados da instalação em Stage e do CI da promoção serão registrados nos respectivos PRs e workflows, vinculados aos commits efetivamente instalados.
