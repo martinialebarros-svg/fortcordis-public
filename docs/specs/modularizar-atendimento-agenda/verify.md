@@ -41,3 +41,15 @@ A candidata usa a árvore de produção `6c1ae729d0d775876c44580ded125daf2339f8f
 - A árvore integrada de Stage foi preservada no GitHub em `preserve/stage-antes-promocao-modularizacao-20261205`, no commit `29d32e95f21def19b77be3cdf5a6f3f65c33a5aa`. A homologação usará temporariamente a candidata. Os trabalhos paralelos poderão ser recompostos a partir dessa referência após a promoção.
 
 Os resultados da instalação em Stage e do CI da promoção serão registrados nos respectivos PRs e workflows, vinculados aos commits efetivamente instalados.
+
+## Recomposição de Stage após a promoção
+
+O PR #101 foi integrado em produção no commit `5c69f1f32795fad79ad685c9429e059dae8c0105`. A branch de recomposição parte desse commit e recupera os 41 caminhos paralelos da referência remota `preserve/stage-antes-promocao-modularizacao-20261205`.
+
+| Critério | Status | Evidência |
+| --- | --- | --- |
+| CA-06 | validado | A comparação integral por objetos Git confirmou igualdade com `29d32e95f21def19b77be3cdf5a6f3f65c33a5aa`, com diferenças restritas aos três documentos de plano, especificação e verificação desta entrega. O commit de produção é ancestral da branch de recomposição. |
+
+A árvore executável e os testes recompostos coincidem com a versão integrada validada nas seções anteriores, que passou em 3.133 testes de backend e 3.235 testes Vitest. O PR de recomposição e seu deploy de Stage executam as verificações configuradas no repositório sobre a nova revisão.
+
+A candidata isolada já foi homologada pelo workflow `47514744574`, com o commit `1be6fc78b2e2b23f43a3e16e51f2e6a087e0b8ca` instalado, API saudável, estado `ready` e canário autenticado aprovado. A publicação em produção e a recomposição instalada serão acompanhadas nos respectivos workflows e registradas nos PRs.
