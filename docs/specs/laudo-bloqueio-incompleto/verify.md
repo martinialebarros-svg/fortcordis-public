@@ -27,12 +27,6 @@ Revisão adicional do portal: o bloqueio de completude alcança clínica, parcei
 
 A primeira execução geral de Stage bloqueou a instalação em 2.813 testes (61 subcasos com dados fictícios incompletos em dois arquivos). As fixtures de `test_echo_outflow_roundtrip.py` e `test_pdf_laudo_low_weight.py` foram completadas, preservando as verificações de medidas, precisão, peso, idade e origem de aquisição. Os 32 testes dos dois módulos passaram localmente após o ajuste. Nova execução geral obrigatória antes de instalar.
 
-## Homologação instalada e promoção
+## Sincronização do teste de referência
 
-Stage `c488840683d359ce76174f9bef1037ab954eedd8`, workflow [47117143664](https://github.com/martinialebarros-svg/fortcordis-public/actions/runs/47117143664), concluído com sucesso: suíte geral de 2.813 testes (147 condicionais ignorados), suites adicionais em PostgreSQL, lint/build, health/readiness, canário autenticado (5/5; p95 356,25 ms) e ensaio de backup/restauração. O servidor confirmou o HEAD exato; Nginx foi preservado (HTTP/2 desabilitado para esta instalação).
-
-A promoção protegida PR #91 gerou main `fbd6031140c6dec91808269b0c63f2280f2b0113`, com árvore idêntica à homologada. A instalação em produção é acompanhada no workflow 47120589792. A árvore integrada desta restauração preserva os trabalhos paralelos e inclui main na ancestralidade. Os resultados finais de produção e da restauração são consolidados nas PRs #91 e de restauração, sem novos commits de código após os testes.
-
-## Backport da sincronização do teste
-
-O hotfix PR #95, main `6c1ae729d0d775876c44580ded125daf2339f8ff`, passou no CI completo e foi preparado para desbloquear a publicação. Este backport preserva a versão ampliada do teste em Stage e troca somente a asserção imediata da consulta por `await waitFor`, com os mesmos argumentos. O código da aplicação e os trabalhos paralelos permanecem intactos; main é incluído na ancestralidade. A instalação é acompanhada pelos workflows e o resultado consolidado nas PRs de publicação/backport.
+Duas execuções independentes sobre a árvore homologada (Frontend CI 47120589842 e quality-gate 47120589792) falharam na mesma asserção imediata de `buscarReferencia`, com parâmetros de espécie diferentes e zero chamadas naquele instante. A asserção passa a usar o `waitFor` já utilizado no arquivo, aguardando exatamente os mesmos argumentos. Nenhuma verificação clínica ou de ausência de escrita é removida. A correção afeta somente teste e documentação; o código da aplicação permanece idêntico ao homologado. Exigir CI completo antes de mesclar e backport imediato para Stage.
