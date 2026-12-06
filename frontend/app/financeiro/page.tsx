@@ -17,9 +17,66 @@ import {
   type FinanceiroLoadOrigin,
 } from "@/lib/financeiro-loading";
 import TransacaoModal from "./TransacaoModal";
+import ReciboPdfPreview from "./componentes/ReciboPdfPreview";
+import ModalEditarOS from "./componentes/ModalEditarOS";
+import ModalAjustarValorOS from "./componentes/ModalAjustarValorOS";
+import ModalCompartilharRecibo from "./componentes/ModalCompartilharRecibo";
+import ModalPreviewRecibo from "./componentes/ModalPreviewRecibo";
+import ModalReceberLoteOS from "./componentes/ModalReceberLoteOS";
+import ModalReceberOS from "./componentes/ModalReceberOS";
+import AbaTransacoes from "./componentes/AbaTransacoes";
+import AbaCobrancas from "./componentes/AbaCobrancas";
+import AbaOrdens from "./componentes/AbaOrdens";
+import {
+  CATEGORIAS_TRANSACAO,
+  MODELO_MENSAGEM_COBRANCA_PADRAO,
+  MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO,
+  MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO,
+  PLACEHOLDERS_MENSAGEM_COBRANCA,
+  PLACEHOLDERS_MENSAGEM_RECIBO,
+} from "./constantes";
+import type {
+  BandeiraCartaoOption,
+  ClinicaOption,
+  CompartilhamentoReciboState,
+  ContatoDestinatario,
+  GrupoCobrancaDestinatario,
+  OrdemServico,
+  PagamentoRecebimentoItem,
+  PreviewReciboState,
+  Resumo,
+  ServicoOption,
+  Transacao,
+} from "./tipos";
+import {
+  abrirDownloadBlob,
+  abrirMailtoComMensagem,
+  abrirWhatsAppComMensagem,
+  compartilharArquivoSeDisponivel,
+  criarIdempotencyKeyWhatsApp,
+  extrairDetalheErroDownload,
+  formatarData,
+  formatarDataArquivo,
+  formatarDataHoraCurta,
+  formatarValor,
+  gerarPagamentoId,
+  gerarRecebimentoId,
+  getCategoriaNome,
+  getStatusColor,
+  getStatusIcon,
+  hojeLocalISO,
+  montarQueryString,
+  normalizarDataISO,
+  normalizarTelefoneWhatsApp,
+  parseMoneyValue,
+  parseNovoValorFinalOS,
+  statusExibidoOS,
+  toMoneyInput,
+  valorEmAbertoOS,
+} from "./utilitarios";
 import DesfazerRecebimentoModal from "./DesfazerRecebimentoModal";
 import { extractApiErrorMessageSync } from "@/lib/api-error";
-import { calendarDateInput, formatCalendarDate, operationalTodayDateInput } from "@/lib/calendar-date";
+import { formatCalendarDate, operationalTodayDateInput } from "@/lib/calendar-date";
 import {
   FORMA_PAGAMENTO_FALLBACK,
   FORMA_PAGAMENTO_PADRAO,
@@ -31,337 +88,10 @@ import BaixaCredito from "@/components/financeiro/BaixaCredito";
 import { consultarSaldoCreditoCliente } from "@/lib/credito-cliente";
 import { 
   DollarSign, TrendingUp, TrendingDown, Plus, Search, 
-  Calendar, CheckCircle, XCircle, Clock, Edit, Trash2,
+  Calendar, CheckCircle, Edit, Trash2,
   Filter, Download, BarChart3, PieChart, ArrowUpRight, ArrowDownRight,
   ChevronDown, ChevronLeft, ChevronRight, FileText, Receipt, Undo2, MessageCircle, Copy, Mail
 } from "lucide-react";
-
-interface Transacao {
-  id: number;
-  tipo: "entrada" | "saida";
-  categoria: string;
-  descricao: string;
-  valor: number;
-  valor_final: number;
-  desconto: number;
-  status: string;
-  forma_pagamento: string;
-  data_transacao: string;
-  data_vencimento: string;
-  paciente_nome?: string;
-  parcelas?: number;
-  parcela_atual?: number;
-}
-
-interface OrdemServico {
-  id: number;
-  numero_os: string;
-  agendamento_id?: number | null;
-  laudo_id?: number | null;
-  paciente_id?: number | null;
-  clinica_id?: number | null;
-  responsavel_pagamento_tipo?: "clinica" | "veterinario" | string | null;
-  responsavel_pagamento_id?: number | null;
-  responsavel_pagamento_nome?: string | null;
-  servico_id?: number | null;
-  origem_atendimento?: "clinica_parceira" | "domiciliar" | string | null;
-  paciente: string;
-  tutor_id?: number | null;
-  tutor?: string;
-  tutor_telefone?: string | null;
-  tutor_whatsapp?: string | null;
-  tutor_email?: string | null;
-  clinica: string;
-  clinica_telefone?: string | null;
-  clinica_email?: string | null;
-  destinatario_tipo?: "clinica" | "tutor" | string | null;
-  destinatario_nome?: string | null;
-  destinatario_telefone?: string | null;
-  destinatario_email?: string | null;
-  servico: string;
-  data_atendimento: string;
-  tipo_horario: string;
-  valor_servico: number;
-  desconto: number;
-  valor_final: number;
-  valor_recebido?: number;
-  valor_em_aberto?: number;
-  recebimento_parcial?: boolean;
-  status: string;
-  observacoes?: string | null;
-  created_at: string;
-}
-
-interface PagamentoRecebimentoItem {
-  id: string;
-  forma_codigo: string;
-  valor: string;
-}
-
-const valorEmAbertoOS = (os: OrdemServico): number => {
-  const saldo = os.valor_em_aberto;
-  return Number(Number(saldo ?? os.valor_final ?? 0).toFixed(2));
-};
-
-const statusExibidoOS = (os: OrdemServico): string =>
-  os.status === "Pendente" && Number(os.valor_recebido || 0) > 0 ? "Parcial" : os.status;
-
-interface ClinicaOption {
-  id: number;
-  nome: string;
-  telefone?: string | null;
-  email?: string | null;
-}
-
-interface BandeiraCartaoOption {
-  id: number;
-  nome: string;
-  codigo: string;
-  ativo: boolean;
-}
-
-interface ServicoOption {
-  id: number;
-  nome: string;
-}
-
-const CATEGORIAS_TRANSACAO = [
-  { id: "consulta", nome: "Consulta" },
-  { id: "exame", nome: "Exame" },
-  { id: "cirurgia", nome: "Cirurgia" },
-  { id: "medicamento", nome: "Medicamento" },
-  { id: "banho_tosa", nome: "Banho e Tosa" },
-  { id: "produto", nome: "Produto" },
-  { id: "salario", nome: "Salario" },
-  { id: "aluguel", nome: "Aluguel" },
-  { id: "fornecedor", nome: "Fornecedor" },
-  { id: "imposto", nome: "Imposto" },
-  { id: "manutencao", nome: "Manutencao" },
-  { id: "marketing", nome: "Marketing" },
-  { id: "outros", nome: "Outros" },
-];
-
-const MODELO_MENSAGEM_COBRANCA_PADRAO = [
-  "Ola, {{destinatario}}.",
-  "Segue resumo das ordens de servico pendentes ate {{data}}:",
-  "",
-  "{{lista_os}}",
-  "",
-  "Total pendente: {{total_pendente}}.",
-  "Favor confirmar a previsao de pagamento. Obrigado!",
-].join("\n");
-
-const MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO = [
-  "Ola, segue o recibo da OS {{os_numero}}.",
-  "Paciente: {{paciente}}.",
-  "Destinatario: {{destinatario}}.",
-  "Valor recebido: {{valor_recebido}}.",
-  "Data de emissao: {{data}}.",
-  "",
-  "PDF em anexo.",
-].join("\n");
-
-const MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO = [
-  "Ola, segue o recibo consolidado das ordens de servico recebidas.",
-  "Destinatario: {{destinatario}}.",
-  "Quantidade de OS: {{quantidade_os}}.",
-  "Total recebido: {{total_recebido}}.",
-  "Data de emissao: {{data}}.",
-  "",
-  "{{lista_os}}",
-  "",
-  "PDF em anexo.",
-].join("\n");
-
-const PLACEHOLDERS_MENSAGEM_COBRANCA = [
-  { label: "Destinatario", valor: "{{destinatario}}" },
-  { label: "Data", valor: "{{data}}" },
-  { label: "Lista OS", valor: "{{lista_os}}" },
-  { label: "Total pendente", valor: "{{total_pendente}}" },
-];
-
-const PLACEHOLDERS_MENSAGEM_RECIBO = [
-  { label: "Destinatario", valor: "{{destinatario}}" },
-  { label: "Data", valor: "{{data}}" },
-  { label: "OS", valor: "{{os_numero}}" },
-  { label: "Paciente", valor: "{{paciente}}" },
-  { label: "Valor", valor: "{{valor_recebido}}" },
-  { label: "Total", valor: "{{total_recebido}}" },
-  { label: "Qtd. OS", valor: "{{quantidade_os}}" },
-  { label: "Lista OS", valor: "{{lista_os}}" },
-];
-
-interface Resumo {
-  entradas: number;
-  saidas: number;
-  saldo: number;
-  a_receber: number;
-  a_pagar: number;
-  pendente_entrada: number;
-  pendente_saida: number;
-  taxas_pagamento: number;
-  creditos_gerados: number;
-}
-
-interface ContatoDestinatario {
-  chave: string;
-  tipo_destinatario: "clinica" | "tutor" | "veterinario";
-  nome_destinatario: string;
-  telefone_destinatario: string;
-  email_destinatario: string;
-  clinica_id?: number | null;
-  tutor_id?: number | null;
-}
-
-interface GrupoCobrancaDestinatario extends ContatoDestinatario {
-  total_pendente: number;
-  quantidade_os: number;
-  quantidade_total: number;
-  ordens: OrdemServico[];
-}
-
-interface CompartilhamentoReciboState {
-  canal: "whatsapp" | "email";
-  ids: number[];
-  agrupar: boolean;
-  mensagem: string;
-  assunto: string;
-  telefone: string;
-  email: string;
-}
-
-interface PreviewReciboState {
-  ids: number[];
-  agrupar: boolean;
-  titulo: string;
-  filename: string;
-  url: string;
-  blob: Blob;
-}
-
-function ReciboPdfPreview({
-  blob,
-  titulo,
-}: {
-  blob: Blob;
-  titulo: string;
-}) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState("");
-  const [quantidadePaginas, setQuantidadePaginas] = useState(0);
-
-  useEffect(() => {
-    let cancelado = false;
-    let documentoPdf: any = null;
-
-    const renderizar = async () => {
-      const container = containerRef.current;
-      if (!container) return;
-
-      container.innerHTML = "";
-      setCarregando(true);
-      setErro("");
-      setQuantidadePaginas(0);
-
-      try {
-        const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
-          import.meta.url
-        ).toString();
-
-        const data = new Uint8Array(await blob.arrayBuffer());
-        const loadingTask = pdfjsLib.getDocument({
-          data,
-          useWorkerFetch: false,
-          isEvalSupported: false,
-        });
-        documentoPdf = await loadingTask.promise;
-
-        if (cancelado) return;
-
-        setQuantidadePaginas(documentoPdf.numPages);
-        const larguraDisponivel = Math.max((container.clientWidth || 0) - 24, 320);
-        const escalaSaida = window.devicePixelRatio || 1;
-
-        for (let paginaAtual = 1; paginaAtual <= documentoPdf.numPages; paginaAtual += 1) {
-          if (cancelado) return;
-
-          const pagina = await documentoPdf.getPage(paginaAtual);
-          const viewportBase = pagina.getViewport({ scale: 1 });
-          const escala = Math.max(0.8, larguraDisponivel / viewportBase.width);
-          const viewport = pagina.getViewport({ scale: escala });
-
-          const wrapper = document.createElement("div");
-          wrapper.className = "mb-4 flex justify-center last:mb-0";
-
-          const canvas = document.createElement("canvas");
-          canvas.className = "bg-white shadow-sm";
-          canvas.width = Math.floor(viewport.width * escalaSaida);
-          canvas.height = Math.floor(viewport.height * escalaSaida);
-          canvas.style.width = `${Math.floor(viewport.width)}px`;
-          canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-          const context = canvas.getContext("2d");
-          if (!context) {
-            throw new Error("Nao foi possivel inicializar o canvas da previa.");
-          }
-
-          wrapper.appendChild(canvas);
-          container.appendChild(wrapper);
-
-          await pagina.render({
-            canvasContext: context,
-            viewport,
-            transform:
-              escalaSaida !== 1 ? [escalaSaida, 0, 0, escalaSaida, 0, 0] : undefined,
-          }).promise;
-        }
-      } catch (err) {
-        console.error("Erro ao renderizar previa do recibo:", err);
-        if (!cancelado) {
-          setErro("A previa inline do PDF nao carregou neste navegador.");
-        }
-      } finally {
-        if (!cancelado) {
-          setCarregando(false);
-        }
-      }
-    };
-
-    renderizar();
-
-    return () => {
-      cancelado = true;
-      if (containerRef.current) {
-        containerRef.current.innerHTML = "";
-      }
-      documentoPdf?.destroy?.();
-    };
-  }, [blob]);
-
-  return (
-    <div className="h-full overflow-auto bg-gray-100 p-3">
-      {carregando && (
-        <div className="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-700">
-          Carregando previa{quantidadePaginas > 0 ? ` (${quantidadePaginas} pagina(s))` : ""}...
-        </div>
-      )}
-      {erro && (
-        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {erro} Abra em nova aba para usar o visualizador nativo do navegador.
-        </div>
-      )}
-      {!carregando && !erro && quantidadePaginas > 1 && (
-        <div className="mb-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600">
-          Exibindo {quantidadePaginas} paginas do arquivo `{titulo}`. Role para ver todas as OS.
-        </div>
-      )}
-      <div ref={containerRef} className="min-h-full" />
-    </div>
-  );
-}
 
 export default function FinanceiroPage() {
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
@@ -637,18 +367,6 @@ export default function FinanceiroPage() {
       ativo = false;
     };
   }, [modalReceberOS]);
-
-  const montarQueryString = (params: Record<string, string | number | undefined>) => {
-    const query = new URLSearchParams();
-    for (const [chave, valor] of Object.entries(params)) {
-      if (valor === undefined || valor === null || valor === "") {
-        continue;
-      }
-      query.set(chave, String(valor));
-    }
-    const encoded = query.toString();
-    return encoded ? `?${encoded}` : "";
-  };
 
   const filtrosRemotosOS = () => ({
     status: filtroStatusOS !== "todos" ? filtroStatusOS : undefined,
@@ -982,48 +700,6 @@ export default function FinanceiroPage() {
     }
   };
 
-  const gerarPagamentoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  const gerarRecebimentoId = () =>
-    globalThis.crypto?.randomUUID?.() || `receb-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-
-  const parseMoneyValue = (value: string): number => {
-    const normalizado = String(value || "").replace(",", ".").trim();
-    const parsed = Number.parseFloat(normalizado);
-    if (!Number.isFinite(parsed)) return 0;
-    return parsed;
-  };
-
-  const toMoneyInput = (value: number): string => {
-    if (!Number.isFinite(value)) return "0.00";
-    return value.toFixed(2);
-  };
-
-  const formatarValor = (valor: number) => {
-    return valor?.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) || 'R$ 0,00';
-  };
-
-  const formatarData = (data: string) => {
-    return formatCalendarDate(data);
-  };
-
-  const formatarDataHoraCurta = (data: string) => {
-    if (!data) return "-";
-    return new Date(data).toLocaleString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
-  const hojeLocalISO = () => {
-    return operationalTodayDateInput();
-  };
-
-  const normalizarDataISO = (valor?: string | null) => {
-    return calendarDateInput(valor);
-  };
-
   const estaNoPeriodo = (valor?: string | null) => {
     if (!filtroDataInicio && !filtroDataFim) return true;
     const data = normalizarDataISO(valor);
@@ -1046,55 +722,6 @@ export default function FinanceiroPage() {
     setFiltroTipoHorarioOS("todos");
     setFiltroDataInicio("");
     setFiltroDataFim("");
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'Pago':
-      case 'Recebido':
-        return <CheckCircle className="w-4 h-4 text-green-500" />;
-      case 'Pendente':
-      case 'Parcial':
-        return <Clock className="w-4 h-4 text-yellow-500" />;
-      case 'Cancelado':
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      default:
-        return <Clock className="w-4 h-4 text-gray-400" />;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Pago':
-      case 'Recebido':
-        return 'bg-green-100 text-green-800';
-      case 'Pendente':
-      case 'Parcial':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'Cancelado':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const getCategoriaNome = (categoria: string) => {
-    const categorias: Record<string, string> = {
-      consulta: "Consulta",
-      exame: "Exame",
-      cirurgia: "Cirurgia",
-      medicamento: "Medicamento",
-      banho_tosa: "Banho e Tosa",
-      produto: "Produto",
-      salario: "Salario",
-      aluguel: "Aluguel",
-      fornecedor: "Fornecedor",
-      imposto: "Imposto",
-      manutencao: "Manutencao",
-      marketing: "Marketing",
-      outros: "Outros",
-    };
-    return categorias[categoria] || categoria;
   };
 
   const getFormaPagamentoNome = (forma: string) => {
@@ -1537,14 +1164,6 @@ export default function FinanceiroPage() {
     } finally {
       if (requestId === ajusteRequestIdRef.current) setCarregandoAjusteOS(false);
     }
-  };
-
-  const parseNovoValorFinalOS = (raw: string): number | null => {
-    const normalizado = raw.trim().replace(",", ".");
-    if (!/^\d+(?:\.\d{1,2})?$/.test(normalizado)) return null;
-    const centavos = Math.round(Number(normalizado) * 100);
-    if (!Number.isSafeInteger(centavos) || centavos <= 0 || centavos > 9_999_999_999) return null;
-    return centavos / 100;
   };
 
   const recarregarOSComGrupoAberto = async () => {
@@ -2094,19 +1713,6 @@ export default function FinanceiroPage() {
 
   const totalPendenteAgrupado = resumoOrdens.valor_pendente;
 
-  const normalizarTelefoneWhatsApp = (telefone: string) => {
-    let digitos = String(telefone || "").replace(/\D/g, "");
-    while (digitos.startsWith("0")) {
-      digitos = digitos.slice(1);
-    }
-    if (!digitos) return "";
-    if (digitos.startsWith("55")) return digitos;
-    if (digitos.length >= 10 && digitos.length <= 11) return `55${digitos}`;
-    return digitos;
-  };
-
-  const formatarDataArquivo = () => operationalTodayDateInput();
-
   const obterContatoCompartilhamento = (ids: number[]) => {
     const selecionadas = ordensServico.filter((os) => ids.includes(os.id));
     const contatosUnicos = Array.from(
@@ -2217,17 +1823,6 @@ export default function FinanceiroPage() {
     }
   };
 
-  const abrirDownloadBlob = (blob: Blob, filename: string) => {
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-  };
-
   const fecharPreviewRecibo = () => {
     setPreviewRecibo((prev) => {
       if (prev?.url) {
@@ -2235,58 +1830,6 @@ export default function FinanceiroPage() {
       }
       return null;
     });
-  };
-
-  const abrirMailtoComMensagem = (email: string, subject: string, body: string) => {
-    const params = new URLSearchParams();
-    params.set("subject", subject);
-    params.set("body", body);
-    const to = email ? email.trim() : "";
-    window.open(`mailto:${to}?${params.toString()}`, "_self");
-  };
-
-  const abrirWhatsAppComMensagem = (telefone: string, mensagem: string) => {
-    const numero = normalizarTelefoneWhatsApp(telefone || "");
-    const destino = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}` : `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
-    window.open(destino, "_blank", "noopener,noreferrer");
-  };
-
-  const compartilharArquivoSeDisponivel = async (blob: Blob, filename: string, title: string, text: string) => {
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-      return false;
-    }
-
-    try {
-      const file = new File([blob], filename, { type: "application/pdf" });
-      const payload = { title, text, files: [file] };
-      if (typeof navigator.canShare === "function" && !navigator.canShare(payload)) {
-        return false;
-      }
-      await navigator.share(payload);
-      return true;
-    } catch (error: any) {
-      if (error?.name === "AbortError") {
-        return true;
-      }
-      return false;
-    }
-  };
-
-  const extrairDetalheErroDownload = async (error: any) => {
-    const payload = error?.response?.data;
-    if (payload instanceof Blob) {
-      try {
-        const texto = await payload.text();
-        const json = JSON.parse(texto);
-        return String(json?.detail || texto || "");
-      } catch {
-        return "";
-      }
-    }
-    if (typeof payload?.detail === "string") {
-      return payload.detail;
-    }
-    return "";
   };
 
   const abrirComposerCompartilhamentoRecibo = async (
@@ -2381,11 +1924,6 @@ export default function FinanceiroPage() {
       textarea.setSelectionRange(novaPosicao, novaPosicao);
     });
   };
-
-  const criarIdempotencyKeyWhatsApp = (prefixo: string, osId: number) =>
-    typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `${prefixo}-${osId}-${Date.now()}`;
 
   const enviarCobrancaWhatsApp = async (grupo: GrupoCobrancaDestinatario) => {
     const ordensPendentes = grupo.ordens.filter((os) => os.status === "Pendente");
@@ -3140,113 +2678,18 @@ export default function FinanceiroPage() {
         </div>
 
         {/* Conteudo - Transacoes */}
-        {abaAtiva === "transacoes" && (
-          <div className="fc-finance-content">
-            <div className="p-5 border-b flex justify-between items-center">
-              <h2 className="text-lg font-semibold text-gray-900">
-                Transacoes 
-                <span className="text-sm font-normal text-gray-500 ml-2">
-                  ({transacoesDesatualizadas ? "—" : totalTransacoes})
-                </span>
-              </h2>
-            </div>
-            
-            {falhasCarregamento.includes("Transacoes") ? (
-              <div role="alert" className="p-8 text-center">
-                <p>Nao foi possivel carregar as transacoes.</p>
-                <button className="fc-finance-secondary" onClick={() => void carregarDados()}>Recarregar transacoes</button>
-              </div>
-            ) : loadingTransacoes || transacoesDesatualizadas ? (
-              <div className="p-8 text-center text-gray-500">Carregando...</div>
-            ) : transacoesFiltradas.length === 0 ? (
-              <div className="p-12 text-center">
-                <DollarSign className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                <p className="text-gray-500">Nenhuma transacao encontrada</p>
-              </div>
-            ) : (
-              <div className="divide-y">
-                {transacoesFiltradas.map((t) => (
-                  <div key={t.id} className="p-4 hover:bg-gray-50">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                      {/* Icon */}
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        t.tipo === 'entrada' ? 'bg-green-100' : 'bg-red-100'
-                      }`}>
-                        {t.tipo === 'entrada' ? (
-                          <ArrowUpRight className="w-5 h-5 text-green-600" />
-                        ) : (
-                          <ArrowDownRight className="w-5 h-5 text-red-600" />
-                        )}
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-gray-900">{t.descricao}</p>
-                          <span className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(t.status)}`}>
-                            {getStatusIcon(t.status)}
-                            <span className="ml-1">{t.status}</span>
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500 mt-1">
-                          <span className="bg-gray-100 px-2 py-0.5 rounded text-xs">
-                            {getCategoriaNome(t.categoria)}
-                          </span>
-                          {t.paciente_nome && <span>- {t.paciente_nome}</span>}
-                          <span>- {formatarData(t.data_transacao)}</span>
-                          <span>- {getFormaPagamentoNome(t.forma_pagamento)}</span>
-                        </div>
-                      </div>
-
-                      {/* Valor e Acoes */}
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <p className={`font-medium ${
-                            t.tipo === 'entrada' ? 'text-green-600' : 'text-red-600'
-                          }`}>
-                            {t.tipo === 'entrada' ? '+' : '-'}{formatarValor(t.valor_final)}
-                          </p>
-                          {(t.desconto || 0) > 0 && (
-                            <p className="text-xs text-gray-400">
-                              Desc: {formatarValor(t.desconto)}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Acoes */}
-                        <div className="flex gap-1">
-                          {t.status === 'Pendente' && (
-                            <button
-                              onClick={() => handlePagar(t.id)}
-                              className="p-1.5 text-green-600 hover:bg-green-50 rounded"
-                              title="Marcar como pago/recebido"
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleEditar(t)}
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                            title="Editar"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleExcluir(t.id)}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded"
-                            title="Excluir"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        {abaAtiva === "transacoes" && <AbaTransacoes
+            transacoesDesatualizadas={transacoesDesatualizadas}
+            totalTransacoes={totalTransacoes}
+            falhasCarregamento={falhasCarregamento}
+            carregarDados={carregarDados}
+            loadingTransacoes={loadingTransacoes}
+            transacoesFiltradas={transacoesFiltradas}
+            getFormaPagamentoNome={getFormaPagamentoNome}
+            handlePagar={handlePagar}
+            handleEditar={handleEditar}
+            handleExcluir={handleExcluir}
+          />}
 
         {abaAtiva === "transacoes" && (
           <nav aria-label="Paginacao de transacoes" className="flex items-center justify-between gap-3 p-4">
@@ -3261,305 +2704,44 @@ export default function FinanceiroPage() {
         )}
 
         {/* Conteudo - Cobrancas */}
-        {abaAtiva === "cobrancas" && (
-          <div className="fc-finance-content">
-            <div className="p-5 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-gray-900">
-                  Cobrancas por Destinatario
-                  <span className="text-sm font-normal text-gray-500 ml-2">
-                    ({totalGrupos})
-                  </span>
-                </h2>
-                <p className="text-xs text-amber-700 mt-1">
-                  Pendencias totais: <span className="font-semibold">{formatarValor(totalPendenteAgrupado)}</span>
-                </p>
-              </div>
-              <button
-                onClick={() => baixarRelatorioPendenciasPDF()}
-                disabled={loadingOrdens || cobrancasDesatualizadas || falhasCarregamento.includes("Cobrancas")}
-                className="inline-flex items-center gap-2 px-3 py-2 text-sm bg-white border border-amber-300 text-amber-800 rounded-lg hover:bg-amber-100"
-              >
-                <Download className="w-4 h-4" />
-                Baixar relatorio pendente (PDF)
-              </button>
-              <button
-                onClick={() => abrirRecebimentoLoteOS(osSelecionadasBaixa)}
-                disabled={osSelecionadasBaixa.length === 0 || loadingOrdens || cobrancasDesatualizadas || validandoSelecao || carregandoGrupo}
-                className="inline-flex items-center gap-2 px-3 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50"
-              >
-                <CheckCircle className="w-4 h-4" />
-                Receber selecionadas
-                {osSelecionadasBaixa.length > 0 ? ` (${osSelecionadasBaixa.length})` : ""}
-              </button>
-            </div>
-
-            <div className="p-4 border-b bg-white">
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-sm font-medium text-gray-700">Mensagem da cobranca (modelo unico)</label>
-                <button
-                  onClick={restaurarModeloMensagem}
-                  className="text-xs text-blue-600 hover:text-blue-700"
-                >
-                  Restaurar padrao
-                </button>
-              </div>
-              <p className="text-xs text-gray-500 mb-2">
-                Campos automaticos: <code>{"{{destinatario}}"}</code> ou <code>________</code> destinatario,{" "}
-                <code>{"{{data}}"}</code>, <code>{"{{lista_os}}"}</code> e <code>{"{{total_pendente}}"}</code>.
-              </p>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {PLACEHOLDERS_MENSAGEM_COBRANCA.map((item) => (
-                  <button
-                    key={item.valor}
-                    type="button"
-                    onClick={() => inserirPlaceholderNoModelo(item.valor)}
-                    className="px-2.5 py-1 text-xs rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                    title={`Inserir ${item.valor}`}
-                  >
-                    {item.label}: <span className="font-mono">{item.valor}</span>
-                  </button>
-                ))}
-              </div>
-              <textarea
-                ref={textareaMensagemRef}
-                rows={6}
-                value={mensagemCobrancaModelo}
-                onChange={(e) => setMensagemCobrancaModelo(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
-              />
-            </div>
-
-            <nav aria-label="Paginacao de cobrancas" className="flex items-center justify-between gap-3 p-4">
-              <button disabled={loadingOrdens || cobrancasDesatualizadas || validandoSelecao || paginaAtualCobrancas === 0}
-                onClick={() => setPaginaCobrancas({ chave: chaveOrdens, numero: paginaAtualCobrancas - 1 })}>Anterior</button>
-              <span>Pagina {paginaAtualCobrancas + 1} de {Math.max(1, Math.ceil(totalGrupos / 50))} — ate 50 destinatarios por pagina</span>
-              <button disabled={loadingOrdens || cobrancasDesatualizadas || validandoSelecao || falhasCarregamento.includes("Cobrancas") || (paginaAtualCobrancas + 1) * 50 >= totalGrupos}
-                onClick={() => setPaginaCobrancas({ chave: chaveOrdens, numero: paginaAtualCobrancas + 1 })}>Proxima</button>
-              <button disabled={loadingOrdens} onClick={() => void recarregarCobrancas()}>Atualizar destinatarios</button>
-            </nav>
-            {falhasCarregamento.includes("Cobrancas") ? <p role="alert" className="p-4 text-red-700">Falha ao carregar destinatarios. Use Atualizar destinatarios para tentar novamente.</p> :
-              loadingOrdens || cobrancasDesatualizadas ? <p className="p-4">Carregando destinatarios...</p> :
-              gruposRemotos.length === 0 ? <p className="p-4">Nenhuma cobranca encontrada para os filtros atuais</p> :
-              <div className="p-4 space-y-2">
-                {gruposRemotos.map((grupo) => {
-                  const expandido = grupoAberto === grupo.chave;
-                  const detalhesId = `cobrancas-detalhes-${grupo.chave.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-                  const grupoDetalhado = gruposCobrancaDestinatario.find(
-                    (detalhe) => detalhe.chave === grupo.chave
-                  );
-                  const ordensPendentes = grupoDetalhado?.ordens.filter(
-                    (os) => os.status === "Pendente"
-                  ) || [];
-
-                  return (
-                    <section
-                      key={grupo.chave}
-                      aria-label={`Cobrancas de ${grupo.nome_destinatario}`}
-                      className="overflow-hidden rounded-lg border border-gray-200 bg-white"
-                    >
-                      <div className="flex items-center justify-between gap-3 p-3">
-                        <span>
-                          {grupo.nome_destinatario} — {grupo.quantidade_os} pendente(s) de {grupo.quantidade_total} OS — {formatarValor(grupo.total_pendente)}
-                        </span>
-                        <button
-                          type="button"
-                          aria-controls={detalhesId}
-                          aria-expanded={expandido}
-                          aria-label={`${expandido ? "Fechar" : "Abrir"} destinatario ${grupo.nome_destinatario}`}
-                          disabled={validandoSelecao}
-                          onClick={() => expandido ? fecharGrupo() : void abrirDetalhesGrupo(grupo)}
-                          className="inline-flex items-center gap-2 text-right text-sm font-medium text-gray-700 hover:text-gray-950 disabled:opacity-50"
-                        >
-                          {expandido ? "Fechar destinatario" : "Abrir destinatario"} {grupo.nome_destinatario}
-                          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expandido ? "rotate-180" : ""}`} />
-                        </button>
-                      </div>
-
-                      {expandido && (
-                        <div id={detalhesId} className="border-t border-amber-200 bg-amber-50/30">
-                          {carregandoGrupo ? (
-                            <p role="status" className="p-4 text-sm text-gray-600">
-                              Carregando as OS pendentes deste destinatario; as acoes aguardam a conferencia.
-                            </p>
-                          ) : erroGrupo ? (
-                            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-700">
-                              <span>{erroGrupo}</span>
-                              <button
-                                type="button"
-                                onClick={() => void abrirDetalhesGrupo(grupo)}
-                                className="rounded-lg border border-red-200 bg-white px-3 py-1.5 font-medium hover:bg-red-50"
-                              >
-                                Tentar novamente
-                              </button>
-                            </div>
-                          ) : grupoDetalhado ? (
-                            <fieldset disabled={validandoSelecao}>
-                              <legend className="sr-only">OS pendentes de {grupo.nome_destinatario}</legend>
-                              <div className="flex flex-col gap-3 border-b border-amber-100 p-4 lg:flex-row lg:items-center lg:justify-between">
-                                <div>
-                                  <p className="text-xs text-gray-500">
-                                    {grupoDetalhado.tipo_destinatario === "veterinario"
-                                      ? "Veterinario parceiro"
-                                      : grupoDetalhado.tipo_destinatario === "tutor"
-                                        ? "Atendimento domiciliar"
-                                        : "Clinica parceira"}
-                                  </p>
-                                  <p className="text-xs text-gray-500">
-                                    Contato: {grupoDetalhado.telefone_destinatario || grupoDetalhado.email_destinatario || "nao informado"}
-                                  </p>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  <button
-                                    onClick={() => abrirRecebimentoLoteOS(ordensPendentes.map((os) => os.id))}
-                                    disabled={ordensPendentes.length === 0}
-                                    className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm text-white hover:bg-emerald-700 disabled:opacity-50"
-                                  >
-                                    <CheckCircle className="h-4 w-4" />
-                                    Receber pendentes
-                                  </button>
-                                  <button
-                                    onClick={() => baixarRelatorioPendenciasPDF(grupoDetalhado)}
-                                    className="flex items-center gap-1 rounded-lg bg-blue-100 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-200"
-                                  >
-                                    <FileText className="h-4 w-4" />
-                                    Baixar PDF
-                                  </button>
-                                  <button
-                                    onClick={() => copiarMensagemCobranca(grupoDetalhado)}
-                                    className="flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-200"
-                                  >
-                                    <Copy className="h-4 w-4" />
-                                    Copiar mensagem
-                                  </button>
-                                  <button
-                                    onClick={() => void enviarCobrancaWhatsApp(grupoDetalhado)}
-                                    disabled={
-                                      enviandoWhatsAppOficialGrupoKey === grupoDetalhado.chave ||
-                                      ordensPendentes.some((os) => enviandoWhatsAppOficialOsId === os.id)
-                                    }
-                                    className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 disabled:opacity-50"
-                                  >
-                                    <MessageCircle className="h-4 w-4" />
-                                    {enviandoWhatsAppOficialGrupoKey === grupoDetalhado.chave ? "Enviando..." : "Enviar FortCordis"}
-                                  </button>
-                                </div>
-                              </div>
-
-                              {ordensPendentes.length === 0 ? (
-                                <p className="p-4 text-sm text-gray-500">Nenhuma OS pendente para este destinatario.</p>
-                              ) : (
-                                <div className="divide-y divide-gray-100 bg-white">
-                                  {ordensPendentes.map((os) => (
-                                    <div key={os.id} id={`os-row-${os.id}`} className={`p-4 ${osHighlightId === os.id ? "bg-amber-50 ring-2 ring-amber-200" : ""}`}>
-                                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-                                        <div className="flex items-center gap-3">
-                                          <input
-                                            type="checkbox"
-                                            checked={osSelecionadasBaixa.includes(os.id)}
-                                            onChange={() => toggleSelecaoBaixaOS(os.id)}
-                                            className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                                            title="Selecionar para baixa em lote"
-                                          />
-                                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100">
-                                            <FileText className="h-5 w-5 text-blue-600" />
-                                          </div>
-                                        </div>
-                                        <div className="min-w-0 flex-1 space-y-2">
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-sm font-semibold text-gray-900">
-                                              {formatarDataHoraCurta(os.data_atendimento)}
-                                            </span>
-                                            <span className={`rounded-full px-2 py-0.5 text-xs ${getStatusColor(statusExibidoOS(os))}`}>
-                                              {getStatusIcon(statusExibidoOS(os))}
-                                              <span className="ml-1">{statusExibidoOS(os)}</span>
-                                            </span>
-                                            <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
-                                              {os.tipo_horario === "plantao" ? "Plantao" : "Comercial"}
-                                            </span>
-                                            <span className="text-xs text-gray-400">OS #{os.numero_os}</span>
-                                          </div>
-                                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
-                                            <span className="font-semibold">{os.paciente || "Paciente nao informado"}</span>
-                                            <span>Tutor: {os.tutor || "Nao informado"}</span>
-                                            <span>Servico: {os.servico || "Nao informado"}</span>
-                                          </div>
-                                          {(os.observacoes || "").trim() && (
-                                            <p className="line-clamp-2 text-xs text-gray-500">Obs: {os.observacoes}</p>
-                                          )}
-                                        </div>
-                                        <div className="flex items-center gap-3 lg:ml-2">
-                                          <div className="min-w-[120px] text-right">
-                                            <p className="font-bold text-gray-900">{formatarValor(valorEmAbertoOS(os))}</p>
-                                            {Number(os.valor_recebido || 0) > 0 && (
-                                              <p className="text-xs text-emerald-700">Recebido: {formatarValor(Number(os.valor_recebido || 0))}</p>
-                                            )}
-                                            {(os.desconto || 0) > 0 && (
-                                              <p className="text-xs text-gray-400">Desc: {formatarValor(os.desconto)}</p>
-                                            )}
-                                          </div>
-                                          <div className="flex flex-wrap justify-end gap-2">
-                                            <button
-                                              onClick={() => handlePagarOS(os)}
-                                              className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700"
-                                            >
-                                              <CheckCircle className="h-4 w-4" />
-                                              Receber
-                                            </button>
-                                            <button
-                                              onClick={() => handleEditarOS(os)}
-                                              disabled={Number(os.valor_recebido || 0) > 0}
-                                              className="flex items-center gap-1 rounded-lg bg-blue-100 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-200"
-                                            >
-                                              <Edit className="h-4 w-4" />
-                                              Editar
-                                            </button>
-                                            <button
-                                              onClick={() => void abrirAjusteValorOS(os)}
-                                              disabled={Number(os.valor_recebido || 0) > 0}
-                                              aria-label={`Ajustar valor da OS ${os.numero_os}`}
-                                              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-200"
-                                            >
-                                              <DollarSign className="h-4 w-4" />
-                                              Ajustar valor
-                                            </button>
-                                            {Number(os.valor_recebido || 0) > 0 && (
-                                              <button
-                                                onClick={() => abrirDesfazerRecebimentoOS(os)}
-                                                className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-200"
-                                                title="Desfazer todos os recebimentos desta OS"
-                                              >
-                                                <Undo2 className="h-4 w-4" />
-                                                Desfazer
-                                              </button>
-                                            )}
-                                            <button
-                                              onClick={() => handleExcluirOS(os)}
-                                              disabled={Number(os.valor_recebido || 0) > 0}
-                                              className="rounded p-1.5 text-red-600 hover:bg-red-50"
-                                              aria-label={`Excluir OS ${os.numero_os}`}
-                                            >
-                                              <Trash2 className="h-4 w-4" />
-                                            </button>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </fieldset>
-                          ) : (
-                            <p className="p-4 text-sm text-gray-500">Nenhuma OS pendente para este destinatario.</p>
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-              </div>}
-          </div>
-        )}
+        {abaAtiva === "cobrancas" && <AbaCobrancas
+            totalGrupos={totalGrupos}
+            totalPendenteAgrupado={totalPendenteAgrupado}
+            baixarRelatorioPendenciasPDF={baixarRelatorioPendenciasPDF}
+            loadingOrdens={loadingOrdens}
+            cobrancasDesatualizadas={cobrancasDesatualizadas}
+            falhasCarregamento={falhasCarregamento}
+            abrirRecebimentoLoteOS={abrirRecebimentoLoteOS}
+            osSelecionadasBaixa={osSelecionadasBaixa}
+            validandoSelecao={validandoSelecao}
+            carregandoGrupo={carregandoGrupo}
+            restaurarModeloMensagem={restaurarModeloMensagem}
+            inserirPlaceholderNoModelo={inserirPlaceholderNoModelo}
+            textareaMensagemRef={textareaMensagemRef}
+            mensagemCobrancaModelo={mensagemCobrancaModelo}
+            setMensagemCobrancaModelo={setMensagemCobrancaModelo}
+            paginaAtualCobrancas={paginaAtualCobrancas}
+            setPaginaCobrancas={setPaginaCobrancas}
+            chaveOrdens={chaveOrdens}
+            recarregarCobrancas={recarregarCobrancas}
+            gruposRemotos={gruposRemotos}
+            grupoAberto={grupoAberto}
+            gruposCobrancaDestinatario={gruposCobrancaDestinatario}
+            fecharGrupo={fecharGrupo}
+            abrirDetalhesGrupo={abrirDetalhesGrupo}
+            erroGrupo={erroGrupo}
+            copiarMensagemCobranca={copiarMensagemCobranca}
+            enviarCobrancaWhatsApp={enviarCobrancaWhatsApp}
+            enviandoWhatsAppOficialGrupoKey={enviandoWhatsAppOficialGrupoKey}
+            enviandoWhatsAppOficialOsId={enviandoWhatsAppOficialOsId}
+            osHighlightId={osHighlightId}
+            toggleSelecaoBaixaOS={toggleSelecaoBaixaOS}
+            handlePagarOS={handlePagarOS}
+            handleEditarOS={handleEditarOS}
+            abrirAjusteValorOS={abrirAjusteValorOS}
+            abrirDesfazerRecebimentoOS={abrirDesfazerRecebimentoOS}
+            handleExcluirOS={handleExcluirOS}
+          />}
 
         {/* Conteudo - Ordens de Servico */}
         {validandoSelecao && <div role="status" className="px-4 text-sm text-gray-600">Conferindo ordens selecionadas...</div>}
@@ -3580,376 +2762,46 @@ export default function FinanceiroPage() {
             </div>}
           </nav>
         )}
-        {abaAtiva === "ordens" && (
-          <fieldset className="fc-finance-content min-w-0" disabled={loadingOrdens || ordensDesatualizadas || validandoSelecao || falhasCarregamento.includes("Ordens de servico")}>
-            <div className="p-5 border-b flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-gray-900">
-                  Ordens de Servico
-                  <span className="text-sm font-normal text-gray-500 ml-2">
-                    ({ordensDesatualizadas ? "—" : totalOrdens})
-                  </span>
-                </h2>
-                <p className="text-sm text-gray-500">
-                  Geradas por agendamentos ou pelo upload de laudos
-                </p>
-                <p className="text-xs text-emerald-700 mt-1">
-                  {osRecebidasFiltradas.length} OS recebida(s) visivel(is) | {osSelecionadasRecibo.length} selecionada(s) para recibo
-                </p>
-                <p className="text-xs text-amber-700 mt-1">
-                  {osPendentesFiltradas.length} OS pendente(s) visivel(is) | {osSelecionadasBaixa.length} selecionada(s) para baixa
-                  {osSelecionadasBaixa.length > 0 ? ` | Total ${formatarValor(totalSelecionadoBaixa)}` : ""}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={selecionarTodasPendentesVisiveis}
-                  disabled={osPendentesFiltradas.length === 0}
-                  className="px-3 py-1.5 text-sm bg-white border border-amber-300 text-amber-800 rounded-lg hover:bg-amber-50 disabled:opacity-50"
-                >
-                  Selecionar pendentes
-                </button>
-                <button
-                  onClick={limparSelecaoBaixa}
-                  disabled={osSelecionadasBaixa.length === 0}
-                  className="px-3 py-1.5 text-sm bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                >
-                  Limpar baixa
-                </button>
-                <button
-                  onClick={() => abrirRecebimentoLoteOS(osSelecionadasBaixa)}
-                  disabled={osSelecionadasBaixa.length === 0}
-                  className="px-3 py-1.5 text-sm bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  Receber selecionadas
-                </button>
-                <button
-                  onClick={selecionarTodasRecebidasVisiveis}
-                  disabled={osRecebidasFiltradas.length === 0}
-                  className="px-3 py-1.5 text-sm bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                >
-                  Selecionar recebidas
-                </button>
-                <button
-                  onClick={limparSelecaoRecibo}
-                  disabled={osSelecionadasRecibo.length === 0}
-                  className="px-3 py-1.5 text-sm bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                >
-                  Limpar selecao
-                </button>
-                <button
-                  onClick={() => abrirPreviewRecibo(osSelecionadasRecibo, osSelecionadasRecibo.length > 1)}
-                  disabled={osSelecionadasRecibo.length === 0 || carregandoPreviewRecibo}
-                  className="px-3 py-1.5 text-sm bg-white border border-blue-200 text-blue-700 rounded-lg hover:bg-blue-50 flex items-center gap-1 disabled:opacity-50"
-                >
-                  <FileText className="w-4 h-4" />
-                  {carregandoPreviewRecibo ? "Abrindo previa..." : "Previa"}
-                </button>
-                <button
-                  onClick={() => baixarReciboOSPDF(osSelecionadasRecibo, false)}
-                  disabled={osSelecionadasRecibo.length === 0}
-                  className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                >
-                  <Receipt className="w-4 h-4" />
-                  Gerar recibo
-                </button>
-                <button
-                  onClick={() => baixarReciboOSPDF(osSelecionadasRecibo, true)}
-                  disabled={osSelecionadasRecibo.length === 0}
-                  className="px-3 py-1.5 text-sm bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                >
-                  <Receipt className="w-4 h-4" />
-                  Gerar recibo agrupado
-                </button>
-                <button
-                  onClick={() => abrirComposerCompartilhamentoRecibo("whatsapp", osSelecionadasRecibo, osSelecionadasRecibo.length > 1)}
-                  disabled={osSelecionadasRecibo.length === 0}
-                  className="px-3 py-1.5 text-sm bg-green-600 text-white hover:bg-green-700 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  WhatsApp
-                </button>
-                <button
-                  onClick={() => abrirComposerCompartilhamentoRecibo("email", osSelecionadasRecibo, osSelecionadasRecibo.length > 1)}
-                  disabled={osSelecionadasRecibo.length === 0}
-                  className="px-3 py-1.5 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                >
-                  <Mail className="w-4 h-4" />
-                  E-mail
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 border-b bg-white space-y-5">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-sm font-medium text-gray-700">Mensagem base do recibo individual</label>
-                  <button
-                    onClick={() => restaurarModeloMensagemRecibo("individual")}
-                    className="text-xs text-blue-600 hover:text-blue-700"
-                  >
-                    Restaurar padrao
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {PLACEHOLDERS_MENSAGEM_RECIBO.map((item) => (
-                    <button
-                      key={`individual-${item.valor}`}
-                      type="button"
-                      onClick={() => inserirPlaceholderModeloRecibo(item.valor, "individual")}
-                      className="px-2.5 py-1 text-xs rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                    >
-                      {item.label}: <span className="font-mono">{item.valor}</span>
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  ref={textareaMensagemReciboIndividualRef}
-                  rows={6}
-                  value={mensagemReciboIndividualModelo}
-                  onChange={(e) => setMensagemReciboIndividualModelo(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-sm font-medium text-gray-700">Mensagem base do recibo agrupado</label>
-                  <button
-                    onClick={() => restaurarModeloMensagemRecibo("agrupado")}
-                    className="text-xs text-blue-600 hover:text-blue-700"
-                  >
-                    Restaurar padrao
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {PLACEHOLDERS_MENSAGEM_RECIBO.map((item) => (
-                    <button
-                      key={`agrupado-${item.valor}`}
-                      type="button"
-                      onClick={() => inserirPlaceholderModeloRecibo(item.valor, "agrupado")}
-                      className="px-2.5 py-1 text-xs rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                    >
-                      {item.label}: <span className="font-mono">{item.valor}</span>
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  ref={textareaMensagemReciboAgrupadoRef}
-                  rows={7}
-                  value={mensagemReciboAgrupadoModelo}
-                  onChange={(e) => setMensagemReciboAgrupadoModelo(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
-                />
-              </div>
-            </div>
-
-            {loadingOrdens || ordensDesatualizadas || falhasCarregamento.includes("Ordens de servico") ? (
-              <div className="p-8 text-center text-gray-500">Carregando...</div>
-            ) : osFiltradas.length === 0 ? (
-              <div className="p-12 text-center">
-                <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                <p className="text-gray-500">Nenhuma ordem de servico encontrada</p>
-              </div>
-            ) : (
-              <div className="divide-y">
-                {osFiltradas.map((os) => (
-                  <div
-                    key={os.id}
-                    id={`os-row-${os.id}`}
-                    className={`p-4 transition-colors ${
-                      osHighlightId === os.id
-                        ? "bg-amber-50 ring-2 ring-amber-200"
-                        : "hover:bg-gray-50"
-                    }`}
-                  >
-                    <div className="flex flex-col lg:flex-row lg:items-start gap-4">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={
-                            os.status === "Pago"
-                              ? osSelecionadasRecibo.includes(os.id)
-                              : osSelecionadasBaixa.includes(os.id)
-                          }
-                          disabled={os.status !== "Pago" && os.status !== "Pendente"}
-                          onChange={() => {
-                            if (os.status === "Pago") {
-                              toggleSelecaoReciboOS(os.id);
-                            } else if (os.status === "Pendente") {
-                              toggleSelecaoBaixaOS(os.id);
-                            }
-                          }}
-                          className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
-                          title={
-                            os.status === "Pago"
-                              ? "Selecionar para recibo"
-                              : os.status === "Pendente"
-                                ? "Selecionar para baixa em lote"
-                                : "Apenas OS recebidas geram recibo e OS pendentes podem ser recebidas em lote"
-                          }
-                        />
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 bg-blue-100">
-                          <FileText className="w-5 h-5 text-blue-600" />
-                        </div>
-                      </div>
-
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-gray-900">
-                            {formatarDataHoraCurta(os.data_atendimento)}
-                          </span>
-                          <span className="text-sm font-semibold text-gray-900">
-                            - {os.destinatario_tipo === "veterinario"
-                              ? `Responsável: ${os.destinatario_nome || "Veterinário não informado"}`
-                              : os.clinica || "Clinica nao informada"}
-                          </span>
-                          <span className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(statusExibidoOS(os))}`}>
-                            {getStatusIcon(statusExibidoOS(os))}
-                            <span className="ml-1">{statusExibidoOS(os)}</span>
-                          </span>
-                          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
-                            {os.tipo_horario === "plantao" ? "Plantao" : "Comercial"}
-                          </span>
-                          <span className="text-xs text-gray-400">OS #{os.numero_os}</span>
-                        </div>
-
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
-                          <span className="font-semibold">{os.paciente || "Paciente nao informado"}</span>
-                          <span>Tutor: {os.tutor || "Nao informado"}</span>
-                          <span>Servico: {os.servico || "Nao informado"}</span>
-                        </div>
-
-                        {(os.observacoes || "").trim() && (
-                          <p className="text-xs text-gray-500 line-clamp-2">
-                            Obs: {os.observacoes}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-3 lg:ml-2">
-                        <div className="text-right min-w-[120px]">
-                          <p className="font-bold text-gray-900">{formatarValor(valorEmAbertoOS(os))}</p>
-                          {Number(os.valor_recebido || 0) > 0 && (
-                            <p className="text-xs text-emerald-700">Recebido: {formatarValor(Number(os.valor_recebido || 0))}</p>
-                          )}
-                          {(os.desconto || 0) > 0 && (
-                            <p className="text-xs text-gray-400">Desc: {formatarValor(os.desconto)}</p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap justify-end gap-2">
-                          {os.status === "Pendente" && (
-                            <button
-                              onClick={() => handlePagarOS(os)}
-                              className="px-3 py-1.5 text-sm bg-green-600 text-white hover:bg-green-700 rounded-lg flex items-center gap-1"
-                              title="Marcar como pago e criar transacao"
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                              Receber
-                            </button>
-                          )}
-                          {(os.status === "Pago" || Number(os.valor_recebido || 0) > 0) && (
-                            <button
-                              onClick={() => abrirPreviewRecibo([os.id], false)}
-                              className="px-3 py-1.5 text-sm bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-lg flex items-center gap-1"
-                              title="Visualizar recibo desta OS"
-                            >
-                              <FileText className="w-4 h-4" />
-                              Previa
-                            </button>
-                          )}
-                          {os.status === "Pago" && (
-                            <button
-                              onClick={() => baixarReciboOSPDF([os.id], false)}
-                              className="px-3 py-1.5 text-sm bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-lg flex items-center gap-1"
-                              title="Gerar recibo desta OS"
-                            >
-                              <Receipt className="w-4 h-4" />
-                              Recibo
-                            </button>
-                          )}
-                          {os.status === "Pago" && (
-                            <button
-                              onClick={() => abrirComposerCompartilhamentoRecibo("whatsapp", [os.id], false)}
-                              className="px-3 py-1.5 text-sm bg-green-100 text-green-700 hover:bg-green-200 rounded-lg flex items-center gap-1"
-                              title="Compartilhar recibo por WhatsApp"
-                            >
-                              <MessageCircle className="w-4 h-4" />
-                              WhatsApp
-                            </button>
-                          )}
-                          {os.status === "Pago" && (
-                            <button
-                              onClick={() => void avisarReciboPeloWhatsAppOficial(os)}
-                              disabled={enviandoWhatsAppOficialOsId === os.id}
-                              className="px-3 py-1.5 text-sm bg-green-600 text-white hover:bg-green-700 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                              title="Avisar pelo WhatsApp oficial que o recibo esta disponivel"
-                            >
-                              <MessageCircle className="w-4 h-4" />
-                              {enviandoWhatsAppOficialOsId === os.id ? "Enviando..." : "FortCordis"}
-                            </button>
-                          )}
-                          {os.status === "Pago" && (
-                            <button
-                              onClick={() => abrirComposerCompartilhamentoRecibo("email", [os.id], false)}
-                              className="px-3 py-1.5 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg flex items-center gap-1"
-                              title="Compartilhar recibo por e-mail"
-                            >
-                              <Mail className="w-4 h-4" />
-                              E-mail
-                            </button>
-                          )}
-                          {os.status === "Pago" && (
-                            <button
-                              onClick={() => abrirDesfazerRecebimentoOS(os)}
-                              className="px-3 py-1.5 text-sm bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg flex items-center gap-1"
-                              title={os.status === "Pago" ? "Desfazer recebimento" : "Desfazer todos os recebimentos desta OS"}
-                            >
-                              <Undo2 className="w-4 h-4" />
-                              Desfazer
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleEditarOS(os)}
-                            disabled={Number(os.valor_recebido || 0) > 0}
-                            className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg flex items-center gap-1"
-                            title="Editar OS"
-                          >
-                            <Edit className="w-4 h-4" />
-                            Editar
-                          </button>
-                          {os.status === "Pendente" && Number(os.valor_recebido || 0) <= 0 && (
-                            <button
-                              onClick={() => void abrirAjusteValorOS(os)}
-                              aria-label={`Ajustar valor da OS ${os.numero_os}`}
-                              className="px-3 py-1.5 text-sm bg-amber-100 text-amber-800 hover:bg-amber-200 rounded-lg flex items-center gap-1"
-                            >
-                              <DollarSign className="w-4 h-4" />
-                              Ajustar valor
-                            </button>
-                          )}
-                          {(!os.laudo_id || os.status !== "Cancelado") && <button
-                            onClick={() => handleExcluirOS(os)}
-                            disabled={Number(os.valor_recebido || 0) > 0 || (Boolean(os.laudo_id) && os.status !== "Pendente")}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={os.laudo_id
-                              ? os.status === "Pago" ? "Desfaca o recebimento antes de cancelar esta OS" : "Cancelar OS"
-                              : "Excluir OS"}
-                            aria-label={os.laudo_id ? "Cancelar OS" : "Excluir OS"}
-                          >
-                            {os.laudo_id ? "Cancelar" : <Trash2 className="w-4 h-4" />}
-                          </button>}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </fieldset>
-        )}
+        {abaAtiva === "ordens" && <AbaOrdens
+            loadingOrdens={loadingOrdens}
+            ordensDesatualizadas={ordensDesatualizadas}
+            validandoSelecao={validandoSelecao}
+            falhasCarregamento={falhasCarregamento}
+            totalOrdens={totalOrdens}
+            osRecebidasFiltradas={osRecebidasFiltradas}
+            osSelecionadasRecibo={osSelecionadasRecibo}
+            osPendentesFiltradas={osPendentesFiltradas}
+            osSelecionadasBaixa={osSelecionadasBaixa}
+            totalSelecionadoBaixa={totalSelecionadoBaixa}
+            selecionarTodasPendentesVisiveis={selecionarTodasPendentesVisiveis}
+            limparSelecaoBaixa={limparSelecaoBaixa}
+            abrirRecebimentoLoteOS={abrirRecebimentoLoteOS}
+            selecionarTodasRecebidasVisiveis={selecionarTodasRecebidasVisiveis}
+            limparSelecaoRecibo={limparSelecaoRecibo}
+            abrirPreviewRecibo={abrirPreviewRecibo}
+            carregandoPreviewRecibo={carregandoPreviewRecibo}
+            baixarReciboOSPDF={baixarReciboOSPDF}
+            abrirComposerCompartilhamentoRecibo={abrirComposerCompartilhamentoRecibo}
+            restaurarModeloMensagemRecibo={restaurarModeloMensagemRecibo}
+            inserirPlaceholderModeloRecibo={inserirPlaceholderModeloRecibo}
+            textareaMensagemReciboIndividualRef={textareaMensagemReciboIndividualRef}
+            mensagemReciboIndividualModelo={mensagemReciboIndividualModelo}
+            setMensagemReciboIndividualModelo={setMensagemReciboIndividualModelo}
+            textareaMensagemReciboAgrupadoRef={textareaMensagemReciboAgrupadoRef}
+            mensagemReciboAgrupadoModelo={mensagemReciboAgrupadoModelo}
+            setMensagemReciboAgrupadoModelo={setMensagemReciboAgrupadoModelo}
+            osFiltradas={osFiltradas}
+            osHighlightId={osHighlightId}
+            toggleSelecaoReciboOS={toggleSelecaoReciboOS}
+            toggleSelecaoBaixaOS={toggleSelecaoBaixaOS}
+            handlePagarOS={handlePagarOS}
+            avisarReciboPeloWhatsAppOficial={avisarReciboPeloWhatsAppOficial}
+            enviandoWhatsAppOficialOsId={enviandoWhatsAppOficialOsId}
+            abrirDesfazerRecebimentoOS={abrirDesfazerRecebimentoOS}
+            handleEditarOS={handleEditarOS}
+            abrirAjusteValorOS={abrirAjusteValorOS}
+            handleExcluirOS={handleExcluirOS}
+          />}
 
         {/* Links para relatorios */}
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -4014,835 +2866,105 @@ export default function FinanceiroPage() {
       />
 
       {/* Modal de Edicao de OS */}
-      {modalEditarOS && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40 p-4">
-          <div className="bg-white rounded-lg w-full max-w-lg">
-            <div className="p-6 border-b">
-              <h3 className="text-lg font-semibold text-gray-900">Editar Ordem de Servico</h3>
-              <p className="text-sm text-gray-500 mt-1">
-                OS #{modalEditarOS.numero_os} - {modalEditarOS.paciente || "Paciente nao informado"}
-              </p>
-            </div>
+      {modalEditarOS && <ModalEditarOS
+          modalEditarOS={modalEditarOS}
+          formEditarOS={formEditarOS}
+          setFormEditarOS={setFormEditarOS}
+          clinicas={clinicas}
+          servicos={servicos}
+          setModalEditarOS={setModalEditarOS}
+          salvarEdicaoOS={salvarEdicaoOS}
+          salvandoOS={salvandoOS}
+        />}
 
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {modalEditarOS.origem_atendimento !== "domiciliar" ? (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Clinica</label>
-                    <select
-                      value={formEditarOS.clinica_id}
-                      aria-label="Clinica da OS"
-                      disabled={Boolean(modalEditarOS.laudo_id) && modalEditarOS.status !== "Cancelado"}
-                      onChange={(e) => setFormEditarOS((prev) => ({ ...prev, clinica_id: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    >
-                      <option value="">Selecione...</option>
-                      {clinicas.map((c) => (
-                        <option key={c.id} value={String(c.id)}>
-                          {c.nome}
-                        </option>
-                      ))}
-                    </select>
-                    {modalEditarOS.laudo_id && modalEditarOS.status !== "Cancelado" ? (
-                      <p className="mt-1 text-xs text-slate-500">A clinica acompanha o laudo. Cancele a OS antes de alterar esse vinculo.</p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Origem</label>
-                    <div className="w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-                      Atendimento domiciliar
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Servico</label>
-                  <select
-                    value={formEditarOS.servico_id}
-                    onChange={(e) => setFormEditarOS((prev) => ({ ...prev, servico_id: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  >
-                    <option value="">Selecione...</option>
-                    {servicos.map((s) => (
-                      <option key={s.id} value={String(s.id)}>
-                        {s.nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+      {modalAjustarValorOS && <ModalAjustarValorOS
+          modalAjustarValorOS={modalAjustarValorOS}
+          carregandoAjusteOS={carregandoAjusteOS}
+          novoValorFinalOS={novoValorFinalOS}
+          setNovoValorFinalOS={setNovoValorFinalOS}
+          setErroAjusteOS={setErroAjusteOS}
+          ajusteOSConferido={ajusteOSConferido}
+          salvandoAjusteOS={salvandoAjusteOS}
+          novoValorParaPrevia={novoValorParaPrevia}
+          motivoAjusteOS={motivoAjusteOS}
+          setMotivoAjusteOS={setMotivoAjusteOS}
+          erroAjusteOS={erroAjusteOS}
+          abrirAjusteValorOS={abrirAjusteValorOS}
+          fecharAjusteValorOS={fecharAjusteValorOS}
+          confirmarAjusteValorOS={confirmarAjusteValorOS}
+        />}
 
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                {modalEditarOS.origem_atendimento === "domiciliar"
-                  ? "Ao alterar serviço ou horário, o preço domiciliar cadastrado será aplicado à OS e poderá substituir um ajuste manual de valor."
-                  : "Ao alterar clínica, serviço ou horário, o preço cadastrado será aplicado à OS e poderá substituir um ajuste manual de valor."}
-              </div>
+      {modalCompartilharRecibo && <ModalCompartilharRecibo
+          modalCompartilharRecibo={modalCompartilharRecibo}
+          setModalCompartilharRecibo={setModalCompartilharRecibo}
+          enviandoCompartilhamentoRecibo={enviandoCompartilhamentoRecibo}
+          confirmarCompartilhamentoRecibo={confirmarCompartilhamentoRecibo}
+        />}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tipo de horario</label>
-                  <select
-                    value={formEditarOS.tipo_horario}
-                    onChange={(e) => setFormEditarOS((prev) => ({ ...prev, tipo_horario: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  >
-                    <option value="comercial">Comercial</option>
-                    <option value="plantao">Plantao</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Desconto (R$)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={formEditarOS.desconto}
-                    onChange={(e) =>
-                      setFormEditarOS((prev) => ({ ...prev, desconto: Number(e.target.value || 0) }))
-                    }
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Observacoes</label>
-                <textarea
-                  rows={3}
-                  value={formEditarOS.observacoes}
-                  onChange={(e) => setFormEditarOS((prev) => ({ ...prev, observacoes: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                />
-              </div>
-            </div>
-
-            <div className="p-6 border-t flex justify-end gap-3">
-              <button
-                onClick={() => setModalEditarOS(null)}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg border"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={salvarEdicaoOS}
-                disabled={salvandoOS}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-60"
-              >
-                {salvandoOS ? "Salvando..." : "Salvar alteracoes"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {modalAjustarValorOS && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black bg-opacity-50 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="titulo-ajuste-valor-os" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white">
-            <div className="border-b p-6">
-              <h3 id="titulo-ajuste-valor-os" className="text-lg font-semibold text-gray-900">Ajustar valor da OS</h3>
-              <p className="mt-1 text-sm text-gray-500">
-                OS #{modalAjustarValorOS.numero_os} - {modalAjustarValorOS.paciente || "Paciente nao informado"}
-              </p>
-            </div>
-
-            <div className="space-y-4 p-6">
-              {carregandoAjusteOS ? (
-                <p role="status" className="text-sm text-gray-600">Conferindo o valor e a situação atual da OS...</p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm sm:grid-cols-2">
-                    <div>
-                      <p className="text-gray-600">Valor final atual</p>
-                      <p className="font-semibold text-gray-900">{formatarValor(Number(modalAjustarValorOS.valor_final || 0))}</p>
-                    </div>
-                    <div>
-                      <p className="text-gray-600">Desconto existente, mantido</p>
-                      <p className="font-semibold text-gray-900">{formatarValor(Number(modalAjustarValorOS.desconto || 0))}</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="novo-valor-final-os" className="mb-1 block text-sm font-medium text-gray-700">Novo valor final (R$)</label>
-                    <input
-                      id="novo-valor-final-os"
-                      type="text"
-                      inputMode="decimal"
-                      value={novoValorFinalOS}
-                      onChange={(event) => { setNovoValorFinalOS(event.target.value); setErroAjusteOS(""); }}
-                      placeholder="0,00"
-                      disabled={!ajusteOSConferido || salvandoAjusteOS}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-amber-500 focus:ring-2 focus:ring-amber-500 disabled:bg-gray-100"
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Informe um valor maior que zero, com até duas casas decimais.</p>
-                  </div>
-
-                  {novoValorParaPrevia !== null && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                      <p>O valor final passará de <strong>{formatarValor(Number(modalAjustarValorOS.valor_final || 0))}</strong> para <strong>{formatarValor(novoValorParaPrevia)}</strong>.</p>
-                      <p className="mt-1">Desconto mantido: {formatarValor(Number(modalAjustarValorOS.desconto || 0))}. Valor do serviço resultante: {formatarValor(novoValorParaPrevia + Number(modalAjustarValorOS.desconto || 0))}.</p>
-                    </div>
-                  )}
-
-                  <div>
-                    <label htmlFor="motivo-ajuste-os" className="mb-1 block text-sm font-medium text-gray-700">Motivo do ajuste</label>
-                    <textarea
-                      id="motivo-ajuste-os"
-                      rows={3}
-                      maxLength={500}
-                      value={motivoAjusteOS}
-                      onChange={(event) => { setMotivoAjusteOS(event.target.value); setErroAjusteOS(""); }}
-                      disabled={!ajusteOSConferido || salvandoAjusteOS}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-amber-500 focus:ring-2 focus:ring-amber-500 disabled:bg-gray-100"
-                    />
-                    <p className="mt-1 text-xs text-gray-500">O motivo será registrado na auditoria da OS. {motivoAjusteOS.length}/500 caracteres.</p>
-                  </div>
-                </>
-              )}
-
-              {erroAjusteOS && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                  <p>{erroAjusteOS}</p>
-                  {erroAjusteOS.includes("mudou desde a conferencia") && (
-                    <button type="button" onClick={() => void abrirAjusteValorOS(modalAjustarValorOS)} className="mt-2 font-semibold underline">
-                      Recarregar OS
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-3 border-t p-6">
-              <button type="button" onClick={fecharAjusteValorOS} disabled={salvandoAjusteOS} className="rounded-lg border px-4 py-2 text-gray-700 hover:bg-gray-100 disabled:opacity-60">
-                Cancelar
-              </button>
-              <button type="button" onClick={() => void confirmarAjusteValorOS()} disabled={!ajusteOSConferido || carregandoAjusteOS || salvandoAjusteOS} className="rounded-lg bg-amber-600 px-4 py-2 text-white hover:bg-amber-700 disabled:opacity-60">
-                {salvandoAjusteOS ? "Salvando..." : "Confirmar ajuste"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {modalCompartilharRecibo && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40 p-4">
-          <div className="bg-white rounded-lg w-full max-w-2xl">
-            <div className="p-6 border-b">
-              <h3 className="text-lg font-semibold text-gray-900">
-                {modalCompartilharRecibo.canal === "email" ? "Revisar e-mail do recibo" : "Revisar mensagem do recibo"}
-              </h3>
-              <p className="text-sm text-gray-500 mt-1">
-                {modalCompartilharRecibo.ids.length === 1
-                  ? `1 OS selecionada`
-                  : `${modalCompartilharRecibo.ids.length} OS selecionadas`}{" "}
-                {modalCompartilharRecibo.agrupar ? "com recibo agrupado" : "com recibo individual"}
-              </p>
-            </div>
-
-            <div className="p-6 space-y-4">
-              {modalCompartilharRecibo.canal === "email" ? (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">E-mail de destino</label>
-                  <input
-                    type="email"
-                    value={modalCompartilharRecibo.email}
-                    onChange={(e) =>
-                      setModalCompartilharRecibo((prev) =>
-                        prev ? { ...prev, email: e.target.value } : prev
-                      )
-                    }
-                    placeholder="destinatario@exemplo.com"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp de destino</label>
-                  <input
-                    type="text"
-                    value={modalCompartilharRecibo.telefone}
-                    onChange={(e) =>
-                      setModalCompartilharRecibo((prev) =>
-                        prev ? { ...prev, telefone: e.target.value } : prev
-                      )
-                    }
-                    placeholder="(85) 99999-9999"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-              )}
-
-              {modalCompartilharRecibo.canal === "email" && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Assunto</label>
-                  <input
-                    type="text"
-                    value={modalCompartilharRecibo.assunto}
-                    onChange={(e) =>
-                      setModalCompartilharRecibo((prev) =>
-                        prev ? { ...prev, assunto: e.target.value } : prev
-                      )
-                    }
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Mensagem</label>
-                <textarea
-                  rows={10}
-                  value={modalCompartilharRecibo.mensagem}
-                  onChange={(e) =>
-                    setModalCompartilharRecibo((prev) =>
-                      prev ? { ...prev, mensagem: e.target.value } : prev
-                    )
-                  }
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                />
-              </div>
-
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                O sistema tenta compartilhar o PDF automaticamente. Se o navegador nao permitir, ele baixa o arquivo e abre o {modalCompartilharRecibo.canal === "email" ? "e-mail" : "WhatsApp"} com essa mensagem para anexo manual.
-              </div>
-            </div>
-
-            <div className="p-6 border-t flex justify-end gap-3">
-              <button
-                onClick={() => setModalCompartilharRecibo(null)}
-                disabled={enviandoCompartilhamentoRecibo}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg border disabled:opacity-60"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={confirmarCompartilhamentoRecibo}
-                disabled={enviandoCompartilhamentoRecibo}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60 flex items-center gap-2"
-              >
-                {modalCompartilharRecibo.canal === "email" ? <Mail className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
-                {enviandoCompartilhamentoRecibo ? "Preparando..." : modalCompartilharRecibo.canal === "email" ? "Abrir e-mail" : "Abrir WhatsApp"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {previewRecibo && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-40 p-4">
-          <div className="bg-white rounded-lg w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden">
-            <div className="p-4 border-b flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">{previewRecibo.titulo}</h3>
-                <p className="text-sm text-gray-500">{previewRecibo.filename}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={abrirPreviewReciboNovaAba}
-                  className="px-3 py-1.5 text-sm bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg flex items-center gap-1"
-                >
-                  <FileText className="w-4 h-4" />
-                  Abrir em nova aba
-                </button>
-                <button
-                  onClick={() => baixarReciboOSPDF(previewRecibo.ids, previewRecibo.agrupar)}
-                  className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg flex items-center gap-1"
-                >
-                  <Download className="w-4 h-4" />
-                  Baixar PDF
-                </button>
-                <button
-                  onClick={fecharPreviewRecibo}
-                  className="px-3 py-1.5 text-sm border rounded-lg text-gray-700 hover:bg-gray-50"
-                >
-                  Fechar
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 min-h-0">
-              <ReciboPdfPreview blob={previewRecibo.blob} titulo={previewRecibo.filename} />
-            </div>
-          </div>
-        </div>
-      )}
+      {previewRecibo && <ModalPreviewRecibo
+          previewRecibo={previewRecibo}
+          abrirPreviewReciboNovaAba={abrirPreviewReciboNovaAba}
+          baixarReciboOSPDF={baixarReciboOSPDF}
+          fecharPreviewRecibo={fecharPreviewRecibo}
+        />}
 
       {/* Modal de Receber OS em lote */}
-      {modalReceberLoteOS && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="receber-lote-titulo" className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b">
-              <h3 id="receber-lote-titulo" className="text-lg font-semibold text-gray-900">Receber OS em lote</h3>
-              <p className="text-sm text-gray-500 mt-1">
-                {ordensRecebimentoLote.length} OS selecionada(s) para este lote
-                <span className="block">O valor pode quitar todo ou parte do saldo.</span>
-              </p>
-            </div>
-
-            <fieldset disabled={recebendoLoteOS || loteExigeRevisao} className="p-6 space-y-4 min-w-0">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-amber-900">Total das OS selecionadas</span>
-                  <span className="font-semibold text-amber-950">{formatarValor(resumoPagamentoLoteOS.valorOS)}</span>
-                </div>
-                <div className="mt-2 max-h-32 overflow-auto text-xs text-amber-900">
-                  {ordensRecebimentoLote.map((os) => (
-                    <div key={os.id} className="flex justify-between gap-3 py-0.5">
-                      <span>
-                        OS {os.numero_os} - {os.paciente || "Paciente nao informado"}
-                      </span>
-                      <span className="font-medium">{formatarValor(valorEmAbertoOS(os))}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {pagamentosRecebimentoOS.map((pagamento, index) => (
-                  <div key={pagamento.id} className="rounded-lg border border-gray-200 p-3">
-                    <div className="mb-2 text-xs font-medium text-gray-500">Pagamento {index + 1}</div>
-                    <label className="block text-xs font-medium text-gray-600">Forma de pagamento</label>
-                    <select
-                      aria-label={`Forma do pagamento ${index + 1}`}
-                      value={pagamento.forma_codigo}
-                      onChange={(event) => atualizarLinhaPagamentoOS(pagamento.id, "forma_codigo", event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    >
-                      {formasPagamentoDisponiveis.map((forma) => {
-                        const codigo = normalizarCodigoFormaPagamento(forma.codigo);
-                        return (
-                          <option key={`${codigo}-${forma.id ?? "fallback"}`} value={codigo}>
-                            {descricaoFormaPagamentoConfig(forma)}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <label className="mt-2 block text-xs font-medium text-gray-600">Valor</label>
-                    <input
-                      type="number"
-                      aria-label={`Valor do pagamento ${index + 1}`}
-                      min="0"
-                      step="0.01"
-                      value={pagamento.valor}
-                      onChange={(event) => atualizarLinhaPagamentoOS(pagamento.id, "valor", event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                    />
-                    <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-                      <span>Taxa estimada: {formatarValor(resumoPagamentoLoteOS.linhas[index]?.taxa || 0)}</span>
-                      {pagamentosRecebimentoOS.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removerLinhaPagamentoOS(pagamento.id)}
-                          className="text-red-600 hover:text-red-700"
-                        >
-                          Remover
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={adicionarLinhaPagamentoOS}
-                  disabled={pagamentosRecebimentoOS.length >= 20}
-                  className="text-sm font-medium text-blue-600 hover:text-blue-700"
-                >
-                  + Adicionar forma de pagamento
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Data do Recebimento</label>
-                <input
-                  type="date"
-                  aria-label="Data do Recebimento"
-                  value={dataRecebimentoOS}
-                  onChange={(e) => setDataRecebimentoOS(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                />
-              </div>
-
-              <div className="rounded-lg border border-green-200 bg-green-50 p-3">
-                <label className="flex items-start gap-2 text-sm font-medium text-green-900">
-                  <input
-                    type="checkbox"
-                    checked={enviarReciboPdfWhatsAppAposRecebimento}
-                    disabled={!permiteReciboWhatsAppLote || resumoPagamentoLoteOS.faltante > 0}
-                    onChange={(event) => setEnviarReciboPdfWhatsAppAposRecebimento(event.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Enviar um recibo PDF consolidado pelo WhatsApp oficial após a baixa
-                    <span className="mt-1 block text-xs font-normal text-green-800">
-                      O PDF detalha OS, data do atendimento, serviço, tutor e pet.
-                    </span>
-                  </span>
-                </label>
-                {!recebimentoLoteMesmoDestinatario && (
-                  <p className="mt-2 text-xs text-amber-800">
-                    Para enviar um único recibo, selecione somente OS do mesmo destinatário.
-                  </p>
-                )}
-                {resumoPagamentoLoteOS.faltante > 0 && (
-                  <p className="mt-2 text-xs text-amber-800">
-                    O recibo consolidado pelo WhatsApp fica disponivel quando as OS forem integralmente quitadas.
-                  </p>
-                )}
-                {ordensRecebimentoLote.length > 20 && (
-                  <p className="mt-2 text-xs text-amber-800">
-                    O envio de recibo consolidado pelo WhatsApp permite no maximo 20 OS por vez.
-                  </p>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
-                <div className="flex justify-between">
-                  <span>Saldo em aberto selecionado</span>
-                  <strong>{formatarValor(resumoPagamentoLoteOS.valorOS || 0)}</strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Total informado</span>
-                  <strong>{formatarValor(resumoPagamentoLoteOS.totalBruto || 0)}</strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Total de taxas estimadas</span>
-                  <strong>{formatarValor(resumoPagamentoLoteOS.totalTaxa || 0)}</strong>
-                </div>
-                {resumoPagamentoLoteOS.faltante > 0 && (
-                  <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-amber-800">
-                    Baixa parcial: permanecerao {formatarValor(resumoPagamentoLoteOS.faltante)} em aberto. O valor sera aplicado primeiro nas OS mais antigas.
-                  </p>
-                )}
-                {resumoPagamentoLoteOS.excedente > 0 && (
-                  <p className="mt-1 text-red-700">
-                    Valor informado excede o total em {formatarValor(resumoPagamentoLoteOS.excedente)}.
-                  </p>
-                )}
-              </div>
-            </fieldset>
-
-            <div className="sticky bottom-0 z-10 bg-white p-6 border-t">
-              {erroRecebimentoLoteOS && (
-                <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                  {erroRecebimentoLoteOS}
-                </p>
-              )}
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => {
-                    setModalReceberLoteOS(null);
-                    setErroRecebimentoLoteOS("");
-                    if (loteExigeRevisao) setOsSelecionadasBaixa([]);
-                    setLoteExigeRevisao(false);
-                    setPagamentosRecebimentoOS([]);
-                    setEnviarReciboPdfWhatsAppAposRecebimento(false);
-                  }}
-                  disabled={recebendoLoteOS}
-                  className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg border disabled:opacity-60"
-                >
-                  {loteExigeRevisao ? "Fechar e revisar selecao" : "Cancelar"}
-                </button>
-                <button
-                  onClick={confirmarRecebimentoLoteOS}
-                  disabled={
-                    recebendoLoteOS ||
-                    loteExigeRevisao ||
-                    resumoPagamentoLoteOS.excedente > 0 ||
-                    resumoPagamentoLoteOS.totalBruto <= 0 ||
-                    ordensRecebimentoLote.length === 0
-                  }
-                  className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  {recebendoLoteOS
-                    ? "Recebendo..."
-                    : resumoPagamentoLoteOS.faltante > 0
-                      ? "Confirmar baixa parcial"
-                      : "Confirmar baixa em lote"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {modalReceberLoteOS && <ModalReceberLoteOS
+          ordensRecebimentoLote={ordensRecebimentoLote}
+          recebendoLoteOS={recebendoLoteOS}
+          loteExigeRevisao={loteExigeRevisao}
+          resumoPagamentoLoteOS={resumoPagamentoLoteOS}
+          pagamentosRecebimentoOS={pagamentosRecebimentoOS}
+          atualizarLinhaPagamentoOS={atualizarLinhaPagamentoOS}
+          formasPagamentoDisponiveis={formasPagamentoDisponiveis}
+          removerLinhaPagamentoOS={removerLinhaPagamentoOS}
+          adicionarLinhaPagamentoOS={adicionarLinhaPagamentoOS}
+          dataRecebimentoOS={dataRecebimentoOS}
+          setDataRecebimentoOS={setDataRecebimentoOS}
+          enviarReciboPdfWhatsAppAposRecebimento={enviarReciboPdfWhatsAppAposRecebimento}
+          permiteReciboWhatsAppLote={permiteReciboWhatsAppLote}
+          setEnviarReciboPdfWhatsAppAposRecebimento={setEnviarReciboPdfWhatsAppAposRecebimento}
+          recebimentoLoteMesmoDestinatario={recebimentoLoteMesmoDestinatario}
+          erroRecebimentoLoteOS={erroRecebimentoLoteOS}
+          setModalReceberLoteOS={setModalReceberLoteOS}
+          setErroRecebimentoLoteOS={setErroRecebimentoLoteOS}
+          setOsSelecionadasBaixa={setOsSelecionadasBaixa}
+          setLoteExigeRevisao={setLoteExigeRevisao}
+          setPagamentosRecebimentoOS={setPagamentosRecebimentoOS}
+          confirmarRecebimentoLoteOS={confirmarRecebimentoLoteOS}
+        />}
 
       {/* Modal de Receber OS */}
-	      {modalReceberOS && (
-	        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40 p-4">
-	          <div className="bg-white rounded-lg w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
-	            <div className="shrink-0 p-6 border-b">
-              <h3 className="text-lg font-semibold text-gray-900">Receber Ordem de Servico</h3>
-              <p className="text-sm text-gray-500 mt-1">
-                OS {modalReceberOS.numero_os} - {modalReceberOS.paciente}
-              </p>
-            </div>
-            
-	            <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-4">
-	              <div className="bg-gray-50 p-4 rounded-lg">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Valor original:</span>
-                  <span className="font-medium">{formatarValor(modalReceberOS.valor_final)}</span>
-                </div>
-                {Number(modalReceberOS.valor_recebido || 0) > 0 && (
-                  <div className="flex justify-between text-sm mt-1">
-                    <span className="text-gray-600">Ja recebido:</span>
-                    <span className="font-medium">{formatarValor(Number(modalReceberOS.valor_recebido || 0))}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-sm mt-1">
-                  <span className="text-gray-600">Saldo em aberto:</span>
-                  <span className="font-semibold text-amber-800">{formatarValor(valorEmAbertoOS(modalReceberOS))}</span>
-                </div>
-                <div className="flex justify-between text-sm mt-1">
-                  <span className="text-gray-600">Clinica:</span>
-                  <span className="font-medium">{modalReceberOS.clinica}</span>
-                </div>
-                <div className="flex justify-between text-sm mt-1">
-                  <span className="text-gray-600">Servico:</span>
-	                  <span className="font-medium">{modalReceberOS.servico}</span>
-	                </div>
-	              </div>
-
-              {carregandoSaldoCreditoClienteOS && (
-                <div className="rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs text-cyan-800">
-                  Consultando credito ativo do cliente...
-                </div>
-              )}
-              {!carregandoSaldoCreditoClienteOS && erroSaldoCreditoClienteOS && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  {erroSaldoCreditoClienteOS}
-                </div>
-              )}
-              {!carregandoSaldoCreditoClienteOS && saldoCreditoClienteOS > 0 && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Cliente com credito ativo: <strong>{formatarValor(saldoCreditoClienteOS)}</strong>. Avalie com o
-                  cliente se deseja usar esse saldo antes de confirmar o recebimento.
-                </div>
-              )}
-
-              {modalReceberOS.responsavel_pagamento_tipo !== "veterinario" && <BaixaCredito
-                onBusy={setBaixandoCredito}
-                key={modalReceberOS.id}
-                pacienteId={modalReceberOS.paciente_id}
-                clinicaId={modalReceberOS.clinica_id}
-                onSaldoCliente={(saldo) => {
-                  setSaldoCreditoClienteOS(Math.max(0, saldo));
-                  setUsarCreditoClienteOS(false);
-                  setValorCreditoUtilizadoOS("0.00");
-                }}
-              />}
-
-	              <div className="space-y-3">
-	                {pagamentosRecebimentoOS.map((pagamento, index) => (
-	                  <div key={pagamento.id} className="rounded-lg border border-gray-200 p-3">
-	                    <div className="mb-2 text-xs font-medium text-gray-500">Pagamento {index + 1}</div>
-	                    <label className="block text-xs font-medium text-gray-600">Forma de pagamento</label>
-	                    <select
-	                      value={pagamento.forma_codigo}
-	                      onChange={(event) => atualizarLinhaPagamentoOS(pagamento.id, "forma_codigo", event.target.value)}
-	                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
-	                    >
-	                      {formasPagamentoDisponiveis.map((forma) => {
-	                        const codigo = normalizarCodigoFormaPagamento(forma.codigo);
-	                        return (
-	                          <option key={`${codigo}-${forma.id ?? "fallback"}`} value={codigo}>
-	                            {descricaoFormaPagamentoConfig(forma)}
-	                          </option>
-	                        );
-	                      })}
-	                    </select>
-	                    <label className="mt-2 block text-xs font-medium text-gray-600">Valor</label>
-	                    <input
-	                      type="number"
-	                      min="0"
-	                      step="0.01"
-	                      value={pagamento.valor}
-	                      onChange={(event) => atualizarLinhaPagamentoOS(pagamento.id, "valor", event.target.value)}
-	                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
-	                    />
-	                    <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-	                      <span>
-	                        Taxa estimada: {formatarValor(resumoPagamentoOS.linhas[index]?.taxa || 0)}
-	                      </span>
-	                      {pagamentosRecebimentoOS.length > 1 && (
-	                        <button
-	                          type="button"
-	                          onClick={() => removerLinhaPagamentoOS(pagamento.id)}
-	                          className="text-red-600 hover:text-red-700"
-	                        >
-	                          Remover
-	                        </button>
-	                      )}
-	                    </div>
-	                  </div>
-	                ))}
-	                <button
-	                  type="button"
-	                  onClick={adicionarLinhaPagamentoOS}
-	                  className="text-sm font-medium text-blue-600 hover:text-blue-700"
-	                >
-	                  + Adicionar forma de pagamento
-	                </button>
-	              </div>
-
-	              <div>
-	                <label className="block text-sm font-medium text-gray-700 mb-2">
-	                  Data do Recebimento
-	                </label>
-                <input
-                  type="date"
-                  value={dataRecebimentoOS}
-                  onChange={(e) => setDataRecebimentoOS(e.target.value)}
-	                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-	                />
-	              </div>
-
-              <div className="rounded-lg border border-green-200 bg-green-50 p-3">
-                <label className="flex items-start gap-2 text-sm font-medium text-green-900">
-                  <input
-                    type="checkbox"
-                    checked={enviarReciboPdfWhatsAppAposRecebimento}
-                    disabled={resumoPagamentoOS.faltante > 0}
-                    onChange={(event) => setEnviarReciboPdfWhatsAppAposRecebimento(event.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Enviar o recibo em PDF pelo WhatsApp oficial após registrar
-                    <span className="mt-1 block text-xs font-normal text-green-800">
-                      O documento informa OS, data do atendimento, serviço, tutor e pet.
-                    </span>
-                  </span>
-                </label>
-                {resumoPagamentoOS.faltante > 0 && (
-                  <p className="mt-2 text-xs text-amber-800">
-                    O envio do recibo fica disponivel quando esta OS for integralmente quitada.
-                  </p>
-                )}
-              </div>
-
-              {!carregandoSaldoCreditoClienteOS && saldoCreditoClienteOS > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                  <label className="flex items-center gap-2 text-sm font-medium text-amber-900">
-                    <input
-                      type="checkbox"
-                      checked={usarCreditoClienteOS}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setUsarCreditoClienteOS(checked);
-                        if (checked) {
-                          const coberturaAtual = Math.max(
-                            0,
-                            Number(resumoPagamentoOS.valorOS || 0) - Number(resumoPagamentoOS.totalBruto || 0)
-                          );
-                          const sugestao = Math.min(
-                            Number(saldoCreditoClienteOS || 0),
-                            coberturaAtual > 0 ? coberturaAtual : Number(resumoPagamentoOS.valorOS || 0)
-                          );
-                          setValorCreditoUtilizadoOS(toMoneyInput(sugestao));
-                        }
-                      }}
-                    />
-                    Usar credito do cliente neste recebimento
-                  </label>
-                  {usarCreditoClienteOS && (
-                    <div className="mt-2">
-                      <label className="block text-xs font-medium text-amber-900">Valor do credito a usar</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        max={Number(saldoCreditoClienteOS || 0)}
-                        value={valorCreditoUtilizadoOS}
-                        onChange={(event) => setValorCreditoUtilizadoOS(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-amber-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-transparent"
-                      />
-                      <div className="mt-1 text-xs text-amber-800">
-                        Saldo disponivel: {formatarValor(saldoCreditoClienteOS)}.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-	              {resumoPagamentoOS.excedente > 0 && modalReceberOS.responsavel_pagamento_tipo !== "veterinario" && (
-	                <div>
-	                  <label className="block text-sm font-medium text-gray-700 mb-2">
-	                    Excedente detectado. Destino do credito
-	                  </label>
-	                  <select
-	                    value={destinoCreditoExcedenteOS}
-	                    onChange={(event) =>
-	                      setDestinoCreditoExcedenteOS(event.target.value as "cliente" | "clinica" | "nenhum")
-	                    }
-	                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-	                  >
-	                    <option value="cliente">Cliente</option>
-	                    <option value="clinica">Clinica</option>
-	                    <option value="nenhum">Nao gerar credito</option>
-	                  </select>
-	                </div>
-	              )}
-
-	              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
-	                <div className="flex justify-between">
-                  <span>Saldo em aberto</span>
-	                  <strong>{formatarValor(resumoPagamentoOS.valorOS || 0)}</strong>
-	                </div>
-	                <div className="flex justify-between">
-	                  <span>Total bruto informado</span>
-	                  <strong>{formatarValor(resumoPagamentoOS.totalBruto || 0)}</strong>
-	                </div>
-	                <div className="mt-1 flex justify-between">
-	                  <span>Credito aplicado</span>
-	                  <strong>{formatarValor(resumoPagamentoOS.creditoUtilizado || 0)}</strong>
-	                </div>
-	                <div className="mt-1 flex justify-between">
-	                  <span>Total coberto</span>
-	                  <strong>{formatarValor(resumoPagamentoOS.totalCoberto || 0)}</strong>
-	                </div>
-	                <div className="mt-1 flex justify-between">
-	                  <span>Total de taxas estimadas</span>
-	                  <strong>{formatarValor(resumoPagamentoOS.totalTaxa || 0)}</strong>
-	                </div>
-	                {resumoPagamentoOS.faltante > 0 && (
-	                  <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-amber-800">
-	                    Baixa parcial: permanecerao {formatarValor(resumoPagamentoOS.faltante)} em aberto nesta OS.
-	                  </p>
-	                )}
-	                {resumoPagamentoOS.excedente > 0 && (
-	                  <p className="mt-1 text-emerald-700">
-	                    Excedente para credito: {formatarValor(resumoPagamentoOS.excedente)}.
-	                  </p>
-	                )}
-	              </div>
-	            </div>
-	            
-	            <div className="shrink-0 p-6 border-t flex justify-end gap-3">
-              <button
-                  disabled={baixandoCredito}
-                onClick={() => {
-                  setModalReceberOS(null);
-                  setSaldoCreditoClienteOS(0);
-                  setCarregandoSaldoCreditoClienteOS(false);
-                  setErroSaldoCreditoClienteOS("");
-                  setUsarCreditoClienteOS(false);
-                  setValorCreditoUtilizadoOS("0.00");
-                  setEnviarReciboPdfWhatsAppAposRecebimento(false);
-                }}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg border"
-              >
-                Cancelar
-              </button>
-	              <button
-	                onClick={confirmarRecebimentoOS}
-                    disabled={baixandoCredito || carregandoFormasPagamento || resumoPagamentoOS.totalCoberto <= 0}
-	                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60"
-	              >
-	                <CheckCircle className="w-4 h-4" />
-	                {resumoPagamentoOS.faltante > 0 ? "Confirmar baixa parcial" : "Confirmar Recebimento"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+	      {modalReceberOS && <ModalReceberOS
+            modalReceberOS={modalReceberOS}
+            carregandoSaldoCreditoClienteOS={carregandoSaldoCreditoClienteOS}
+            erroSaldoCreditoClienteOS={erroSaldoCreditoClienteOS}
+            saldoCreditoClienteOS={saldoCreditoClienteOS}
+            setBaixandoCredito={setBaixandoCredito}
+            setSaldoCreditoClienteOS={setSaldoCreditoClienteOS}
+            setUsarCreditoClienteOS={setUsarCreditoClienteOS}
+            setValorCreditoUtilizadoOS={setValorCreditoUtilizadoOS}
+            pagamentosRecebimentoOS={pagamentosRecebimentoOS}
+            atualizarLinhaPagamentoOS={atualizarLinhaPagamentoOS}
+            formasPagamentoDisponiveis={formasPagamentoDisponiveis}
+            resumoPagamentoOS={resumoPagamentoOS}
+            removerLinhaPagamentoOS={removerLinhaPagamentoOS}
+            adicionarLinhaPagamentoOS={adicionarLinhaPagamentoOS}
+            dataRecebimentoOS={dataRecebimentoOS}
+            setDataRecebimentoOS={setDataRecebimentoOS}
+            enviarReciboPdfWhatsAppAposRecebimento={enviarReciboPdfWhatsAppAposRecebimento}
+            setEnviarReciboPdfWhatsAppAposRecebimento={setEnviarReciboPdfWhatsAppAposRecebimento}
+            usarCreditoClienteOS={usarCreditoClienteOS}
+            valorCreditoUtilizadoOS={valorCreditoUtilizadoOS}
+            destinoCreditoExcedenteOS={destinoCreditoExcedenteOS}
+            setDestinoCreditoExcedenteOS={setDestinoCreditoExcedenteOS}
+            baixandoCredito={baixandoCredito}
+            setModalReceberOS={setModalReceberOS}
+            setCarregandoSaldoCreditoClienteOS={setCarregandoSaldoCreditoClienteOS}
+            setErroSaldoCreditoClienteOS={setErroSaldoCreditoClienteOS}
+            confirmarRecebimentoOS={confirmarRecebimentoOS}
+            carregandoFormasPagamento={carregandoFormasPagamento}
+          />}
     </DashboardLayout>
   );
 }
