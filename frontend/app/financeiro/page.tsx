@@ -17,9 +17,57 @@ import {
   type FinanceiroLoadOrigin,
 } from "@/lib/financeiro-loading";
 import TransacaoModal from "./TransacaoModal";
+import ReciboPdfPreview from "./componentes/ReciboPdfPreview";
+import {
+  CATEGORIAS_TRANSACAO,
+  MODELO_MENSAGEM_COBRANCA_PADRAO,
+  MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO,
+  MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO,
+  PLACEHOLDERS_MENSAGEM_COBRANCA,
+  PLACEHOLDERS_MENSAGEM_RECIBO,
+} from "./constantes";
+import type {
+  BandeiraCartaoOption,
+  ClinicaOption,
+  CompartilhamentoReciboState,
+  ContatoDestinatario,
+  GrupoCobrancaDestinatario,
+  OrdemServico,
+  PagamentoRecebimentoItem,
+  PreviewReciboState,
+  Resumo,
+  ServicoOption,
+  Transacao,
+} from "./tipos";
+import {
+  abrirDownloadBlob,
+  abrirMailtoComMensagem,
+  abrirWhatsAppComMensagem,
+  compartilharArquivoSeDisponivel,
+  criarIdempotencyKeyWhatsApp,
+  extrairDetalheErroDownload,
+  formatarData,
+  formatarDataArquivo,
+  formatarDataHoraCurta,
+  formatarValor,
+  gerarPagamentoId,
+  gerarRecebimentoId,
+  getCategoriaNome,
+  getStatusColor,
+  getStatusIcon,
+  hojeLocalISO,
+  montarQueryString,
+  normalizarDataISO,
+  normalizarTelefoneWhatsApp,
+  parseMoneyValue,
+  parseNovoValorFinalOS,
+  statusExibidoOS,
+  toMoneyInput,
+  valorEmAbertoOS,
+} from "./utilitarios";
 import DesfazerRecebimentoModal from "./DesfazerRecebimentoModal";
 import { extractApiErrorMessageSync } from "@/lib/api-error";
-import { calendarDateInput, formatCalendarDate, operationalTodayDateInput } from "@/lib/calendar-date";
+import { formatCalendarDate, operationalTodayDateInput } from "@/lib/calendar-date";
 import {
   FORMA_PAGAMENTO_FALLBACK,
   FORMA_PAGAMENTO_PADRAO,
@@ -31,337 +79,10 @@ import BaixaCredito from "@/components/financeiro/BaixaCredito";
 import { consultarSaldoCreditoCliente } from "@/lib/credito-cliente";
 import { 
   DollarSign, TrendingUp, TrendingDown, Plus, Search, 
-  Calendar, CheckCircle, XCircle, Clock, Edit, Trash2,
+  Calendar, CheckCircle, Edit, Trash2,
   Filter, Download, BarChart3, PieChart, ArrowUpRight, ArrowDownRight,
   ChevronDown, ChevronLeft, ChevronRight, FileText, Receipt, Undo2, MessageCircle, Copy, Mail
 } from "lucide-react";
-
-interface Transacao {
-  id: number;
-  tipo: "entrada" | "saida";
-  categoria: string;
-  descricao: string;
-  valor: number;
-  valor_final: number;
-  desconto: number;
-  status: string;
-  forma_pagamento: string;
-  data_transacao: string;
-  data_vencimento: string;
-  paciente_nome?: string;
-  parcelas?: number;
-  parcela_atual?: number;
-}
-
-interface OrdemServico {
-  id: number;
-  numero_os: string;
-  agendamento_id?: number | null;
-  laudo_id?: number | null;
-  paciente_id?: number | null;
-  clinica_id?: number | null;
-  responsavel_pagamento_tipo?: "clinica" | "veterinario" | string | null;
-  responsavel_pagamento_id?: number | null;
-  responsavel_pagamento_nome?: string | null;
-  servico_id?: number | null;
-  origem_atendimento?: "clinica_parceira" | "domiciliar" | string | null;
-  paciente: string;
-  tutor_id?: number | null;
-  tutor?: string;
-  tutor_telefone?: string | null;
-  tutor_whatsapp?: string | null;
-  tutor_email?: string | null;
-  clinica: string;
-  clinica_telefone?: string | null;
-  clinica_email?: string | null;
-  destinatario_tipo?: "clinica" | "tutor" | string | null;
-  destinatario_nome?: string | null;
-  destinatario_telefone?: string | null;
-  destinatario_email?: string | null;
-  servico: string;
-  data_atendimento: string;
-  tipo_horario: string;
-  valor_servico: number;
-  desconto: number;
-  valor_final: number;
-  valor_recebido?: number;
-  valor_em_aberto?: number;
-  recebimento_parcial?: boolean;
-  status: string;
-  observacoes?: string | null;
-  created_at: string;
-}
-
-interface PagamentoRecebimentoItem {
-  id: string;
-  forma_codigo: string;
-  valor: string;
-}
-
-const valorEmAbertoOS = (os: OrdemServico): number => {
-  const saldo = os.valor_em_aberto;
-  return Number(Number(saldo ?? os.valor_final ?? 0).toFixed(2));
-};
-
-const statusExibidoOS = (os: OrdemServico): string =>
-  os.status === "Pendente" && Number(os.valor_recebido || 0) > 0 ? "Parcial" : os.status;
-
-interface ClinicaOption {
-  id: number;
-  nome: string;
-  telefone?: string | null;
-  email?: string | null;
-}
-
-interface BandeiraCartaoOption {
-  id: number;
-  nome: string;
-  codigo: string;
-  ativo: boolean;
-}
-
-interface ServicoOption {
-  id: number;
-  nome: string;
-}
-
-const CATEGORIAS_TRANSACAO = [
-  { id: "consulta", nome: "Consulta" },
-  { id: "exame", nome: "Exame" },
-  { id: "cirurgia", nome: "Cirurgia" },
-  { id: "medicamento", nome: "Medicamento" },
-  { id: "banho_tosa", nome: "Banho e Tosa" },
-  { id: "produto", nome: "Produto" },
-  { id: "salario", nome: "Salario" },
-  { id: "aluguel", nome: "Aluguel" },
-  { id: "fornecedor", nome: "Fornecedor" },
-  { id: "imposto", nome: "Imposto" },
-  { id: "manutencao", nome: "Manutencao" },
-  { id: "marketing", nome: "Marketing" },
-  { id: "outros", nome: "Outros" },
-];
-
-const MODELO_MENSAGEM_COBRANCA_PADRAO = [
-  "Ola, {{destinatario}}.",
-  "Segue resumo das ordens de servico pendentes ate {{data}}:",
-  "",
-  "{{lista_os}}",
-  "",
-  "Total pendente: {{total_pendente}}.",
-  "Favor confirmar a previsao de pagamento. Obrigado!",
-].join("\n");
-
-const MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO = [
-  "Ola, segue o recibo da OS {{os_numero}}.",
-  "Paciente: {{paciente}}.",
-  "Destinatario: {{destinatario}}.",
-  "Valor recebido: {{valor_recebido}}.",
-  "Data de emissao: {{data}}.",
-  "",
-  "PDF em anexo.",
-].join("\n");
-
-const MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO = [
-  "Ola, segue o recibo consolidado das ordens de servico recebidas.",
-  "Destinatario: {{destinatario}}.",
-  "Quantidade de OS: {{quantidade_os}}.",
-  "Total recebido: {{total_recebido}}.",
-  "Data de emissao: {{data}}.",
-  "",
-  "{{lista_os}}",
-  "",
-  "PDF em anexo.",
-].join("\n");
-
-const PLACEHOLDERS_MENSAGEM_COBRANCA = [
-  { label: "Destinatario", valor: "{{destinatario}}" },
-  { label: "Data", valor: "{{data}}" },
-  { label: "Lista OS", valor: "{{lista_os}}" },
-  { label: "Total pendente", valor: "{{total_pendente}}" },
-];
-
-const PLACEHOLDERS_MENSAGEM_RECIBO = [
-  { label: "Destinatario", valor: "{{destinatario}}" },
-  { label: "Data", valor: "{{data}}" },
-  { label: "OS", valor: "{{os_numero}}" },
-  { label: "Paciente", valor: "{{paciente}}" },
-  { label: "Valor", valor: "{{valor_recebido}}" },
-  { label: "Total", valor: "{{total_recebido}}" },
-  { label: "Qtd. OS", valor: "{{quantidade_os}}" },
-  { label: "Lista OS", valor: "{{lista_os}}" },
-];
-
-interface Resumo {
-  entradas: number;
-  saidas: number;
-  saldo: number;
-  a_receber: number;
-  a_pagar: number;
-  pendente_entrada: number;
-  pendente_saida: number;
-  taxas_pagamento: number;
-  creditos_gerados: number;
-}
-
-interface ContatoDestinatario {
-  chave: string;
-  tipo_destinatario: "clinica" | "tutor" | "veterinario";
-  nome_destinatario: string;
-  telefone_destinatario: string;
-  email_destinatario: string;
-  clinica_id?: number | null;
-  tutor_id?: number | null;
-}
-
-interface GrupoCobrancaDestinatario extends ContatoDestinatario {
-  total_pendente: number;
-  quantidade_os: number;
-  quantidade_total: number;
-  ordens: OrdemServico[];
-}
-
-interface CompartilhamentoReciboState {
-  canal: "whatsapp" | "email";
-  ids: number[];
-  agrupar: boolean;
-  mensagem: string;
-  assunto: string;
-  telefone: string;
-  email: string;
-}
-
-interface PreviewReciboState {
-  ids: number[];
-  agrupar: boolean;
-  titulo: string;
-  filename: string;
-  url: string;
-  blob: Blob;
-}
-
-function ReciboPdfPreview({
-  blob,
-  titulo,
-}: {
-  blob: Blob;
-  titulo: string;
-}) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState("");
-  const [quantidadePaginas, setQuantidadePaginas] = useState(0);
-
-  useEffect(() => {
-    let cancelado = false;
-    let documentoPdf: any = null;
-
-    const renderizar = async () => {
-      const container = containerRef.current;
-      if (!container) return;
-
-      container.innerHTML = "";
-      setCarregando(true);
-      setErro("");
-      setQuantidadePaginas(0);
-
-      try {
-        const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
-          import.meta.url
-        ).toString();
-
-        const data = new Uint8Array(await blob.arrayBuffer());
-        const loadingTask = pdfjsLib.getDocument({
-          data,
-          useWorkerFetch: false,
-          isEvalSupported: false,
-        });
-        documentoPdf = await loadingTask.promise;
-
-        if (cancelado) return;
-
-        setQuantidadePaginas(documentoPdf.numPages);
-        const larguraDisponivel = Math.max((container.clientWidth || 0) - 24, 320);
-        const escalaSaida = window.devicePixelRatio || 1;
-
-        for (let paginaAtual = 1; paginaAtual <= documentoPdf.numPages; paginaAtual += 1) {
-          if (cancelado) return;
-
-          const pagina = await documentoPdf.getPage(paginaAtual);
-          const viewportBase = pagina.getViewport({ scale: 1 });
-          const escala = Math.max(0.8, larguraDisponivel / viewportBase.width);
-          const viewport = pagina.getViewport({ scale: escala });
-
-          const wrapper = document.createElement("div");
-          wrapper.className = "mb-4 flex justify-center last:mb-0";
-
-          const canvas = document.createElement("canvas");
-          canvas.className = "bg-white shadow-sm";
-          canvas.width = Math.floor(viewport.width * escalaSaida);
-          canvas.height = Math.floor(viewport.height * escalaSaida);
-          canvas.style.width = `${Math.floor(viewport.width)}px`;
-          canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-          const context = canvas.getContext("2d");
-          if (!context) {
-            throw new Error("Nao foi possivel inicializar o canvas da previa.");
-          }
-
-          wrapper.appendChild(canvas);
-          container.appendChild(wrapper);
-
-          await pagina.render({
-            canvasContext: context,
-            viewport,
-            transform:
-              escalaSaida !== 1 ? [escalaSaida, 0, 0, escalaSaida, 0, 0] : undefined,
-          }).promise;
-        }
-      } catch (err) {
-        console.error("Erro ao renderizar previa do recibo:", err);
-        if (!cancelado) {
-          setErro("A previa inline do PDF nao carregou neste navegador.");
-        }
-      } finally {
-        if (!cancelado) {
-          setCarregando(false);
-        }
-      }
-    };
-
-    renderizar();
-
-    return () => {
-      cancelado = true;
-      if (containerRef.current) {
-        containerRef.current.innerHTML = "";
-      }
-      documentoPdf?.destroy?.();
-    };
-  }, [blob]);
-
-  return (
-    <div className="h-full overflow-auto bg-gray-100 p-3">
-      {carregando && (
-        <div className="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-700">
-          Carregando previa{quantidadePaginas > 0 ? ` (${quantidadePaginas} pagina(s))` : ""}...
-        </div>
-      )}
-      {erro && (
-        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {erro} Abra em nova aba para usar o visualizador nativo do navegador.
-        </div>
-      )}
-      {!carregando && !erro && quantidadePaginas > 1 && (
-        <div className="mb-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600">
-          Exibindo {quantidadePaginas} paginas do arquivo `{titulo}`. Role para ver todas as OS.
-        </div>
-      )}
-      <div ref={containerRef} className="min-h-full" />
-    </div>
-  );
-}
 
 export default function FinanceiroPage() {
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
@@ -637,18 +358,6 @@ export default function FinanceiroPage() {
       ativo = false;
     };
   }, [modalReceberOS]);
-
-  const montarQueryString = (params: Record<string, string | number | undefined>) => {
-    const query = new URLSearchParams();
-    for (const [chave, valor] of Object.entries(params)) {
-      if (valor === undefined || valor === null || valor === "") {
-        continue;
-      }
-      query.set(chave, String(valor));
-    }
-    const encoded = query.toString();
-    return encoded ? `?${encoded}` : "";
-  };
 
   const filtrosRemotosOS = () => ({
     status: filtroStatusOS !== "todos" ? filtroStatusOS : undefined,
@@ -982,48 +691,6 @@ export default function FinanceiroPage() {
     }
   };
 
-  const gerarPagamentoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  const gerarRecebimentoId = () =>
-    globalThis.crypto?.randomUUID?.() || `receb-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-
-  const parseMoneyValue = (value: string): number => {
-    const normalizado = String(value || "").replace(",", ".").trim();
-    const parsed = Number.parseFloat(normalizado);
-    if (!Number.isFinite(parsed)) return 0;
-    return parsed;
-  };
-
-  const toMoneyInput = (value: number): string => {
-    if (!Number.isFinite(value)) return "0.00";
-    return value.toFixed(2);
-  };
-
-  const formatarValor = (valor: number) => {
-    return valor?.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) || 'R$ 0,00';
-  };
-
-  const formatarData = (data: string) => {
-    return formatCalendarDate(data);
-  };
-
-  const formatarDataHoraCurta = (data: string) => {
-    if (!data) return "-";
-    return new Date(data).toLocaleString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
-  const hojeLocalISO = () => {
-    return operationalTodayDateInput();
-  };
-
-  const normalizarDataISO = (valor?: string | null) => {
-    return calendarDateInput(valor);
-  };
-
   const estaNoPeriodo = (valor?: string | null) => {
     if (!filtroDataInicio && !filtroDataFim) return true;
     const data = normalizarDataISO(valor);
@@ -1046,55 +713,6 @@ export default function FinanceiroPage() {
     setFiltroTipoHorarioOS("todos");
     setFiltroDataInicio("");
     setFiltroDataFim("");
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'Pago':
-      case 'Recebido':
-        return <CheckCircle className="w-4 h-4 text-green-500" />;
-      case 'Pendente':
-      case 'Parcial':
-        return <Clock className="w-4 h-4 text-yellow-500" />;
-      case 'Cancelado':
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      default:
-        return <Clock className="w-4 h-4 text-gray-400" />;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Pago':
-      case 'Recebido':
-        return 'bg-green-100 text-green-800';
-      case 'Pendente':
-      case 'Parcial':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'Cancelado':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const getCategoriaNome = (categoria: string) => {
-    const categorias: Record<string, string> = {
-      consulta: "Consulta",
-      exame: "Exame",
-      cirurgia: "Cirurgia",
-      medicamento: "Medicamento",
-      banho_tosa: "Banho e Tosa",
-      produto: "Produto",
-      salario: "Salario",
-      aluguel: "Aluguel",
-      fornecedor: "Fornecedor",
-      imposto: "Imposto",
-      manutencao: "Manutencao",
-      marketing: "Marketing",
-      outros: "Outros",
-    };
-    return categorias[categoria] || categoria;
   };
 
   const getFormaPagamentoNome = (forma: string) => {
@@ -1537,14 +1155,6 @@ export default function FinanceiroPage() {
     } finally {
       if (requestId === ajusteRequestIdRef.current) setCarregandoAjusteOS(false);
     }
-  };
-
-  const parseNovoValorFinalOS = (raw: string): number | null => {
-    const normalizado = raw.trim().replace(",", ".");
-    if (!/^\d+(?:\.\d{1,2})?$/.test(normalizado)) return null;
-    const centavos = Math.round(Number(normalizado) * 100);
-    if (!Number.isSafeInteger(centavos) || centavos <= 0 || centavos > 9_999_999_999) return null;
-    return centavos / 100;
   };
 
   const recarregarOSComGrupoAberto = async () => {
@@ -2094,19 +1704,6 @@ export default function FinanceiroPage() {
 
   const totalPendenteAgrupado = resumoOrdens.valor_pendente;
 
-  const normalizarTelefoneWhatsApp = (telefone: string) => {
-    let digitos = String(telefone || "").replace(/\D/g, "");
-    while (digitos.startsWith("0")) {
-      digitos = digitos.slice(1);
-    }
-    if (!digitos) return "";
-    if (digitos.startsWith("55")) return digitos;
-    if (digitos.length >= 10 && digitos.length <= 11) return `55${digitos}`;
-    return digitos;
-  };
-
-  const formatarDataArquivo = () => operationalTodayDateInput();
-
   const obterContatoCompartilhamento = (ids: number[]) => {
     const selecionadas = ordensServico.filter((os) => ids.includes(os.id));
     const contatosUnicos = Array.from(
@@ -2217,17 +1814,6 @@ export default function FinanceiroPage() {
     }
   };
 
-  const abrirDownloadBlob = (blob: Blob, filename: string) => {
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-  };
-
   const fecharPreviewRecibo = () => {
     setPreviewRecibo((prev) => {
       if (prev?.url) {
@@ -2235,58 +1821,6 @@ export default function FinanceiroPage() {
       }
       return null;
     });
-  };
-
-  const abrirMailtoComMensagem = (email: string, subject: string, body: string) => {
-    const params = new URLSearchParams();
-    params.set("subject", subject);
-    params.set("body", body);
-    const to = email ? email.trim() : "";
-    window.open(`mailto:${to}?${params.toString()}`, "_self");
-  };
-
-  const abrirWhatsAppComMensagem = (telefone: string, mensagem: string) => {
-    const numero = normalizarTelefoneWhatsApp(telefone || "");
-    const destino = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}` : `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
-    window.open(destino, "_blank", "noopener,noreferrer");
-  };
-
-  const compartilharArquivoSeDisponivel = async (blob: Blob, filename: string, title: string, text: string) => {
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-      return false;
-    }
-
-    try {
-      const file = new File([blob], filename, { type: "application/pdf" });
-      const payload = { title, text, files: [file] };
-      if (typeof navigator.canShare === "function" && !navigator.canShare(payload)) {
-        return false;
-      }
-      await navigator.share(payload);
-      return true;
-    } catch (error: any) {
-      if (error?.name === "AbortError") {
-        return true;
-      }
-      return false;
-    }
-  };
-
-  const extrairDetalheErroDownload = async (error: any) => {
-    const payload = error?.response?.data;
-    if (payload instanceof Blob) {
-      try {
-        const texto = await payload.text();
-        const json = JSON.parse(texto);
-        return String(json?.detail || texto || "");
-      } catch {
-        return "";
-      }
-    }
-    if (typeof payload?.detail === "string") {
-      return payload.detail;
-    }
-    return "";
   };
 
   const abrirComposerCompartilhamentoRecibo = async (
@@ -2381,11 +1915,6 @@ export default function FinanceiroPage() {
       textarea.setSelectionRange(novaPosicao, novaPosicao);
     });
   };
-
-  const criarIdempotencyKeyWhatsApp = (prefixo: string, osId: number) =>
-    typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `${prefixo}-${osId}-${Date.now()}`;
 
   const enviarCobrancaWhatsApp = async (grupo: GrupoCobrancaDestinatario) => {
     const ordensPendentes = grupo.ordens.filter((os) => os.status === "Pendente");
