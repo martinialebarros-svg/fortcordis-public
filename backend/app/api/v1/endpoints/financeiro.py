@@ -23,6 +23,7 @@ from app.models.user import User
 from app.core.security import get_current_user
 from app.services.auditoria_service import registrar_auditoria
 from app.services.credito_baixa_service import baixar_credito, bloquear_destino, destino_credito, saldo_destino
+from app.services.periodo_financeiro import filtros_periodo, periodo_para_intervalo
 from app.schemas.financeiro import (
     TransacaoCreate, TransacaoUpdate, TransacaoResponse, TransacaoLista,
     BandeiraCartaoCreate, BandeiraCartaoUpdate, BandeiraCartaoResponse, BandeiraCartaoLista,
@@ -122,10 +123,9 @@ def listar_transacoes(
         query = query.filter(Transacao.paciente_id == paciente_id)
     if clinica_id:
         query = query.filter(Transacao.clinica_id == clinica_id)
-    if data_inicio:
-        query = query.filter(Transacao.data_transacao >= data_inicio)
-    if data_fim:
-        query = query.filter(Transacao.data_transacao <= data_fim)
+    query = query.filter(
+        *filtros_periodo(Transacao.data_transacao, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
     
     if search and search.strip():
         # Literal substring search: user-provided % and _ are not wildcards.
@@ -744,10 +744,9 @@ def listar_movimentos_credito(
         query = query.filter(CreditoFinanceiro.paciente_id == paciente_id)
     if tutor_id:
         query = query.filter(CreditoFinanceiro.tutor_id == tutor_id)
-    if data_inicio:
-        query = query.filter(CreditoFinanceiro.data_movimento >= data_inicio)
-    if data_fim:
-        query = query.filter(CreditoFinanceiro.data_movimento <= data_fim)
+    query = query.filter(
+        *filtros_periodo(CreditoFinanceiro.data_movimento, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
 
     total = query.count()
     items = query.order_by(CreditoFinanceiro.data_movimento.desc(), CreditoFinanceiro.id.desc()).offset(skip).limit(limit).all()
@@ -1367,10 +1366,9 @@ def listar_contas_pagar(
 
     if status:
         query = query.filter(ContaPagar.status == status)
-    if data_inicio:
-        query = query.filter(ContaPagar.data_vencimento >= data_inicio)
-    if data_fim:
-        query = query.filter(ContaPagar.data_vencimento <= data_fim)
+    query = query.filter(
+        *filtros_periodo(ContaPagar.data_vencimento, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
     if clinica_id:
         query = query.filter(ContaPagar.clinica_id == clinica_id)
     
@@ -1511,10 +1509,9 @@ def listar_contas_receber(
 
     if status:
         query = query.filter(ContaReceber.status == status)
-    if data_inicio:
-        query = query.filter(ContaReceber.data_vencimento >= data_inicio)
-    if data_fim:
-        query = query.filter(ContaReceber.data_vencimento <= data_fim)
+    query = query.filter(
+        *filtros_periodo(ContaReceber.data_vencimento, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
     if clinica_id:
         query = query.filter(ContaReceber.clinica_id == clinica_id)
     
@@ -1744,10 +1741,9 @@ def relatorio_por_categoria(
         func.count(Transacao.id).label("quantidade")
     ).filter(Transacao.tipo == tipo)
     
-    if data_inicio:
-        query = query.filter(Transacao.data_transacao >= data_inicio)
-    if data_fim:
-        query = query.filter(Transacao.data_transacao <= data_fim)
+    query = query.filter(
+        *filtros_periodo(Transacao.data_transacao, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
     
     resultados = query.group_by(Transacao.categoria).all()
     
@@ -1849,10 +1845,9 @@ def relatorio_taxas_forma_pagamento(
     )
     if clinica_id:
         query = query.filter(Transacao.clinica_id == clinica_id)
-    if data_inicio:
-        query = query.filter(Transacao.data_transacao >= data_inicio)
-    if data_fim:
-        query = query.filter(Transacao.data_transacao <= data_fim)
+    query = query.filter(
+        *filtros_periodo(Transacao.data_transacao, periodo_para_intervalo(data_inicio, data_fim), db)
+    )
 
     rows = query.group_by(
         Transacao.forma_pagamento,
@@ -1965,15 +1960,13 @@ def relatorio_dre(
     current_user: User = Depends(get_current_user)
 ):
     """Demonstração do Resultado do Exercício (DRE) simplificada"""
-    dt_inicio = datetime.strptime(data_inicio, "%Y-%m-%d")
-    dt_fim = datetime.strptime(data_fim, "%Y-%m-%d")
+    periodo = filtros_periodo(Transacao.data_transacao, periodo_para_intervalo(data_inicio, data_fim), db)
     
     # Receita Bruta (todas as entradas)
     receita_bruta = db.query(func.sum(Transacao.valor_final)).filter(
         Transacao.tipo == "entrada",
         Transacao.status == "Recebido",
-        Transacao.data_transacao >= dt_inicio,
-        Transacao.data_transacao <= dt_fim
+        *periodo,
     ).scalar() or 0
     
     # Custos (saídas relacionadas a serviços/produtos)
@@ -1985,8 +1978,7 @@ def relatorio_dre(
         Transacao.tipo == "saida",
         Transacao.status == "Pago",
         Transacao.categoria.in_(custos_categorias),
-        Transacao.data_transacao >= dt_inicio,
-        Transacao.data_transacao <= dt_fim
+        *periodo,
     ).group_by(Transacao.categoria).all()
     
     # Despesas Operacionais
@@ -1998,8 +1990,7 @@ def relatorio_dre(
         Transacao.tipo == "saida",
         Transacao.status == "Pago",
         Transacao.categoria.in_(despesas_op_categorias),
-        Transacao.data_transacao >= dt_inicio,
-        Transacao.data_transacao <= dt_fim
+        *periodo,
     ).group_by(Transacao.categoria).all()
     
     # Outras despesas
@@ -2010,8 +2001,7 @@ def relatorio_dre(
         Transacao.tipo == "saida",
         Transacao.status == "Pago",
         ~Transacao.categoria.in_(custos_categorias + despesas_op_categorias),
-        Transacao.data_transacao >= dt_inicio,
-        Transacao.data_transacao <= dt_fim
+        *periodo,
     ).group_by(Transacao.categoria).all()
     
     total_custos = sum(c.total for c in custos)
@@ -2069,19 +2059,20 @@ def dados_grafico(
             inicio_semana = fim_semana - timedelta(days=6)
             
             labels.append(f"{inicio_semana.day}/{inicio_semana.month}")
+            periodo = filtros_periodo(
+                Transacao.data_transacao, periodo_para_intervalo(inicio_semana, fim_semana), db
+            )
             
             e = db.query(func.sum(Transacao.valor_final)).filter(
                 Transacao.tipo == "entrada",
                 Transacao.status == "Recebido",
-                func.date(Transacao.data_transacao) >= inicio_semana,
-                func.date(Transacao.data_transacao) <= fim_semana
+                *periodo,
             ).scalar() or 0
             
             s = db.query(func.sum(Transacao.valor_final)).filter(
                 Transacao.tipo == "saida",
                 Transacao.status == "Pago",
-                func.date(Transacao.data_transacao) >= inicio_semana,
-                func.date(Transacao.data_transacao) <= fim_semana
+                *periodo,
             ).scalar() or 0
             
             entradas.append(float(e))
@@ -2100,19 +2091,20 @@ def dados_grafico(
                 ultimo_dia = mes_ref.replace(month=mes_ref.month + 1, day=1) - timedelta(days=1)
             
             labels.append(mes_ref.strftime("%b/%y"))
+            periodo = filtros_periodo(
+                Transacao.data_transacao, periodo_para_intervalo(mes_ref, ultimo_dia), db
+            )
             
             e = db.query(func.sum(Transacao.valor_final)).filter(
                 Transacao.tipo == "entrada",
                 Transacao.status == "Recebido",
-                Transacao.data_transacao >= mes_ref,
-                Transacao.data_transacao <= ultimo_dia
+                *periodo,
             ).scalar() or 0
             
             s = db.query(func.sum(Transacao.valor_final)).filter(
                 Transacao.tipo == "saida",
                 Transacao.status == "Pago",
-                Transacao.data_transacao >= mes_ref,
-                Transacao.data_transacao <= ultimo_dia
+                *periodo,
             ).scalar() or 0
             
             entradas.append(float(e))
