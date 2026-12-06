@@ -14,7 +14,24 @@
 | Teste detecta o bug | Com `financeiro.py` anterior, os 9 cenarios de endpoint falham em SQLite e em PostgreSQL | aprovado localmente |
 | Regressao backend | Gate `unittest discover` completo: 2.878 testes OK (156 ignorados); em `stage` 2.857 OK, a diferenca sao os 21 novos | aprovado localmente |
 | Stage | Deploy `Deploy to Stage (VPS)` run `47679511078` (merge `bd9f8d37`) aprovado. Com sessao autenticada, `GET /financeiro/relatorios/dre` e `GET /financeiro/resumo` (personalizado) conferidos mes a mes de 03/2026 a 11/2026: receita bruta = entradas e despesas = saidas em todos os meses. O Stage nao tem lancamentos no ultimo dia de mes, entao o caso de fronteira em si nao aparece la; ele esta coberto pelos testes automaticos (SQLite e PostgreSQL) | aprovado em Stage |
-| Producao | Conferir DRE de novembro/2026 contra o Saldo/resumo do mesmo periodo, incluindo lancamentos de 30/11. So e possivel apos a promocao, porque o Stage nao tem dados no ultimo dia de mes | pendente |
+| Producao | Promocao PR #105 (merge `eca0d1b0`), `Deploy to VPS` run `47685590544` aprovado. Em 2026-12-06, com sessao autenticada e so leitura, `GET /financeiro/relatorios/dre` x `GET /financeiro/resumo` (personalizado) mes a mes de 01/2026 a 11/2026: novembro/2026 igual (receita 22.369,97 = entradas; despesas 1.170,00 = saidas). Divergencia conhecida em 04-05/2026, ver nota abaixo | aprovado em producao |
+
+## Nota: lancamentos legados gravados a meia-noite UTC
+
+Na conferencia em producao, abril e maio de 2026 divergem em R$ 189,00 nas saidas
+(DRE abril 3.804,28 x resumo 3.615,28; DRE maio 1.350,00 x resumo 1.539,00). A causa
+e a transacao 372 (saida, Pago, R$ 189,00), gravada como `2026-05-01T00:00:00Z`, que
+em America/Fortaleza e 30/04 21:00. O DRE, agora no fuso local, a coloca em abril. O
+resumo/Saldo, com `func.date` na sessao UTC do PostgreSQL, a coloca em maio.
+
+Ha 10 transacoes gravadas assim (data sem hora salva como meia-noite UTC), todas
+entre 02/2026 e 05/2026. So a 372 muda de mes; as demais mudam so de dia. A
+correcao desses dados nao faz parte desta entrega e depende de decisao do
+responsavel.
+
+No sentido oposto, recebimentos feitos entre 21:00 e 23:59 (horario local) sao
+contados no dia certo pelo DRE e no dia seguinte por `func.date` em UTC. Isso ja
+estava registrado como fora do escopo no `intent.md`.
 
 ## Comandos executados
 
