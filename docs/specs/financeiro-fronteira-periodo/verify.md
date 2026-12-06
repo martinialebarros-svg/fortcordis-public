@@ -13,7 +13,8 @@
 | CA-005 | `test_relatorios_agregacao_memoria.py` e `test_gestao_financeira.py` aprovados | aprovado localmente |
 | Teste detecta o bug | Com `financeiro.py` anterior, os 9 cenarios de endpoint falham em SQLite e em PostgreSQL | aprovado localmente |
 | Regressao backend | Gate `unittest discover` completo: 2.878 testes OK (156 ignorados); em `stage` 2.857 OK, a diferenca sao os 21 novos | aprovado localmente |
-| Stage | Conferir DRE de novembro contra o Saldo em Stage depois do merge | pendente |
+| Stage | Deploy `Deploy to Stage (VPS)` run `47679511078` (merge `bd9f8d37`) aprovado. Com sessao autenticada, `GET /financeiro/relatorios/dre` e `GET /financeiro/resumo` (personalizado) conferidos mes a mes de 03/2026 a 11/2026: receita bruta = entradas e despesas = saidas em todos os meses. O Stage nao tem lancamentos no ultimo dia de mes, entao o caso de fronteira em si nao aparece la; ele esta coberto pelos testes automaticos (SQLite e PostgreSQL) | aprovado em Stage |
+| Producao | Conferir DRE de novembro/2026 contra o Saldo/resumo do mesmo periodo, incluindo lancamentos de 30/11. So e possivel apos a promocao, porque o Stage nao tem dados no ultimo dia de mes | pendente |
 
 ## Comandos executados
 
