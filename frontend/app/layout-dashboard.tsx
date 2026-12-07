@@ -463,11 +463,12 @@ function DashboardFrame({
         </div>
 
         <div className="flex">
-          {/* Sidebar */}
+          {/* Sidebar. No desktop o aside e item de flex, e item de flex respeita
+              z-index mesmo static: sem lg:z-auto o menu ficaria acima das janelas (z-40). */}
           <aside
             className={`${
               sidebarOpen ? "translate-x-0" : "-translate-x-full"
-            } fixed inset-y-0 left-0 z-[60] w-64 fc-sidebar transition-transform duration-200 ease-in-out lg:static lg:translate-x-0`}
+            } fixed inset-y-0 left-0 z-[60] w-64 fc-sidebar transition-transform duration-200 ease-in-out lg:static lg:z-auto lg:translate-x-0`}
           >
             <div className="h-full flex flex-col">
               {/* Logo */}
