@@ -118,16 +118,21 @@ export interface FelinePediatricRange {
   reason: string;
   source: string;
   doi: string;
-  statistic: "published_cohort_reference_interval";
+  statistic: "published_cohort_reference_interval" | "approximate_adult_prediction_interval";
 }
 
 export interface FelinePediatricReference {
+  /** Absent: 6–16-week cohort. Present: adult weight-based limits shown only
+   * as a labelled approximation for 4–11-month cats, never classified. */
+  kind?: "adult_weight_approximation";
   source: string;
   doi: string;
   population: string;
   patient_age_weeks: number | null;
-  min_age_weeks: 6;
-  max_age_weeks: 16;
+  min_age_weeks: 6 | 16;
+  max_age_weeks: 16 | 52;
+  min_weight_kg?: number;
+  max_weight_kg?: number;
   reason: string;
   ranges: Record<string, FelinePediatricRange>;
 }

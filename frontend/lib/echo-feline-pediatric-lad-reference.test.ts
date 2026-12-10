@@ -23,7 +23,8 @@ describe("LAD pediátrico da Tabela suplementar 1", () => {
   });
   it("preserva os limites etários, a exigência de peso e a ausência de extrapolação", () => {
     for (const age of ["6 semanas", "16 semanas"]) expect(reference(age).ranges.AE_diametro_max.lower).toBe(6.5);
-    for (const age of ["5 semanas", "17 semanas", "1–2 meses", "filhote"]) expect(reference(age).ranges.AE_diametro_max.lower).toBeNull();
+    // After 16 weeks the adult-approximation carrier has no LAD range at all.
+    for (const age of ["5 semanas", "17 semanas", "1–2 meses", "filhote"]) expect(reference(age).ranges.AE_diametro_max?.lower ?? null).toBeNull();
     for (const weight of [0, -1, NaN, Infinity]) expect(reference("3 meses", weight).ranges.AE_diametro_max.lower).toBeNull();
     expect(felinePediatricReference("Felina", 4, "2 anos", methods)).toBeUndefined();
     expect(felinePediatricReference("Canina", 1.3, "3 meses", methods)).toBeUndefined();
