@@ -40,7 +40,8 @@ class FelinePediatricLadTest(unittest.TestCase):
         for age in ("6 semanas", "16 semanas"):
             self.assertEqual(reference(age)["AE_diametro_max"]["lower"], 6.5)
         for age in ("5 semanas", "17 semanas", "1–2 meses", "filhote", "2 anos"):
-            self.assertIsNone(reference(age)["AE_diametro_max"]["lower"])
+            # After 16 weeks the adult-approximation carrier has no LAD range.
+            self.assertIsNone(reference(age).get("AE_diametro_max", {}).get("lower"))
         for weight in (0, -1, math.nan, math.inf, True):
             self.assertIsNone(reference(weight=weight)["AE_diametro_max"]["lower"])
 

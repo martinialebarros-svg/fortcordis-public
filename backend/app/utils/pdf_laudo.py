@@ -41,7 +41,7 @@ from app.utils.echo_low_weight_reference import (
     LOW_WEIGHT_PREFIXES, low_weight_age_context, low_weight_reference_seed,
 )
 from app.utils.echo_feline_pediatric_reference import (
-    PEDIATRIC_DOI, PEDIATRIC_NOTE, is_feline_pediatric_context, pediatric_range_text,
+    APPROX_KIND, APPROX_NOTE, PEDIATRIC_DOI, PEDIATRIC_NOTE, is_feline_pediatric_context, pediatric_range_text,
 )
 from app.utils.echo_diastolic import (
     diastolic_references, diastolic_notes, diastolic_indices_awaiting_confirmation,
@@ -364,13 +364,15 @@ def aplicar_referencia_eco(parametros: List[Dict], referencia_eco: Optional[Dict
                 atualizado["ref_min"] = ref_min
                 atualizado["ref_max"] = ref_max
 
-        pediatric = (referencia_eco or {}).get("pediatric_reference", {}).get("ranges", {}).get(param.get("chave"), {})
+        carrier = (referencia_eco or {}).get("pediatric_reference", {})
+        pediatric = carrier.get("ranges", {}).get(param.get("chave"), {})
         if pediatric.get("status") == "descriptive":
             # Descriptive cohort lookup stays neutral, with no thresholds that
             # the generic color/classification renderer could interpret.
             atualizado["ref_min"] = atualizado["ref_max"] = None
             atualizado["ref_text"] = pediatric_range_text(
                 pediatric["lower"], pediatric["upper"], pediatric["unit"], compact=True,
+                approximate=carrier.get("kind") == APPROX_KIND,
             )
 
         params_atualizados.append(atualizado)
@@ -1270,9 +1272,13 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             return False
         return True
 
-    tem_referencia_pediatrica = juvenil_felino and any(
+    tem_referencia_juvenil = juvenil_felino and any(
         _pediatrica_exibida(chave, intervalo) for chave, intervalo in pediatrica.get("ranges", {}).items()
     )
+    # Same neutral carrier, two meanings: the 6–16-week cohort or, after 16
+    # weeks, adult weight-based limits shown only as an approximation.
+    tem_aproximacao_juvenil = tem_referencia_juvenil and pediatrica.get("kind") == APPROX_KIND
+    tem_referencia_pediatrica = tem_referencia_juvenil and not tem_aproximacao_juvenil
 
     def _medida_m_exibida(chave: str) -> bool:
         valor = _to_float(medidas.get(chave))
@@ -1394,6 +1400,11 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             "echocardiographic and N-terminal pro B-type natriuretic peptide values "
             "in healthy kittens. Tabela suplementar 1. DOI: " + PEDIATRIC_DOI + "."
         )
+    if tem_aproximacao_juvenil:
+        estudos.append(
+            "Häggström et al. (2016). Effect of body weight on echocardiographic "
+            "measurements in 19,866 pure-bred cats. DOI: 10.1111/jvim.14569."
+        )
     estudos.extend(bibliografia_diastolica)
     estudos.extend(bibliografia_complementar)
     if tem_avaliacao_hp:
@@ -1413,6 +1424,8 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
         elementos.append(Paragraph(_esc(note), styles["ReferenciaTexto"]))
     if tem_referencia_pediatrica:
         elementos.append(Paragraph(_esc(PEDIATRIC_NOTE), styles["ReferenciaTexto"]))
+    if tem_aproximacao_juvenil:
+        elementos.append(Paragraph(_esc(APPROX_NOTE), styles["ReferenciaTexto"]))
     if referencia.get("reference_origin") == "computed" and tem_modo_m:
         model_metadata = [metadados_m.get(prefixo, {}) for chave, prefixo in medidas_m
                           if any(_modelo_m_exibido(chave, prefixo, doi)
@@ -1430,7 +1443,7 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
             meta.get("status") == "estimated" for meta in model_metadata
         ):
             notes.append("* Adultos: limites publicados para adultos, apenas para consulta; confirmar idade/maturidade antes de aplicar ao paciente.")
-        if any(meta.get("status") == "unavailable" and meta.get("model_weight_kg") for meta in measured_metadata):
+        if not tem_aproximacao_juvenil and any(meta.get("status") == "unavailable" and meta.get("model_weight_kg") for meta in measured_metadata):
             notes.append("Referência de adultos não aplicada a paciente em crescimento." if pediatrica else
                          "Referência de adultos não aplicada a paciente em crescimento; sem referência pediátrica reconciliada.")
         notes.append("Interpretar dimensões e espessuras em conjunto com morfologia, técnica e demais achados; os limites não são cortes diagnósticos isolados.")

@@ -1,6 +1,6 @@
 "use client";
 
-import { felinePediatricReference, FELINE_PEDIATRIC_NOTE, FELINE_PEDIATRIC_PROTOCOL } from "@/lib/echo-feline-pediatric-reference";
+import { felinePediatricReference, FELINE_APPROX_KIND, FELINE_APPROX_NOTE, FELINE_PEDIATRIC_NOTE, FELINE_PEDIATRIC_PROTOCOL } from "@/lib/echo-feline-pediatric-reference";
 import { PEDIATRIC_COMPARISON_COLOR_NOTE } from "./pediatric-comparison-position";
 
 interface Props {
@@ -14,6 +14,15 @@ interface Props {
 export function FelinePediatricProtocol({ especie, peso, idade, medidas, onMedidaChange }: Props) {
   const reference = felinePediatricReference(especie, peso, idade, medidas);
   if (!reference) return null;
+  if (reference.kind === FELINE_APPROX_KIND) return (
+    <section className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-left text-amber-950" aria-label="Aproximação para gato em crescimento">
+      <p className="font-semibold">Gato em crescimento · 4 a 11 meses · aproximação por adultos</p>
+      <p className="text-sm">{reference.population}</p>
+      <p className="text-sm">{reference.reason !== FELINE_APPROX_NOTE ? reference.reason : FELINE_APPROX_NOTE}</p>
+      <p className="text-xs leading-relaxed">VE e fração de encurtamento: modo M em eixo curto. AE, Aorta e AE/Ao: 2D em eixo curto, início da diástole. Sem cores de dentro/acima/abaixo.</p>
+      <p className="text-xs"><a href={`https://doi.org/${reference.doi}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{reference.source}</a></p>
+    </section>
+  );
   return (
     <section className="space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-3 text-left text-teal-950" aria-label="Referências pediátricas felinas">
       <p className="font-semibold">Referências para filhotes felinos · 6–16 semanas</p>

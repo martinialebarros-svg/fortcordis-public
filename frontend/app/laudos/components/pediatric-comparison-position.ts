@@ -17,6 +17,18 @@ export function pediatricCohortIntervalText(range?: FelinePediatricRange): strin
   return `${format(range.lower)}–${format(range.upper)}${range.unit ? ` ${range.unit}` : ""}`;
 }
 
+/** Adult weight-based limits shown for 4–11-month cats: text only. It is
+ * deliberately NOT accepted by pediatricComparisonPosition (no colours). */
+export function approximateAdultIntervalText(range?: FelinePediatricRange): string | null {
+  if (!range || range.status !== "descriptive"
+    || range.statistic !== "approximate_adult_prediction_interval"
+    || typeof range.lower !== "number" || !Number.isFinite(range.lower)
+    || typeof range.upper !== "number" || !Number.isFinite(range.upper)
+    || range.lower >= range.upper) return null;
+  const format = (value: number) => value.toFixed(2).replace(".", ",");
+  return `Aprox. ${format(range.lower)}–${format(range.upper)}${range.unit ? ` ${range.unit}` : ""}`;
+}
+
 /** Display-only position in the published cohort; never an individual diagnosis
  * or a replacement for the neutral comparison stored in the report model. */
 export function pediatricComparisonPosition(value: string, range?: FelinePediatricRange) {

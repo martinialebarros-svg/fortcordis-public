@@ -142,7 +142,10 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                         if entrypoint != "saved_report":
                             _, text = pdf(payload)
                             doi = "10.3389/fvets.2022.918457" if species == "Canina" else "10.1111/jvim.14569"
-                            self.assertEqual(doi in text, expected in {"1a", "2a"})
+                            # Felines of 4–11 months at 2–3.5 kg receive the adult table
+                            # only as a labelled approximation (Häggström DOI cited).
+                            self.assertEqual(doi in text, expected in {"1a", "2a"} or species == "Felina")
+                            self.assertEqual("Aprox. " in text, species == "Felina" and expected not in {"1a", "2a"})
                         self.assertEqual((vars(patient), vars(laudo)), before)
                         database.add.assert_not_called()
                         database.commit.assert_not_called()
@@ -353,13 +356,17 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
 
     def test_feline_juvenile_computed_carrier_does_not_cite_unused_adult_m_source(self):
         for species in ("Felina", "Cat"):
-            for weight in (1, 2.25, 2.99):
+            for weight in (1, 1.99, 2.25, 2.99, 3.6):
                 for stale_carrier in (False, True):
                     with self.subTest(species=species, weight=weight, stale_carrier=stale_carrier):
                         carrier = reference(species, weight) if stale_carrier else None
                         _, text = pdf(report(species, weight, "7m", carrier))
-                        self.assertNotIn("Häggström", text)
-                        self.assertNotIn("10.1111/jvim.14569", text)
+                        # 2–3.5 kg: adult table only as a labelled approximation.
+                        approximate = 2 <= weight <= 3.5
+                        self.assertEqual("Häggström" in text, approximate)
+                        self.assertEqual("10.1111/jvim.14569" in text, approximate)
+                        self.assertEqual("apenas como aproximação" in text, approximate)
+                        self.assertEqual("Aprox. " in text, approximate)
                         self.assertNotIn("interpolação entre os pesos", text)
                         self.assertNotIn("Est.:", text)
                         self.assertNotIn("Adultos:", text)
@@ -392,7 +399,8 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
         self.assertNotIn("Häggström", text)
 
     def test_feline_juvenile_omits_adult_comparators_and_keeps_other_marker_bibliography(self):
-        payload = report("Felina", 2.25, "7m")
+        # 1.8 kg: below the 2–3.5 kg approximation, so no adult source at all.
+        payload = report("Felina", 1.8, "7m")
         payload["medidas"].update({"TAPSE": "9", "MAPSE": "6", "AE_diametro_max": "14",
                                     "AE_diametro_min": "10", "Fluxo_auricular": "0.2",
                                     "Vmax_aorta": "0.9", "Vmax_pulmonar": "0.8"})
