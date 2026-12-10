@@ -85,11 +85,16 @@ describe("coorte pediátrica felina sem limites automáticos", () => {
 
   it("não reutiliza coorte ao mudar idade, peso ou protocolo e nova resposta adulta restaura catálogo", () => {
     const initial = resolve();
-    for (const age of ["5 semanas", "17 semanas", "filhote", "0–11 meses (estimada pelo ano)"]) {
+    for (const age of ["5 semanas", "filhote", "0–11 meses (estimada pelo ano)"]) {
       const result = resolve(initial, age);
       expect(result.pediatric_reference?.ranges.DIVEd).toMatchObject({ status: "unavailable", lower: null, upper: null });
       expect(result.lvid_d_min).toBeNull();
     }
+    // 17 weeks at 2 kg: adult table as a labelled approximation, never generic bounds.
+    const juvenile = resolve(initial, "17 semanas");
+    expect(juvenile.pediatric_reference?.kind).toBe("adult_weight_approximation");
+    expect(juvenile.pediatric_reference?.ranges.DIVEd).toMatchObject({ status: "descriptive", lower: 10.2, upper: 16 });
+    expect(juvenile.lvid_d_min).toBeNull();
     for (const weight of [0, -1, NaN, Infinity]) expect(resolve(initial, "3 meses", weight).pediatric_reference?.ranges.DIVEd.lower).toBeNull();
     expect(resolve(initial, "3 meses", 2, { ...protocol, Pediatria_protocolo: "outro" }).pediatric_reference?.ranges.DIVEd.lower).toBeNull();
     expect(resolve(initial, "2 anos", 4).pediatric_reference).toBeUndefined();

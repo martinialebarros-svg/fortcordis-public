@@ -102,7 +102,29 @@ describe("comparação pediátrica felina", () => {
     expect(measurementCard()).toHaveTextContent("Informe um valor medido positivo e finito");
   });
 
-  it.each(["5 semanas", "17 semanas", "1–2 meses"])("não colore fora da idade elegível: %s", async (age) => {
+  it("4 a 11 meses abaixo de 2 kg: aproximação indisponível e sem cores", async () => {
+    render(<ReferenciaComparison especie="Felina" peso={1.2} idade="17 semanas" medidas={base} onMedidaChange={vi.fn()} />);
+    await screen.findByText("Gato em crescimento: faixas de adultos por peso, apenas como aproximação");
+    expect(measurementCard()).toHaveClass("bg-white");
+    expect(measurementCard()).toHaveTextContent("Não disponível");
+    expect(measurementCard()).toHaveTextContent("Peso fora de 2 a 3,5 kg");
+  });
+
+  it("4 a 11 meses entre 2 e 3,5 kg: faixa de adultos aproximada, sem cores", async () => {
+    render(<ReferenciaComparison especie="Felina" peso={3} idade="7 meses" medidas={base} onMedidaChange={vi.fn()} />);
+    await screen.findByText("Gato em crescimento: faixas de adultos por peso, apenas como aproximação");
+    const panel = screen.getByRole("region", { name: "Aproximação para gato em crescimento" });
+    expect(panel).toHaveTextContent("adultos de raça pura");
+    expect(panel).not.toHaveTextContent("Protocolo de aquisição pediátrico");
+    expect(measurementCard()).toHaveTextContent("Aprox. 11,40–17,80 mm");
+    expect(measurementCard()).toHaveTextContent("Aproximação: faixa de gatos adultos por peso");
+    expect(measurementCard()).toHaveTextContent("sem classificação automática");
+    expect(measurementCard()).toHaveClass("bg-white");
+    expect(measurementCard()).not.toHaveTextContent("Acima da faixa");
+    expect(screen.getAllByRole("link", { name: /Häggström/ })[0]).toHaveAttribute("href", "https://doi.org/10.1111/jvim.14569");
+  });
+
+  it.each(["5 semanas", "1–2 meses"])("não colore fora da idade elegível: %s", async (age) => {
     render(<ReferenciaComparison especie="Felina" peso={1.2} idade={age} medidas={base} onMedidaChange={vi.fn()} />);
     await screen.findByText("Referência pediátrica: consulta da coorte publicada");
     expect(measurementCard()).toHaveClass("bg-white");

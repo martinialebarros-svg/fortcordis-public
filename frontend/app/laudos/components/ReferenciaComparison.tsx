@@ -13,7 +13,7 @@ import { resolveEchoReferenceForMeasurements } from "@/lib/echo-reference-policy
 import { makeLowWeightReference } from "@/lib/echo-low-weight-reference";
 import { FelinePediatricProtocol } from "./FelinePediatricProtocol";
 import { canonicalPediatricMeasurement, isFelinePediatricContext } from "@/lib/echo-feline-pediatric-reference";
-import { pediatricCohortIntervalText, pediatricComparisonPosition, pediatricDisplayNumber } from "./pediatric-comparison-position";
+import { approximateAdultIntervalText, pediatricCohortIntervalText, pediatricComparisonPosition, pediatricDisplayNumber } from "./pediatric-comparison-position";
 import { confirmedUnitKey, ECHO_LENGTH_KEYS } from "@/lib/echo-unit-provenance";
 import { EchoSupplementalProtocol } from "./EchoSupplementalProtocol";
 
@@ -234,7 +234,9 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
         <span className="text-lg">📊</span>
         <div>
           <p className="font-medium text-teal-900">
-            {pediatrico ? "Referência pediátrica: consulta da coorte publicada"
+            {pediatrico && referenciaAtual?.pediatric_reference?.kind === "adult_weight_approximation"
+              ? "Gato em crescimento: faixas de adultos por peso, apenas como aproximação"
+              : pediatrico ? "Referência pediátrica: consulta da coorte publicada"
               : referencia.reference_origin === "computed"
               ? `Referência calculada: ${referencia.especie || especie}, peso de ${formatarPeso(referencia.patient_weight_kg ?? referencia.peso_kg)} kg`
               : `Referência selecionada: ${referencia.especie || especie}, cadastro de ${formatarPeso(referencia.peso_kg)} kg`}
@@ -350,17 +352,21 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
                     ? new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(Number(item.valor_medido))
                     : item.valor_medido;
                   const cohortInterval = pediatricCohortIntervalText(cohort);
-                  const referenceText = cohort ? cohortInterval ?? "Não disponível" : faixaRef;
+                  const approximateInterval = approximateAdultIntervalText(cohort);
+                  const referenceText = cohort ? cohortInterval ?? approximateInterval ?? "Não disponível" : faixaRef;
                   const referenceLabel = item.referencia_tipo === "clinical_limit" ? "Limite clínico orientativo"
                     : item.estatistica === "prediction_interval_95" && item.referencia_tipo === "reference_interval" ? "Intervalo de predição de 95%"
                     : item.estatistica === "median_iqr" ? "Mediana e intervalo interquartil"
                     : item.metadados?.status === "estimated" ? "Estimativa calculada"
                     : item.metadados?.status === "published" && ["allometric", "interpolated"].includes(item.metadados.calculation || "") ? "Limites calculados"
+                    : approximateInterval ? "Aproximação: faixa de gatos adultos por peso"
                     : item.referencia_texto ? (item.estatistica === "published_cohort_reference_interval" ? "Intervalo da coorte pediátrica"
                       : item.referencia_tipo === "reference_interval" ? "Intervalo de referência publicado" : item.estatistica === "mean_sd" ? "Média ± DP publicada" : "Referência de consulta") : item.key.endsWith("_2D")
                     ? (semReferenciaDefinida ? "Faixa 2D" : "Faixa 2D publicada")
                     : item.metadados?.status === "published" ? "Faixa publicada" : "Faixa cadastrada";
-                  const interpretation = position?.text ?? (cohort?.status === "descriptive"
+                  const interpretation = position?.text ?? (approximateInterval
+                    ? "Faixa de adultos usada apenas como aproximação; sem classificação automática."
+                    : cohort?.status === "descriptive"
                     ? cohortInterval ? "Informe um valor medido positivo e finito para visualizar a posição na coorte."
                     : "Intervalo da coorte indisponível para comparação."
                     : item.interpretacao);
