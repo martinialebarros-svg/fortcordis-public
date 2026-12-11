@@ -37,6 +37,9 @@ from typing import Dict, List, Sequence
 SPEC_ROOT = "docs/specs/"
 SPEC_TEMPLATES_PREFIX = "docs/specs/templates/"
 VERIFY_FILE = "verify.md"
+# Nomes (normalizados) da coluna de status nas tabelas de criterios. "resultado"
+# fica de fora de proposito: e o nome usado nas tabelas de etapas.
+COLUNAS_STATUS = ("status", "estado")
 
 MARCADORES_FORTES = re.compile(
     r"\b(pendente|pendentes|pendencia|pendencias|stage_pending|reprovado|falhou)\b"
@@ -87,8 +90,9 @@ def _e_separador(celulas: Sequence[str]) -> bool:
 def extrair_pendencias(conteudo: str, feature: str) -> List[Pendencia]:
     """Le tabelas markdown e devolve as linhas cuja coluna Status esta pendente.
 
-    So considera tabelas que tenham uma coluna `Status`: o verify.md costuma
-    trazer tambem tabelas de etapas e de respostas, que nao sao criterios.
+    So considera tabelas que tenham uma coluna `Status` ou `Estado` (os dois
+    nomes usados nos verify.md do repo): o verify.md costuma trazer tambem
+    tabelas de etapas e de respostas, que nao sao criterios.
     """
     pendencias: List[Pendencia] = []
     idx_status = None
@@ -106,8 +110,9 @@ def extrair_pendencias(conteudo: str, feature: str) -> List[Pendencia]:
 
         if idx_status is None:
             cabecalho = [_normalizar(c) for c in celulas]
-            if "status" in cabecalho:
-                idx_status = cabecalho.index("status")
+            coluna = next((c for c in COLUNAS_STATUS if c in cabecalho), None)
+            if coluna is not None:
+                idx_status = cabecalho.index(coluna)
                 idx_id = cabecalho.index("id") if "id" in cabecalho else None
             continue
 
