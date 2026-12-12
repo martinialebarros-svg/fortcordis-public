@@ -22,4 +22,6 @@ Implementação local em 12/12/2026, branch `codex/echo-reference-age-feedback`,
 
 Em 12/12/2026 o usuário pediu “publique”. A validação local não comprova instalação em Stage/produção. Evidência operacional privada em `Documents/Codex/2026-12-12/echo-reference-age-release/`.
 
-O preflight confirmou produção `f994665f` e Stage `b86fedc6` instalados, serviços ativos, filas sem trabalho, lock local do backup disponível e cerca de 5 GB livres. Os 14 caminhos de diferença entre Stage e produção foram inventariados: a candidata promove somente os nove caminhos deste ajuste sobre a árvore de produção e a restauração recompõe o snapshot integrado de Stage. Nenhum laudo real será alterado.
+O preflight confirmou produção `f994665f` e Stage `b86fedc6` instalados, serviços ativos, filas sem trabalho, lock local do backup disponível e cerca de 5 GB livres. Os 15 caminhos de diferença entre Stage e produção foram inventariados: a candidata promove os nove caminhos deste ajuste sobre a árvore de produção, além de oito documentos históricos de Stage exigidos pela estrutura SDD, sem incluir o código das frentes paralelas e a restauração recompõe o snapshot integrado de Stage. Nenhum laudo real será alterado.
+
+Candidata isolada: 180 arquivos / 3.240 testes Vitest e 23 Node aprovados; lint, TypeScript e build aprovados. Os oito documentos históricos não comprovam publicação das funcionalidades paralelas. A validação de UI do passo decimal continua pendente para a frente correspondente em Stage e é identificada como fora do escopo desta promoção.

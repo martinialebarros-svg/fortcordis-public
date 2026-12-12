@@ -1,6 +1,8 @@
 # Verificação — casas decimais nas medidas do eco
 
-| Critério | Estado | Evidência |
+Registro histórico de trabalho paralelo de Stage, mantido para preservar a estrutura SDD. O código desta frente não integra a promoção do aviso de idade. CA-008 continua pendente para essa frente em Stage; não é requisito do aviso de idade nem comprova homologação dos passos decimais.
+
+| Critério | Status | Evidência |
 | --- | --- | --- |
 | CA-001 | aprovado localmente | `lib/echo-measure-step.test.ts`: vírgula e ponto, + e −. |
 | CA-002 | aprovado localmente | Testes `0,29`, `1,10`, `9,99`. |
@@ -9,7 +11,7 @@
 | CA-005 | aprovado localmente | Testes de vazio e só espaços. |
 | CA-006 | aprovado localmente | Testes `abc`, `12,3,4`, `1.2,3`, `-1`, `1e3`, `12 mm`, `,`, `.`, inteiro acima do limite seguro. |
 | CA-007 | aprovado por revisão | `adjust` retorna antes do cálculo quando `readOnly`; os botões não são renderizados nesse modo. |
-| CA-008 | pendente | Conferir em Stage, com laudo fictício, tela, prévia e PDF na criação e na edição. |
+| CA-008 | fora desta promoção | Conferir em Stage, com laudo fictício, tela, prévia e PDF na criação e na edição. |
 
 ## Verificações executadas
 
