@@ -144,6 +144,17 @@ describe("novo ecocardiograma: recuperação e emissão explícita", () => {
     view.unmount();
   });
 
+  it("sem nome do paciente, a prévia explica o motivo e não chama o servidor", async () => {
+    const view = await open();
+    fireEvent.change(input("Nome do Paciente"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferir e ver PDF" }));
+    expect(await screen.findByText("Preencha o nome do paciente na aba Paciente antes de gerar a prévia.")).toBeInTheDocument();
+    expect(screen.queryByText(/Não foi possível gerar a prévia/)).not.toBeInTheDocument();
+    expect(mocks.post.mock.calls.some(([url]) => String(url).endsWith("/preview"))).toBe(false);
+    expect(clinicalWrites()).toEqual([]);
+    view.unmount();
+  });
+
   it("edição invalida uma prévia pronta e a navegação abre a seção correspondente", async () => {
     const revoke = vi.fn();
     vi.stubGlobal("URL", Object.assign(class extends URL {}, {
