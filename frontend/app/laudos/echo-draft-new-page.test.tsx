@@ -458,4 +458,18 @@ describe("novo ecocardiograma: recuperação e emissão explícita", () => {
     expect(mocks.post.mock.calls.find(([url]) => url === "/laudos")![1].tipo_laudo).toBe("pressao_arterial");
     expect(draftWrites()).toEqual([]);
   });
+
+  it("sem nome do paciente, a prévia explica o motivo e não chama o servidor", async () => {
+    const view = await open();
+    fireEvent.change(input("Nome do Paciente"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferir e ver PDF" }));
+    expect(await screen.findByText("Preencha o nome do paciente na aba Paciente antes de gerar a prévia.")).toBeInTheDocument();
+    expect(screen.queryByText(/Não foi possível gerar a prévia/)).not.toBeInTheDocument();
+    expect(mocks.post.mock.calls.some(([url]) => String(url).endsWith("/preview"))).toBe(false);
+    // Conclui o salvamento do rascunho alterado antes de desmontar, para que
+    // uma gravação tardia não alcance o teste seguinte.
+    await saveDraft();
+    expect(clinicalWrites()).toEqual([]);
+    view.unmount();
+  });
 });

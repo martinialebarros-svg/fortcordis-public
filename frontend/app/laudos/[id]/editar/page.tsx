@@ -22,6 +22,7 @@ import XmlUploader from "../../components/XmlUploader";
 import ImageHeaderUploader from "../../components/ImageHeaderUploader";
 import ImageUploader from "../../components/ImageUploader";
 import EchoFinalReview from "../../components/EchoFinalReview";
+import { EchoPreviewBlockedError } from "../../hooks/useEchoPdfPreview";
 import { buildEchoFinalReviewIssues } from "@/lib/echo-final-review";
 import { echoEditorImageSelection, echoPreviewSnapshotKey, navigateEchoFinalReview } from "@/lib/echo-preview-request";
 import ImagePreviewModal from "../../components/ImagePreviewModal";
@@ -954,13 +955,13 @@ export default function EditarLaudoPage() {
   const requestPdfPreview = async (signal: AbortSignal): Promise<Blob> => {
     if (!draftApplies || !draftUserId || readEditorOwner() !== draftUserId || sourceConflict || submission
       || !editorDraft.canEmit || updateInProgress.current || imageUploadActive) {
-      throw new Error("Conclua a recuperação e confira a versão oficial antes de gerar a prévia.");
+      throw new EchoPreviewBlockedError("Conclua a recuperação e confira a versão oficial antes de gerar a prévia.");
     }
     const captured = cloneEchoEditorDraftSnapshot(snapshotRef.current);
     const generation = loadGeneration.current;
     const key = echoPreviewSnapshotKey(captured);
     if (captured.imagens.some((image) => !image.uploaded || !image.tempId)) {
-      throw new Error("Reenvie ou remova as imagens pendentes antes de gerar a prévia.");
+      throw new EchoPreviewBlockedError("Reenvie ou remova as imagens pendentes antes de gerar a prévia.");
     }
     const { payload } = montarPayloadEdicao();
     payload.clinic_id = captured.clinicaId ? Number(captured.clinicaId) : null;

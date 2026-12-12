@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useEchoPdfPreview, type EchoPdfPreviewOptions } from "./useEchoPdfPreview";
+import { EchoPreviewBlockedError, useEchoPdfPreview, type EchoPdfPreviewOptions } from "./useEchoPdfPreview";
 
 const pdf = () => new Blob(["%PDF-1.4\nSYNTHETIC"], { type: "application/pdf" });
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (error: unknown) => void;
@@ -50,6 +50,19 @@ describe("prévia PDF vinculada ao snapshot privado", () => {
     act(() => { void hook.result.current.generate(); });
     await waitFor(() => expect(hook.result.current.status).toBe("ready"));
     expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("pendência resolvível pelo usuário mostra o motivo, sem chamar de falha genérica", async () => {
+    const request = vi.fn().mockRejectedValueOnce(
+      new EchoPreviewBlockedError("Preencha o nome do paciente na aba Paciente antes de gerar a prévia."),
+    ).mockResolvedValueOnce(pdf());
+    const hook = renderHook(() => useEchoPdfPreview(options(request)));
+    act(() => { void hook.result.current.generate(); });
+    await waitFor(() => expect(hook.result.current.status).toBe("error"));
+    expect(hook.result.current.error).toBe("Preencha o nome do paciente na aba Paciente antes de gerar a prévia.");
+    expect(hook.result.current.url).toBeNull();
+    act(() => { void hook.result.current.generate(); });
+    await waitFor(() => expect(hook.result.current.status).toBe("ready"));
+    expect(hook.result.current.error).toBeNull();
   });
   it("edição invalida resposta antiga mesmo quando o transporte ignora AbortSignal", async () => {
     const pending = deferred<Blob>(); const request = vi.fn((_signal: AbortSignal) => pending.promise);
