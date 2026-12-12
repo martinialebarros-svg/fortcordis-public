@@ -16,6 +16,7 @@ import { canonicalPediatricMeasurement, isFelinePediatricContext } from "@/lib/e
 import { approximateAdultIntervalText, pediatricCohortIntervalText, pediatricComparisonPosition, pediatricDisplayNumber } from "./pediatric-comparison-position";
 import { confirmedUnitKey, ECHO_LENGTH_KEYS } from "@/lib/echo-unit-provenance";
 import { EchoSupplementalProtocol } from "./EchoSupplementalProtocol";
+import { parseEchoAgeMonths } from "@/lib/echo-reference-population";
 
 interface ReferenciaComparisonProps {
   especie?: "Canina" | "Felina" | string;
@@ -23,6 +24,7 @@ interface ReferenciaComparisonProps {
   idade?: string | null;
   medidas: Record<string, string>;
   onMedidaChange: (key: string, value: string) => void;
+  onEditPatient?: () => void;
 }
 
 const CATEGORIAS = {
@@ -35,7 +37,7 @@ const CATEGORIAS = {
 const formatarPeso = (valor: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(valor);
 const positive = (value: unknown) => Number(String(value ?? "").replace(",", ".")) > 0;
 
-export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaChange }: ReferenciaComparisonProps) {
+export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaChange, onEditPatient }: ReferenciaComparisonProps) {
   const { buscarReferencia, compararMedidas, loading } = useReferenciaEco();
   const [referencia, setReferencia] = useState<ReferenciaEco | null>(null);
   const plano2D: Echo2DView | "" = medidas.VE_vista_2D === "eixo_curto" || medidas.VE_vista_2D === "eixo_longo"
@@ -149,10 +151,23 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
     };
   }, [especie, peso, idade, buscarReferencia]);
 
+  const avisoIdade = (isCanineEchoSpecies(especie) || isFelineEchoSpecies(especie)) && parseEchoAgeMonths(idade) === null ? (
+    <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-900">
+      <p className="font-medium">Comparação limitada: idade não confirmada</p>
+      <p className="mt-1">Algumas referências exigem idade e ficam indisponíveis quando ela está ausente ou ambígua.
+        {" "}Na aba Paciente, preencha “Idade informada” com a unidade (ex.: 10 anos) ou um nascimento válido.
+        {" "}O campo de nascimento aceita data completa ou ano com quatro dígitos.</p>
+      {onEditPatient && <button type="button" onClick={onEditPatient} className="mt-2 font-medium underline">Corrigir idade na aba Paciente</button>}
+    </div>
+  ) : null;
+
   if (loading && !limiteAeAoCanino && Object.keys(referenciasDiastolicas).length === 0 && Object.keys(referenciasComplementares).length === 0) {
     return (
-      <div className="flex justify-center py-8">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+      <div className="space-y-4">
+        {avisoIdade}
+        <div className="flex justify-center py-8">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+        </div>
       </div>
     );
   }
@@ -160,6 +175,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
   if (!referencia && Object.keys(comparacoes).length === 0) {
     return (
       <div className="space-y-4 py-8 text-center text-gray-500">
+        {avisoIdade}
         <AlertCircle className="w-12 h-12 mx-auto mb-3 text-gray-400" />
         <p className="text-lg font-medium mb-1">Nenhuma referência encontrada</p>
         <p className="text-sm">
@@ -230,6 +246,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
 
   return (
     <div className="space-y-6">
+      {avisoIdade}
       {referencia ? <div className="flex items-center gap-2 p-3 bg-teal-50 rounded-lg">
         <span className="text-lg">📊</span>
         <div>

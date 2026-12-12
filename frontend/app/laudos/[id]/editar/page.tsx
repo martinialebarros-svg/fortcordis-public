@@ -2635,6 +2635,7 @@ export default function EditarLaudoPage() {
                       idade={pacienteForm.idade}
                       medidas={medidas}
                       onMedidaChange={handleMedidaChange}
+                      onEditPatient={() => setAba("paciente")}
                     />
                   </div>
                 )}
