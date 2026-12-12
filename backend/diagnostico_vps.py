@@ -5,22 +5,6 @@ Execute este script no servidor para identificar problemas.
 """
 import os
 import sys
-from urllib.parse import urlsplit
-
-
-def tipo_banco(url: str | None) -> str:
-    """Nome do tipo de banco, derivado só do esquema da URL (nunca a URL)."""
-    esquema = urlsplit(url or "").scheme.lower()
-    if esquema.startswith("postgres"):
-        return "PostgreSQL"
-    if esquema.startswith("sqlite"):
-        return "SQLite"
-    return "não reconhecido" if esquema else "não definido"
-
-
-def resumo_erro(erro: BaseException) -> str:
-    """Só a categoria da falha: a mensagem pode conter host, usuário, SQL ou dados."""
-    return type(erro).__name__
 
 print("=" * 70)
 print("🔍 DIAGNÓSTICO DO SISTEMA - FORTCORDIS v2")
@@ -30,15 +14,18 @@ print("=" * 70)
 print("\n📋 1. VARIÁVEIS DE AMBIENTE")
 print("-" * 40)
 
-# Mostra apenas presença: nenhum trecho do valor (senha, chave ou URL) é impresso.
 required_env = ['DATABASE_URL', 'SECRET_KEY']
 for env in required_env:
-    if os.environ.get(env):
-        print(f"  ✅ {env}: definida")
+    value = os.environ.get(env)
+    if value:
+        # Ocultar senha
+        if 'password' in value.lower() or 'secret' in env.lower():
+            display = value[:10] + "..." if len(value) > 10 else "***"
+        else:
+            display = value
+        print(f"  ✅ {env}: {display}")
     else:
         print(f"  ❌ {env}: NÃO DEFINIDO")
-if os.environ.get('DATABASE_URL'):
-    print(f"  🗄️  Tipo de banco configurado: {tipo_banco(os.environ.get('DATABASE_URL'))}")
 
 # 2. Verificar conexão com banco
 print("\n🗄️  2. CONEXÃO COM BANCO DE DADOS")
@@ -53,20 +40,20 @@ try:
         print("  ✅ Conexão estabelecida")
         
         # Verificar tipo de banco
-        tipo = tipo_banco(os.environ.get('DATABASE_URL'))
-        if tipo == "PostgreSQL":
+        db_url = os.environ.get('DATABASE_URL', 'unknown')
+        if 'postgresql' in db_url:
             print("  🐘 Tipo: PostgreSQL")
             version = conn.execute(text("SELECT version()")).fetchone()
             print(f"  📌 Versão: {version[0][:50]}...")
-        elif tipo == "SQLite":
+        elif 'sqlite' in db_url:
             print("  🪶 Tipo: SQLite")
             version = conn.execute(text("SELECT sqlite_version()")).fetchone()
             print(f"  📌 Versão: {version[0]}")
         else:
-            print(f"  ⚠️  Tipo: {tipo}")
+            print(f"  ⚠️  Tipo: {db_url.split(':')[0]}")
             
 except Exception as e:
-    print(f"  ❌ Não foi possível validar a conexão ({resumo_erro(e)}).")
+    print(f"  ❌ ERRO: {e}")
     print(f"  💡 Verifique se DATABASE_URL está correto")
 
 # 3. Verificar tabelas
@@ -113,7 +100,7 @@ try:
     print(f"\n  📈 Total de tabelas: {len(tabelas_existentes)}")
     
 except Exception as e:
-    print(f"  ❌ Não foi possível listar as tabelas ({resumo_erro(e)}).")
+    print(f"  ❌ ERRO: {e}")
 
 # 4. Verificar dados
 print("\n📝 4. DADOS INICIAIS")
@@ -131,7 +118,7 @@ try:
         if count == 0:
             print(f"      💡 Execute: python create_frase_tables.py")
     except Exception as e:
-        print(f"  ❌ Frases qualitativas: ERRO ({resumo_erro(e)})")
+        print(f"  ❌ Frases qualitativas: ERRO - {e}")
     
     try:
         from app.models.tabela_preco import TabelaPreco
@@ -139,7 +126,7 @@ try:
         status = "✅" if count > 0 else "⚠️"
         print(f"  {status} Tabelas de preço: {count}")
     except Exception as e:
-        print(f"  ❌ Tabelas de preço: ERRO ({resumo_erro(e)})")
+        print(f"  ❌ Tabelas de preço: ERRO - {e}")
     
     try:
         from app.models.user import User
@@ -147,7 +134,7 @@ try:
         status = "✅" if count > 0 else "⚠️"
         print(f"  {status} Usuários: {count}")
     except Exception as e:
-        print(f"  ❌ Usuários: ERRO ({resumo_erro(e)})")
+        print(f"  ❌ Usuários: ERRO - {e}")
     
     try:
         from app.models.referencia_eco import ReferenciaEco
@@ -155,12 +142,12 @@ try:
         status = "✅" if count > 0 else "⚠️"
         print(f"  {status} Referências eco: {count}")
     except Exception as e:
-        print(f"  ❌ Referências eco: ERRO ({resumo_erro(e)})")
+        print(f"  ❌ Referências eco: ERRO - {e}")
     
     db.close()
     
 except Exception as e:
-    print(f"  ❌ Não foi possível consultar os dados ({resumo_erro(e)}).")
+    print(f"  ❌ ERRO: {e}")
 
 # 5. Verificar arquivos
 print("\n📁 5. ARQUIVOS E DIRETÓRIOS")
