@@ -2540,6 +2540,7 @@ export default function NovoLaudoPage() {
                       idade={paciente.idade}
                       medidas={medidas}
                       onMedidaChange={handleMedidaChange}
+                      onEditPatient={() => setAba("paciente")}
                     />
                   </div>
                 )}

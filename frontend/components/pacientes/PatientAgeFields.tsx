@@ -13,6 +13,7 @@ export function PatientAgeFields({ value, onChange, referenceDate = operationalT
   referenceDate = referenceDate || operationalTodayDateInput();
   const declared = value.idade_informada || (!value.idade_fonte ? value.idade || "" : "");
   const resolved = calcularIdadeComFonte(value, referenceDate) ?? value.idade ?? "";
+  const unresolvedBirth = value.idade_fonte === "nascimento" && !!value.data_nascimento?.trim() && !resolved;
   const source = value.idade_fonte === "idade" ? "idade informada" : value.idade_fonte === "nascimento" ? "nascimento" : "cadastro anterior";
   const inputClass = "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500";
   return <fieldset className="col-span-full rounded-xl border border-slate-200 p-3">
@@ -27,8 +28,13 @@ export function PatientAgeFields({ value, onChange, referenceDate = operationalT
       <div>
         <label htmlFor={`${id}-birth`} className="mb-1 block text-sm font-medium">Data de nascimento ou ano</label>
         <input id={`${id}-birth`} value={exibirNascimento(value.data_nascimento)} onChange={(event) => onChange(changePatientAge(value, "data_nascimento", event.target.value, referenceDate))}
+          aria-invalid={unresolvedBirth || undefined} aria-describedby={unresolvedBirth ? `${id}-birth-error` : undefined}
           placeholder="Ex.: 15/04/2014 ou 2014" className={inputClass} />
         <p className="mt-1 text-xs text-slate-500">Opcional. Informe apenas o que o tutor sabe.</p>
+        {unresolvedBirth && <p id={`${id}-birth-error`} role="alert" className="mt-1 text-sm text-amber-800">
+          Não foi possível calcular a idade com este nascimento e a data considerada. Informe uma data válida (dia/mês/ano) ou um ano com quatro dígitos.
+          {" "}Para informar a idade, use o campo “Idade informada”, por exemplo “10 anos”.
+        </p>}
       </div>
     </div>
     <p className="mt-3 text-sm text-slate-700" aria-live="polite">Idade considerada: <strong>{resolved || "a confirmar"}</strong> · Fonte: {source}.</p>
