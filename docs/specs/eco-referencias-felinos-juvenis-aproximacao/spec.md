@@ -7,6 +7,7 @@
 - RF-003: medidas: DIVEd, DIVEs, SIVd, SIVs, PLVEd, PLVEs e encurtamento (modo M, exige `VE_tecnica_relatorio=modo_m`); AE, Aorta e AE/Ao (exigem `AE_Ao_metodo=2d_eixo_curto_diastole_inicial`). Não exige o protocolo pediátrico de Gunther-Harrington. Sem faixa para medidas 2D do VE, diâmetro máximo do AE, Doppler e demais.
 - RF-004: as faixas são neutras: os campos genéricos `*_min/max` continuam nulos, a comparação não recebe cor nem "dentro/acima/abaixo", e o texto diz "Aprox." / "aproximação por adultos". O catálogo adulto editável continua bloqueado para menores de 12 meses.
 - RF-005: o PDF mostra a faixa como `Aprox. x–y mm*`, cita Häggström et al. (2016) e acrescenta a nota de que são faixas de gatos adultos de raça pura usadas apenas como aproximação, sem intervalo publicado para a idade e sem classificação automática. A nota "Referência de adultos não aplicada a paciente em crescimento" não aparece quando a aproximação é exibida.
+- RF-007 (11/12/2026, pedido do usuário): na tela de comparação, a legenda de cores (dentro/acima/abaixo) fica oculta quando a aproximação está em uso e nenhum outro cartão exibido tem cor. Se algum outro cartão (por exemplo, Doppler diastólico) tiver cor, a legenda continua.
 - RF-006: backend (API/PDF) e frontend (tela de comparação e prévia) produzem os mesmos números para a mesma idade, peso e método.
 
 ## Contrato
@@ -20,4 +21,5 @@ A aproximação usa o mesmo transporte `pediatric_reference`, com `kind="adult_w
 - CA-003: nenhum limite genérico de comparação, cor ou classificação é gerado para a aproximação.
 - CA-004: PDF mostra "Aprox.", a citação de Häggström e a nota de raça pura/aproximação.
 - CA-005: backend e frontend concordam nos números.
+- CA-007: com a aproximação e sem outro cartão colorido, a legenda de cores não aparece; na coorte de 6–16 semanas ela continua aparecendo.
 - CA-006: homologação em Stage com um laudo fictício de gato de 7 meses e ~3 kg.

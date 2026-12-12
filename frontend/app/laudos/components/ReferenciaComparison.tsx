@@ -104,6 +104,12 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
     return linhas;
   }, [referenciaAtual, compararMedidas, medidasParaReferencia, plano2D, peso, referenciasDiastolicas, referenciasComplementares, limiteAeAoCanino, medidasSeguras.AE_Ao]);
   const origemAeAoAmbigua = ["AE_Ao", "Aorta", "Atrio_esquerdo"].some((key) => unidadesAmbiguas.has(key));
+  // 4–11-month approximation cards are never coloured. Show the colour legend
+  // only if some other card (e.g. diastolic Doppler) can still be coloured.
+  const aproximacaoJuvenil = pediatrico && referenciaAtual?.pediatric_reference?.kind === "adult_weight_approximation";
+  const mostrarLegendaCores = !aproximacaoJuvenil || Object.entries(comparacoes).some(([key, item]) =>
+    !referenciaAtual?.pediatric_reference?.ranges[canonicalPediatricMeasurement(key)]
+    && ["normal", "aumentado", "diminuido"].includes(item.status));
   const metodoAeAoCanino = isCanineEchoSpecies(especie) && !origemAeAoAmbigua && Number.isFinite(aeAoCanino) && aeAoCanino > 0 ? (
     <div className="p-3 bg-blue-50 rounded-lg space-y-2 text-left">
       <label htmlFor="metodo-ae-ao-canino" className="block text-sm font-medium text-blue-900">Método de obtenção de AE/Ao</label>
@@ -428,7 +434,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
         ))
       )}
 
-      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm mt-4 p-3 bg-gray-50 rounded-lg">
+      {mostrarLegendaCores && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm mt-4 p-3 bg-gray-50 rounded-lg">
         <div className="flex items-center gap-1">
           <CheckCircle className="w-4 h-4 shrink-0 text-green-500" />
           <span>{pediatrico ? "Dentro da faixa da coorte" : "Dentro da faixa"}</span>
@@ -441,7 +447,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
           <ArrowDown className="w-4 h-4 shrink-0 text-blue-500" />
           <span>{pediatrico ? "Abaixo da faixa da coorte" : "Abaixo da faixa"}</span>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
