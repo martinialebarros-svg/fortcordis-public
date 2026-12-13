@@ -349,9 +349,15 @@ export default function NovoLaudoPage() {
     conclusao: "",
     observacoes: "",
   });
-  const [ecocardiogramaEstruturado, setEcocardiogramaEstruturado] = useState(
-    criarEcocardiogramaEstruturadoInicial()
-  );
+  // Laudo novo ja nasce usando o estruturado como fonte do texto oficial.
+  const [ecocardiogramaEstruturado, setEcocardiogramaEstruturado] = useState(() => ({
+    ...criarEcocardiogramaEstruturadoInicial(),
+    usar_no_laudo: true,
+  }));
+  // Com a caixa marcada por padrao, "aplicada" so vale se algum aspecto tiver texto.
+  const qualitativaEstruturadaAplicada =
+    ecocardiogramaEstruturado.usar_no_laudo &&
+    Object.values(ecocardiogramaEstruturado.textos).some((texto) => texto.trim() !== "");
 
   const [pressaoArterial, setPressaoArterial] = useState({
     pas_1: "",
@@ -1114,12 +1120,12 @@ export default function NovoLaudoPage() {
           return;
         }
         const mensagemAlerta = criarMensagemAlertaSalvamentoEcocardiograma({
-          analiseQualitativaAplicada: ecocardiogramaEstruturado.usar_no_laudo,
+          analiseQualitativaAplicada: qualitativaEstruturadaAplicada,
           imagensCarregadas: imagens.some((imagem) => imagem.uploaded),
         });
         if (mensagemAlerta && !window.confirm(mensagemAlerta)) {
           setAba(
-            ecocardiogramaEstruturado.usar_no_laudo ? "imagens" : "qualitativa"
+            qualitativaEstruturadaAplicada ? "imagens" : "qualitativa"
           );
           return;
         }
@@ -1430,7 +1436,7 @@ export default function NovoLaudoPage() {
           disabled={loading || leaving || !contextReady || Boolean(submission) || !draftUserId || !editorDraft.canEmit}
           issues={buildEchoFinalReviewIssues({ measurements: medidas, species: paciente.especie,
             qualitative: qualitativaParaConferencia, conclusion: conclusaoParaConferencia,
-            patientName: paciente.nome, qualitativeApplied: ecocardiogramaEstruturado.usar_no_laudo,
+            patientName: paciente.nome, qualitativeApplied: qualitativaEstruturadaAplicada,
             images: imagens.map((image) => ({ uploaded: image.uploaded, included: image.incluirNoPdf !== false })) })}
           imageCount={imagens.filter((image) => image.uploaded && image.incluirNoPdf !== false).length}
           requestPreview={requestPdfPreview} onNavigate={(target) => navigateEchoFinalReview(target, setAba)} />}

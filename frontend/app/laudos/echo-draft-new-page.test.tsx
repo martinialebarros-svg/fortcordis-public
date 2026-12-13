@@ -256,6 +256,18 @@ describe("novo ecocardiograma: recuperação e emissão explícita", () => {
     expect(clinicalWrites()).toEqual([]);
   });
 
+  it("laudo novo já nasce com o estruturado marcado para preencher o laudo oficial", async () => {
+    await open(); await saveDraft();
+    expect(lastSnapshot().ecocardiogramaEstruturado.usar_no_laudo).toBe(true);
+    const confirm = vi.mocked(window.confirm);
+    fireEvent.click(screen.getByRole("button", { name: "Emitir laudo" }));
+    await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith("/laudos"));
+    // Sem texto em nenhum aspecto, o aviso de qualitativa pendente continua aparecendo.
+    expect(confirm.mock.calls.some(([msg]) => String(msg).includes("análise qualitativa ainda não foi aplicada"))).toBe(true);
+    // Estruturado vazio não vai no payload: o laudo segue com o bloco legado, como antes.
+    expect(mocks.post.mock.calls.find(([url]) => url === "/laudos")![1].ecocardiograma_estruturado).toBeNull();
+  });
+
   it("emite somente por ação explícita depois de confirmar snapshot e encerra cópia", async () => {
     await open(); await saveDraft(); expect(clinicalWrites()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Emitir laudo" }));
