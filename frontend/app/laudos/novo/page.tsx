@@ -55,6 +55,7 @@ import {
 import { criarMensagemAlertaSalvamentoEcocardiograma } from "@/lib/ecocardiograma-save-alert";
 import { calendarDateInput, operationalTodayDateInput } from "@/lib/calendar-date";
 import { confirmedUnitKey, echoLengthInMm, echoLengthInputLabel } from "@/lib/echo-unit-provenance";
+import { stepEchoMeasurement } from "@/lib/echo-measure-step";
 import { isCanineEchoSpecies, isFelineEchoSpecies, normalizeEchoSpecies } from "@/lib/echo-species";
 import { useEchoMeasurements } from "../hooks/useEchoMeasurements";
 import { NEW_REPORT_PROTOCOL_KEYS } from "@/lib/echo-new-report-defaults";
@@ -71,19 +72,13 @@ interface MedidaInputProps {
   readOnly?: boolean;
 }
 function MedidaInput({ label, value, onChange, reference, readOnly = false }: MedidaInputProps) {
-  const handleDecrement = () => {
+  const adjust = (direction: 1 | -1) => {
     if (readOnly) return;
-    const numValue = parseFloat(value) || 0;
-    if (numValue > 0) {
-      onChange((numValue - 0.01).toFixed(2));
-    }
+    const next = stepEchoMeasurement(value, direction);
+    if (next !== value) onChange(next);
   };
-
-  const handleIncrement = () => {
-    if (readOnly) return;
-    const numValue = parseFloat(value) || 0;
-    onChange((numValue + 0.01).toFixed(2));
-  };
+  const handleDecrement = () => adjust(-1);
+  const handleIncrement = () => adjust(1);
 
   return (
     <div className="space-y-1">

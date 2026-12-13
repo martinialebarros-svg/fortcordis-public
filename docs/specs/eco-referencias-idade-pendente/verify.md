@@ -25,3 +25,7 @@ Em 12/12/2026 o usuário pediu “publique”. A validação local não comprova
 O preflight confirmou produção `f994665f` e Stage `b86fedc6` instalados, serviços ativos, filas sem trabalho, lock local do backup disponível e cerca de 5 GB livres. Os 15 caminhos de diferença entre Stage e produção foram inventariados: a candidata promove os nove caminhos deste ajuste sobre a árvore de produção, além de oito documentos históricos de Stage exigidos pela estrutura SDD, sem incluir o código das frentes paralelas e a restauração recompõe o snapshot integrado de Stage. Nenhum laudo real será alterado.
 
 Candidata isolada: 180 arquivos / 3.240 testes Vitest e 23 Node aprovados; lint, TypeScript e build aprovados. Os oito documentos históricos não comprovam publicação das funcionalidades paralelas. A validação de UI do passo decimal continua pendente para a frente correspondente em Stage e é identificada como fora do escopo desta promoção.
+
+## Preparação da restauração de Stage
+
+Branch `codex/echo-reference-age-restore`: restaura o snapshot integrado `af1d5d3`, com atualização apenas destes artefatos `spec.md` e `verify.md` para registrar RF-006. O código é idêntico ao snapshot integrado já validado (3.249 Vitest e 23 Node). O PR de restauração será integrado somente após produção instalada e conferida; instalação, canário e preservação serão registrados na evidência operacional externa.
