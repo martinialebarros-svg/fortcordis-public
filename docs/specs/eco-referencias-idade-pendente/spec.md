@@ -5,6 +5,7 @@
 - RF-003: aviso oferece retorno à aba Paciente nas telas de novo laudo e edição, sem salvar ou mudar medidas/demografia automaticamente.
 - RF-004: nascimento `10` continua sem idade resolvida; correção explícita para idade `10 anos` remove o aviso e permite a comparação quando os demais requisitos são atendidos. Nascimento anterior é preservado como alternativa; idade ambígua permanece bloqueada e idade juvenil respeita os critérios anteriores.
 - RF-005: não alterar resolvers, catálogo, limites, unidades, PDF, contratos de API nem critérios clínicos.
+- RF-006: após a promoção isolada, restaurar em Stage o conteúdo das frentes paralelas inventariadas, preservando o aviso de idade e as evidências SDD. Essa restauração não publica o código paralelo em produção.
 
 | Critério | Resultado esperado |
 | --- | --- |
