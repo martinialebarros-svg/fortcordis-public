@@ -1,6 +1,6 @@
 # Verificação — diagnóstico da VPS sem credenciais
 
-| Critério | Estado | Evidência |
+| Critério | Status | Evidência |
 | --- | --- | --- |
 | CA-001 | aprovado localmente | `test_diagnostico_vps_sigilo.py` confere `definida` e ausência dos marcadores de senha e chave. |
 | CA-002 | aprovado localmente | Testes conferem `Tipo de banco configurado: PostgreSQL` e `SQLite`. |
