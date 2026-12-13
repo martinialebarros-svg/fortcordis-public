@@ -17,6 +17,7 @@ import XmlUploader from "../components/XmlUploader";
 import ImageHeaderUploader from "../components/ImageHeaderUploader";
 import ImageUploader from "../components/ImageUploader";
 import EchoFinalReview from "../components/EchoFinalReview";
+import { EchoPreviewBlockedError } from "../hooks/useEchoPdfPreview";
 import { buildEchoFinalReviewIssues } from "@/lib/echo-final-review";
 import { echoEditorImageSelection, echoPreviewSnapshotKey, navigateEchoFinalReview } from "@/lib/echo-preview-request";
 import EcoStudyImportUploader from "../components/EcoStudyImportUploader";
@@ -958,13 +959,13 @@ export default function NovoLaudoPage() {
 
   const requestPdfPreview = async (signal: AbortSignal): Promise<Blob> => {
     if (!ensureDraftOwner() || !draftUserId || !editorDraft.canEmit || submission || emissionInProgress.current) {
-      throw new Error("Conclua a recuperação e confira a sessão antes de gerar a prévia.");
+      throw new EchoPreviewBlockedError("Conclua a recuperação e confira a sessão antes de gerar a prévia.");
     }
-    if (!paciente.nome.trim()) throw new Error("Preencha o nome do paciente antes de gerar a prévia.");
+    if (!paciente.nome.trim()) throw new EchoPreviewBlockedError("Preencha o nome do paciente na aba Paciente antes de gerar a prévia.");
     const captured = cloneEchoEditorDraftSnapshot(draftSnapshotRef.current);
     const key = echoPreviewSnapshotKey(captured);
     if (captured.imagens.some((image) => !image.uploaded || !image.tempId)) {
-      throw new Error("Reenvie ou remova as imagens pendentes antes de gerar a prévia.");
+      throw new EchoPreviewBlockedError("Reenvie ou remova as imagens pendentes antes de gerar a prévia.");
     }
     const payload = montarPayloadEcocardiograma("Finalizado");
     const assertCurrent = () => {

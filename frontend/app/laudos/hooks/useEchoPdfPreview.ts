@@ -21,6 +21,16 @@ type State = {
 const ERROR = "Não foi possível gerar a prévia. Seu rascunho continua preservado. Tente novamente.";
 const TIMEOUT = "A prévia demorou mais que o esperado. Seu rascunho continua preservado. Tente novamente.";
 
+/** Pendência que o próprio usuário resolve (ex.: nome do paciente vazio). A
+ * mensagem é um texto fixo do editor, exibido como está; qualquer outra falha
+ * continua com a mensagem genérica, para não expor detalhes internos. */
+export class EchoPreviewBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EchoPreviewBlockedError";
+  }
+}
+
 async function validatePdf(blob: Blob) {
   if (!(blob instanceof Blob) || blob.size < 5 || blob.type.split(";")[0].toLowerCase() !== "application/pdf") throw new Error("Invalid PDF");
   const head = blob.slice(0, 5);
@@ -106,9 +116,10 @@ export function useEchoPdfPreview(options: EchoPdfPreviewOptions) {
       const url = URL.createObjectURL(blob);
       objectUrl.current = url;
       setState({ visible: true, status: "ready", url, blob, error: null, scopeKey: captured.scopeKey, snapshotKey: captured.snapshotKey });
-    } catch {
+    } catch (failure) {
       if (!current() || abort.signal.aborted) return;
-      setState({ visible: true, status: "error", url: null, blob: null, error: ERROR, scopeKey: captured.scopeKey, snapshotKey: captured.snapshotKey });
+      const error = failure instanceof EchoPreviewBlockedError ? failure.message : ERROR;
+      setState({ visible: true, status: "error", url: null, blob: null, error, scopeKey: captured.scopeKey, snapshotKey: captured.snapshotKey });
     } finally {
       clearTimeout(timer);
       if (activeTimer.current === timer) activeTimer.current = null;
