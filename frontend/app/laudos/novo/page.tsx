@@ -96,7 +96,7 @@ function MedidaInput({ label, value, onChange, reference, readOnly = false }: Me
             if (!readOnly) onChange(e.target.value);
           }}
           readOnly={readOnly}
-          className="flex-1 px-2 py-1.5 bg-blue-50 border-0 rounded text-sm text-gray-700 focus:ring-1 focus:ring-teal-500"
+          className="min-w-0 flex-1 px-2 py-1.5 bg-blue-50 border-0 rounded text-sm text-gray-700 focus:ring-1 focus:ring-teal-500"
           placeholder="0,00"
         />
         {!readOnly && (
