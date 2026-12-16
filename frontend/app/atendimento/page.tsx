@@ -1,7 +1,15 @@
 "use client";
 
 import { patientAgeForm, patientAgePayload, changePatientAge } from "@/lib/paciente-idade";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
@@ -9,24 +17,27 @@ import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
 import api from "@/lib/axios";
 import type { AssistenteCampoRevisado } from "@/lib/atendimento-assistente-ia";
 import { buildAtendimentoDocumentRevision } from "@/lib/atendimento-whatsapp";
-import { validarPdfDocumento, iniciarDownloadDocumento, reconciliarDocumentoSalvo, documentoPersistido as exigirDocumentoPersistido } from "@/lib/atendimento-documentos";
-import { assessAtendimentoBackup, atendimentoBackupDifferences, writePendingAtendimentoBackup, type AtendimentoBackup } from "@/lib/atendimento-draft-recovery";
+import {
+  validarPdfDocumento,
+  iniciarDownloadDocumento,
+  reconciliarDocumentoSalvo,
+  documentoPersistido as exigirDocumentoPersistido,
+} from "@/lib/atendimento-documentos";
+import {
+  assessAtendimentoBackup,
+  atendimentoBackupDifferences,
+  writePendingAtendimentoBackup,
+  type AtendimentoBackup,
+} from "@/lib/atendimento-draft-recovery";
 import { loadStableCatalog } from "@/lib/stable-catalog-cache";
 import { extractApiErrorMessage, extractApiErrorMessageSync } from "@/lib/api-error";
 import {
   buildExamMergeKey,
-  getExamStateKey,
-  isClearedPersistedExamEligibleForRemoval,
   mergeAtendimentoFinalizado,
   mergeAutoSavedFormState,
   reconcileExamsDuringSave,
   restorePersistedAtendimentoDraft,
 } from "@/lib/atendimento-form-merge";
-import {
-  montarSnapshotDoAtendimento,
-  prescricaoEntraNoPayloadDoAtendimento,
-  resolverPrescricaoDoForm,
-} from "@/lib/atendimento-receitas";
 import {
   ordenarCatalogoExames,
   removeCatalogoExame,
@@ -58,11 +69,9 @@ import {
   formatBytes,
   formatDate,
   isoToLocalInput,
-  isoToOptionalLocalInput,
   localInputToOperationalIso,
   normalizePeso,
   nowLocalInput,
-  parseDecimalInput,
   parseDownloadFilename,
   parseStringListInput,
 } from "@/lib/atendimento-utils";
@@ -97,30 +106,123 @@ import {
   ClipboardPlus,
   Clock3,
   Copy,
-  Download,
-  Eye,
-  FileUp,
-  FileX,
   FileText,
-  Heart,
   History,
-  ImageIcon,
   Loader2,
-  Paperclip,
   Pill,
   Plus,
-  Printer,
   RefreshCw,
   Save,
   Search,
   Trash2,
   TrendingUp,
   Upload,
-  User,
   X,
 } from "lucide-react";
 
 import AtendimentoSectionLoading from "./components/AtendimentoSectionLoading";
+import {
+  ADENDO_TIPO_OPCOES,
+  ATENDIMENTO_ATTACHMENT_ACCEPT,
+  ATENDIMENTO_ATTACHMENT_MAX_SIZE_BYTES,
+  ATENDIMENTO_DRAFT_KEY,
+  AUTOSAVE_DELAY_MS,
+  CONSULTA_EDITOR_ETAPAS,
+  ESCALA_ECC,
+  EXAME_FILTRO_OPCOES,
+  EXAME_STATUS_META,
+  HIDRATACAO,
+  MUCOSAS,
+  PROGNOSTICO,
+  STATUS_ATENDIMENTO,
+  TIMELINE_EVENTO_META,
+  TIMELINE_EVENTO_META_PADRAO,
+} from "./constantes";
+import type {
+  Adendo,
+  AdendoTipo,
+  Anexo,
+  AtendimentoForm,
+  AtendimentoHistorico,
+  AtendimentoResumo,
+  AttachmentPreview,
+  CadastroComplementar,
+  CatalogoExame,
+  CatalogoExameCustomPayload,
+  ClinicaResumo,
+  ClinicalPhraseForm,
+  ConfirmDialogOptions,
+  ConfirmDialogState,
+  ConsultaEditorEtapa,
+  DocumentoAtendimento,
+  DocumentoAtendimentoForm,
+  DocumentoAtendimentoTemplate,
+  DocumentoTemplateForm,
+  ExameFiltroRapido,
+  ExameSolicitacao,
+  HistoricoPaciente,
+  Medicamento,
+  MedicamentoForm,
+  PacienteDetalhe,
+  PacienteResumo,
+  PainelExame,
+  PendingExamUpload,
+  PrescricaoCalculo,
+  PrescricaoCampoObrigatorio,
+  PrescricaoHistorica,
+  PrescricaoItem,
+  PrescricaoOrigem,
+  PrescricaoPreset,
+  ReceitaResumo,
+  TutorDetalhe,
+  WorkspacePainel,
+} from "./tipos";
+import {
+  buildAtendimentoPayload,
+  buildPrescricaoPayload,
+  calcularDosePrescricaoItem,
+  classificarAlertaPrescricao,
+  cloneHistoricalPrescriptionItem,
+  emptyCadastroComplementar,
+  emptyClinicalPhraseForm,
+  emptyDocumentoAtendimentoForm,
+  emptyDocumentoTemplateForm,
+  emptyExam,
+  emptyForm,
+  emptyMedicationForm,
+  emptyPrescriptionItem,
+  exameTemPdfAnexado,
+  extrairVariaveisNaoResolvidas,
+  formatarDoseTextoCalculada,
+  formatarOrigemMedicamento,
+  gerarItemLocalId,
+  getAlertaPrescricaoClass,
+  getAtendimentoDraftBackupKey,
+  getAtendimentoRecoveryKey,
+  getExameStateKey,
+  hasEncounterContent,
+  hydrateDocumentoForm,
+  hydrateDocumentoTemplateForm,
+  hydrateFormFromDetail,
+  hydrateMedicationForm,
+  hydratePrescriptionItem,
+  isAllowedAttachmentFilename,
+  isExamePortalLiberado,
+  isPrescriptionItemEmpty,
+  normalizarTokenPrescricao,
+  normalizePacienteDetalhe,
+  normalizeTutorDetalhe,
+  persistLocalPresets,
+  readLocalPresets,
+  reindexarAposInsercaoDeItem,
+  reindexarAposRemocaoDeItem,
+  resolveExamFlowStatus,
+  sanitizeDraftForm,
+  serializeAtendimentoSnapshot,
+  trocarIndicesAposMover,
+  validarItensPrescricao,
+} from "./utilitarios";
+export type { ExameSolicitacao, PrescricaoItem, AtendimentoForm } from "./tipos";
 
 const AtendimentoAlertasCriticosCard = dynamic(() => import("./components/AtendimentoAlertasCriticosCard"), { loading: AtendimentoSectionLoading });
 const AtendimentoBibliotecasSection = dynamic(() => import("./components/AtendimentoBibliotecasSection"), { loading: AtendimentoSectionLoading });
@@ -145,1399 +247,6 @@ const AtendimentoTriagemSection = dynamic(() => import("./components/Atendimento
 const AttachmentPreviewModal = dynamic(() => import("./components/AttachmentPreviewModal"), { ssr: false });
 const PainelExamesModal = dynamic(() => import("./components/PainelExamesModal"), { ssr: false });
 const ConfirmDialog = dynamic(() => import("./components/ConfirmDialog"), { ssr: false });
-
-// === TIPOS ===
-
-type Triagem = {
-  peso: number | null;
-  temperatura: number | null;
-  frequencia_cardiaca: number | null;
-  frequencia_respiratoria: number | null;
-  pressao_arterial: string;
-  saturacao_oxigenio: number | null;
-  escore_condicion_corpo: number | null;
-  mucosas: string;
-  hidratacao: string;
-  triagem_observacoes: string;
-};
-
-type Diagnostico = {
-  diagnostico_principal: string;
-  diagnostico_secundario: string;
-  diagnostico_diferencial: string;
-  prognostico: string;
-};
-
-type Evolucao = {
-  id: number;
-  data_evolucao: string;
-  descricao: string;
-  sinais_vitais: string;
-  responsavel_nome: string;
-};
-
-type Anexo = {
-  id: number;
-  exame_id?: number | null;
-  evolucao_id?: number | null;
-  tipo: string;
-  descricao: string;
-  url: string;
-  nome_original: string;
-  tamanho?: number | null;
-  mime_type?: string;
-  origem?: string;
-  download_url?: string | null;
-  preview_disponivel?: boolean;
-  created_at?: string;
-};
-
-type ReceitaResumo = {
-  id: number;
-  sequencia: number;
-  emitida_em: string | null;
-  adendo_id?: number | null;
-  orientacoes_gerais: string;
-  retorno_dias: number | null;
-  itens: PrescricaoItem[];
-};
-
-type AdendoTipo = "evolucao" | "resultado_exame" | "receita_complementar" | "orientacao";
-
-// Adendo: o que chega depois do encontro (exame que o tutor mandou dias
-// depois, receita complementar, orientacao) sem virar atendimento novo.
-type Adendo = {
-  id: number;
-  atendimento_id: number;
-  tipo: AdendoTipo;
-  titulo: string;
-  descricao: string;
-  sinais_vitais?: string;
-  data_evolucao: string;
-  pos_conclusao: number;
-  responsavel_nome: string;
-  anexos: Anexo[];
-  prescricao_id?: number | null;
-  created_at?: string;
-};
-
-const ADENDO_TIPO_OPCOES: Array<{ value: AdendoTipo; label: string; ajuda: string }> = [
-  {
-    value: "resultado_exame",
-    label: "Resultado de exame",
-    ajuda: "O tutor enviou o exame solicitado na consulta.",
-  },
-  {
-    value: "receita_complementar",
-    label: "Receita complementar",
-    ajuda: "Ajuste de tratamento depois da alta.",
-  },
-  {
-    value: "orientacao",
-    label: "Orientacao ao tutor",
-    ajuda: "Contato, retorno por telefone ou WhatsApp.",
-  },
-  { value: "evolucao", label: "Evolucao clinica", ajuda: "Acompanhamento do quadro." },
-];
-
-type DocumentoAtendimentoTemplate = {
-  id: number;
-  nome: string;
-  tipo: string;
-  titulo_padrao: string;
-  corpo_template: string;
-  ativo: number;
-  ordem: number;
-  criado_por_nome?: string;
-  created_at?: string;
-  updated_at?: string;
-};
-
-type DocumentoAtendimento = {
-  versao?: string;
-  id: number;
-  atendimento_id: number;
-  template_id?: number | null;
-  titulo: string;
-  corpo: string;
-  status: string;
-  criado_por_nome?: string;
-  emitido_at?: string | null;
-  created_at?: string;
-  updated_at?: string;
-  variaveis_vazias?: string[];
-};
-
-type DocumentoAtendimentoForm = {
-  versao?: string;
-  atendimento_id?: number;
-  id: number | null;
-  template_id: number | null;
-  titulo: string;
-  corpo: string;
-  status: string;
-};
-
-type DocumentoTemplateForm = {
-  id: number | null;
-  nome: string;
-  tipo: string;
-  titulo_padrao: string;
-  corpo_template: string;
-  ordem: string;
-  ativo: number;
-};
-
-type AttachmentPreview = {
-  anexo: Anexo;
-  url: string;
-  title: string;
-  kind: "image" | "pdf";
-  objectUrl?: string | null;
-};
-
-type PendingExamUpload = {
-  file: File;
-  previewUrl: string | null;
-  kind: "image" | "pdf" | "other";
-};
-
-type ConfirmDialogVariant = "default" | "destructive";
-
-type ConfirmDialogOptions = {
-  titulo: string;
-  descricao: string;
-  variante?: ConfirmDialogVariant;
-  confirmLabel?: string;
-  cancelLabel?: string;
-};
-
-type ConfirmDialogState = ConfirmDialogOptions & {
-  resolve: (value: boolean) => void;
-};
-
-type ExameFluxoStatus = "aguardando_arquivo" | "arquivo_anexado" | "interpretado" | "liberado_portal";
-type ExameFiltroRapido = "todos" | ExameFluxoStatus;
-
-type Alerta = {
-  id: number;
-  tipo: string;
-  titulo: string;
-  descricao: string;
-  gravidade: string;
-};
-
-type TimelineEvento = {
-  data: string;
-  tipo: string;
-  titulo: string;
-  descricao: string;
-  status: string;
-  referencia_id: number;
-};
-
-type TimelineGrupo = {
-  ano: string;
-  eventos: TimelineEvento[];
-};
-
-type PesoHistorico = {
-  atendimento_id: number;
-  data_atendimento: string;
-  peso: number;
-};
-
-type TemperaturaHistorico = {
-  atendimento_id: number;
-  data_atendimento: string;
-  temperatura: number;
-};
-
-type FrequenciaCardiacaHistorico = {
-  atendimento_id: number;
-  data_atendimento: string;
-  frequencia_cardiaca: number;
-};
-
-type FrequenciaRespiratoriaHistorico = {
-  atendimento_id: number;
-  data_atendimento: string;
-  frequencia_respiratoria: number;
-};
-
-type PrescricaoHistorica = {
-  id: number;
-  orientacoes_gerais: string;
-  retorno_dias?: number | null;
-  total_itens: number;
-  itens: PrescricaoItem[];
-  created_at?: string | null;
-  updated_at?: string | null;
-};
-
-type AtendimentoHistorico = {
-  id: number;
-  data_atendimento: string;
-  status: string;
-  queixa_principal: string;
-  diagnostico_principal: string;
-  veterinario: string;
-  peso?: number | null;
-  tem_prescricao?: boolean;
-  prescricao?: PrescricaoHistorica | null;
-};
-
-type PrescricaoOrigem = {
-  atendimento_id: number;
-  data_atendimento: string;
-};
-
-type HistoricoPaciente = {
-  paciente: {
-    id: number;
-    nome: string;
-    especie: string;
-    raca: string;
-    peso: number | null;
-    nascimento?: string | null;
-  };
-  alertas: Alerta[];
-  atendimentos: AtendimentoHistorico[];
-  pesos?: PesoHistorico[];
-  temperaturas?: TemperaturaHistorico[];
-  frequencias_cardiacas?: FrequenciaCardiacaHistorico[];
-  frequencias_respiratorias?: FrequenciaRespiratoriaHistorico[];
-  timeline: TimelineGrupo[];
-};
-
-export type ExameSolicitacao = {
-  id?: number;
-  catalogo_exame_id?: number | null;
-  painel_exame_id?: number | null;
-  painel_exame_nome?: string;
-  tipo_exame: string;
-  categoria_exame?: string;
-  preparo?: string;
-  prioridade: string;
-  status: string;
-  resultado?: string;
-  valor_referencia?: string;
-  unidade?: string;
-  observacoes: string;
-  valor?: number;
-  laudo_id?: number | null;
-  data_solicitacao?: string;
-  data_resultado?: string;
-  visualizado_portal_em?: string | null;
-  anexos_resultado?: Anexo[];
-  /** Marcacao explicita de exclusao. Omitir um exame do payload nao apaga nada. */
-  _destroy?: boolean;
-  /** Identificador local estavel para exames ainda nao persistidos (nunca enviado ao backend). */
-  _localId?: string;
-};
-
-type CatalogoExame = {
-  id: number;
-  codigo: string;
-  nome: string;
-  categoria: string;
-  subcategoria: string;
-  especie_alvo: string;
-  prioridade_padrao: string;
-  valor_padrao: number;
-  preparo: string;
-  observacoes_padrao: string;
-  sinonimos: string[];
-  ativo: number;
-  customizado?: boolean;
-};
-
-type CatalogoExameCustomPayload = {
-  nome: string;
-  categoria: string;
-  subcategoria: string;
-  especie_alvo: string;
-  prioridade_padrao: string;
-  valor_padrao: number;
-  preparo: string;
-  observacoes_padrao: string;
-  sinonimos: string[];
-};
-
-type PainelExameItem = {
-  catalogo_exame_id: number;
-  codigo: string;
-  nome: string;
-  categoria: string;
-  subcategoria: string;
-  prioridade_padrao: string;
-  valor_padrao: number;
-  preparo: string;
-  observacoes_padrao: string;
-  ordem: number;
-};
-
-type PainelExame = {
-  id: number;
-  codigo: string;
-  nome: string;
-  categoria: string;
-  especie_alvo: string;
-  observacoes: string;
-  ativo: number;
-  itens: PainelExameItem[];
-};
-
-type WorkspacePainel = "consulta" | "exames" | "prescricao" | "documentos" | "bibliotecas";
-type ConsultaEditorEtapa = "anamnese" | "diagnostico" | "plano";
-type PrescricaoCampoObrigatorio = "medicamento_nome" | "dose" | "frequencia" | "via" | "posologia_texto";
-
-export type PrescricaoItem = {
-  id?: number;
-  _localId?: string;
-  ordem?: number;
-  medicamento_id?: number | null;
-  medicamento_nome: string;
-  apresentacao_selecionada: string;
-  dose: string;
-  frequencia: string;
-  duracao: string;
-  via: string;
-  posologia_texto?: string | null;
-  instrucoes: string;
-  dose_mg_kg?: string;
-  peso_referencia_kg?: string;
-  unidade_dose_calculo?: "mg" | "ml" | "comprimido";
-  concentracao_personalizada?: string;
-  historico_ajustes?: {
-    id: number;
-    campo: string;
-    valor_anterior: string;
-    valor_novo: string;
-    motivo: string;
-    responsavel_nome: string;
-    created_at: string;
-  }[];
-};
-
-type PrescricaoCalculo = {
-  medicamento: Medicamento | null;
-  pesoKg: number | null;
-  doseMgKg: number | null;
-  doseTotalMg: number | null;
-  unidade: "mg" | "ml" | "comprimido";
-  concentracao: number | null;
-  volumeMl: number | null;
-  comprimidos: number | null;
-};
-
-type PacienteDetalhe = {
-  id?: number | null;
-  nome: string;
-  tutor_id?: number | null;
-  tutor?: string;
-  especie?: string;
-  raca?: string;
-  sexo?: string;
-  peso_kg?: number | null;
-  idade?: string;
-  data_nascimento?: string | null;
-  idade_informada?: string | null;
-  idade_referencia?: string | null;
-  idade_fonte?: string | null;
-  microchip?: string;
-  observacoes?: string;
-};
-
-type TutorDetalhe = {
-  id?: number | null;
-  nome: string;
-  identificacao_pendente?: boolean;
-  telefone?: string;
-  whatsapp?: string;
-  email?: string;
-  cpf?: string;
-  cep?: string;
-  endereco?: string;
-  numero?: string;
-  complemento?: string;
-  bairro?: string;
-  cidade?: string;
-  estado?: string;
-};
-
-type CadastroComplementar = {
-  paciente: PacienteDetalhe;
-  tutor: TutorDetalhe;
-};
-
-type PrescricaoPreset = {
-  id: string;
-  nome: string;
-  created_at: string;
-  orientacoes_gerais: string;
-  retorno_dias: string;
-  itens: PrescricaoItem[];
-};
-
-type AtendimentoResumo = {
-  id: number;
-  paciente_id: number;
-  clinica_id?: number | null;
-  agendamento_id?: number | null;
-  data_atendimento?: string | null;
-  status: string;
-  paciente_nome?: string;
-  tutor_nome?: string;
-  clinica_nome?: string;
-  diagnostico?: string;
-  queixa_principal?: string;
-  total_exames?: number;
-  tem_prescricao?: boolean;
-  documentacao_pendencias?: string[];
-};
-
-type Medicamento = {
-  id: number;
-  nome: string;
-  principio_ativo: string;
-  concentracao: string;
-  forma_farmaceutica: string;
-  categoria: string;
-  classe_terapeutica: string;
-  especie_alvo: string;
-  dose_min_mg_kg?: number | null;
-  dose_max_mg_kg?: number | null;
-  dose_intervalo_horas?: number | null;
-  dose_unidade: string;
-  via_padrao: string;
-  duracao_padrao: string;
-  concentracao_mg_ml?: number | null;
-  concentracao_mg_comprimido?: number | null;
-  indicacoes: string;
-  contraindicacoes: string;
-  interacoes: string[];
-  observacao_seguranca: string;
-  parametrizacao_origem: string;
-  parametrizado: boolean;
-  observacoes: string;
-  ativo: number;
-};
-
-type MedicamentoForm = {
-  id: number | null;
-  nome: string;
-  principio_ativo: string;
-  concentracao: string;
-  forma_farmaceutica: string;
-  categoria: string;
-  classe_terapeutica: string;
-  especie_alvo: string;
-  dose_min_mg_kg: string;
-  dose_max_mg_kg: string;
-  dose_intervalo_horas: string;
-  dose_unidade: string;
-  via_padrao: string;
-  duracao_padrao: string;
-  concentracao_mg_ml: string;
-  concentracao_mg_comprimido: string;
-  indicacoes: string;
-  contraindicacoes: string;
-  interacoes: string;
-  observacao_seguranca: string;
-  parametrizacao_origem: string;
-  observacoes: string;
-  ativo: number;
-};
-
-type PacienteResumo = {
-  id: number;
-  nome: string;
-  tutor?: string;
-  tutor_id?: number | null;
-  especie?: string;
-  raca?: string;
-};
-type ClinicaResumo = { id: number; nome: string };
-type ClinicalPhraseForm = {
-  id?: number | null;
-  secao: ClinicalFieldKey;
-  titulo: string;
-  texto: string;
-  ordem: string;
-  ativo: number;
-};
-
-export type AtendimentoForm = {
-  id?: number;
-  paciente_id: string;
-  especie: string;
-  clinica_id: string;
-  agendamento_id: string;
-  data_atendimento: string;
-  status: string;
-  triagem: Triagem;
-  triagem_concluida: number;
-  consulta_concluida: number;
-  queixa_principal: string;
-  anamnese: string;
-  exame_fisico: string;
-  dados_clinicos: string;
-  diagnostico: Diagnostico;
-  plano_terapeutico: string;
-  retorno_recomendado: string;
-  motivo_retorno: string;
-  observacoes: string;
-  exames: ExameSolicitacao[];
-  // Qual receita do atendimento o editor de prescricao esta editando.
-  // `null` = a receita do dia (sequencia 1), que segue no autosave do
-  // prontuario. Com um id, o editor esta numa receita complementar e o
-  // payload do atendimento deixa de carregar `prescricao`.
-  prescricao_alvo_id: number | null;
-  prescricao_orientacoes: string;
-  prescricao_retorno_dias: string;
-  prescricao_itens: PrescricaoItem[];
-  evolucoes: Evolucao[];
-  anexos: Anexo[];
-  documentos: DocumentoAtendimento[];
-};
-
-// === CONSTANTES ===
-
-const STATUS_ATENDIMENTO = [
-  "Triagem",
-  "Em atendimento",
-  "Aguardando exames",
-  "Retorno agendado",
-  "Concluido",
-];
-const MUCOSAS = ["Rosadas", "Palidas", "Ictericas", "Cianoticas", "Hiperemicas"];
-const HIDRATACAO = ["Normal", "Desidratado leve", "Desidratado moderado", "Desidratado grave"];
-const PROGNOSTICO = ["Favoravel", "Reservado", "Ruim"];
-const ESCALA_ECC = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-const EXAME_FILTRO_OPCOES: Array<{ key: ExameFiltroRapido; label: string }> = [
-  { key: "todos", label: "Todos" },
-  { key: "aguardando_arquivo", label: "Sem arquivo" },
-  { key: "arquivo_anexado", label: "Com arquivo" },
-  { key: "interpretado", label: "Interpretados" },
-  { key: "liberado_portal", label: "No portal" },
-];
-const EXAME_STATUS_META: Record<ExameFluxoStatus, { label: string; chipClass: string; cardClass: string }> = {
-  aguardando_arquivo: {
-    label: "Aguardando arquivo",
-    chipClass: "bg-amber-100 text-amber-700",
-    cardClass: "border-amber-200 bg-amber-50/60",
-  },
-  arquivo_anexado: {
-    label: "Arquivo anexado",
-    chipClass: "bg-sky-100 text-sky-700",
-    cardClass: "border-sky-200 bg-sky-50/50",
-  },
-  interpretado: {
-    label: "Interpretado",
-    chipClass: "bg-emerald-100 text-emerald-700",
-    cardClass: "border-emerald-200 bg-emerald-50/50",
-  },
-  liberado_portal: {
-    label: "Liberado no portal",
-    chipClass: "bg-violet-100 text-violet-700",
-    cardClass: "border-violet-200 bg-violet-50/50",
-  },
-};
-
-const TIMELINE_EVENTO_META: Record<
-  string,
-  { label: string; icon: typeof ClipboardPlus; dotClass: string; badgeClass: string }
-> = {
-  atendimento: {
-    label: "Atendimento",
-    icon: ClipboardPlus,
-    dotClass: "border-teal-100 bg-teal-500",
-    badgeClass: "bg-teal-100 text-teal-700",
-  },
-  evolucao: {
-    label: "Evolucao",
-    icon: Clock3,
-    dotClass: "border-sky-100 bg-sky-500",
-    badgeClass: "bg-sky-100 text-sky-700",
-  },
-  exame_solicitado: {
-    label: "Exame solicitado",
-    icon: FileUp,
-    dotClass: "border-amber-100 bg-amber-500",
-    badgeClass: "bg-amber-100 text-amber-700",
-  },
-  exame_resultado: {
-    label: "Resultado de exame",
-    icon: CheckCircle2,
-    dotClass: "border-emerald-100 bg-emerald-500",
-    badgeClass: "bg-emerald-100 text-emerald-700",
-  },
-  anexo: {
-    label: "Anexo",
-    icon: Paperclip,
-    dotClass: "border-violet-100 bg-violet-500",
-    badgeClass: "bg-violet-100 text-violet-700",
-  },
-  laudo: {
-    label: "Laudo",
-    icon: FileText,
-    dotClass: "border-rose-100 bg-rose-500",
-    badgeClass: "bg-rose-100 text-rose-700",
-  },
-};
-const TIMELINE_EVENTO_META_PADRAO = {
-  label: "Evento",
-  icon: History,
-  dotClass: "border-slate-100 bg-slate-400",
-  badgeClass: "bg-slate-100 text-slate-600",
-};
-
-const extrairVariaveisNaoResolvidas = (texto: string): string[] =>
-  Array.from(new Set((texto.match(/\{\{\s*[A-Za-z0-9_]+\s*\}\}/g) || []).map((match) => match.trim())));
-
-const CONSULTA_EDITOR_ETAPAS: Array<{
-  key: ConsultaEditorEtapa;
-  titulo: string;
-  descricao: string;
-  campos: ClinicalFieldKey[];
-}> = [
-  {
-    key: "anamnese",
-    titulo: "Anamnese e exame",
-    descricao: "Queixa, historia e avaliacao fisica",
-    campos: ["queixa_principal", "anamnese", "exame_fisico", "dados_clinicos"],
-  },
-  {
-    key: "diagnostico",
-    titulo: "Diagnostico",
-    descricao: "Hipoteses e definicao clinica",
-    campos: ["diagnostico_principal", "diagnostico_secundario", "diagnostico_diferencial"],
-  },
-  {
-    key: "plano",
-    titulo: "Plano e retorno",
-    descricao: "Conduta terapeutica e seguimento",
-    campos: ["plano_terapeutico", "retorno_recomendado", "motivo_retorno", "observacoes"],
-  },
-];
-
-const emptyPacienteDetalhe = (): PacienteDetalhe => ({
-  id: null,
-  nome: "",
-  tutor_id: null,
-  tutor: "",
-  especie: "",
-  raca: "",
-  sexo: "",
-  peso_kg: null,
-  ...patientAgeForm(),
-  microchip: "",
-  observacoes: "",
-});
-
-const emptyTutorDetalhe = (): TutorDetalhe => ({
-  id: null,
-  nome: "",
-  telefone: "",
-  whatsapp: "",
-  email: "",
-  cpf: "",
-  cep: "",
-  endereco: "",
-  numero: "",
-  complemento: "",
-  bairro: "",
-  cidade: "",
-  estado: "",
-});
-
-const emptyCadastroComplementar = (): CadastroComplementar => ({
-  paciente: emptyPacienteDetalhe(),
-  tutor: emptyTutorDetalhe(),
-});
-
-const normalizePacienteDetalhe = (item?: Partial<PacienteDetalhe> | null): PacienteDetalhe => ({
-  ...emptyPacienteDetalhe(),
-  ...(item || {}),
-  nome: item?.nome || "",
-  tutor: item?.tutor || "",
-  especie: item?.especie || "",
-  raca: item?.raca || "",
-  sexo: item?.sexo || "",
-  peso_kg: item?.peso_kg ?? null,
-  idade: item?.idade || "",
-  data_nascimento: item?.data_nascimento || "",
-  microchip: item?.microchip || "",
-  observacoes: item?.observacoes || "",
-});
-
-const normalizeTutorDetalhe = (item?: Partial<TutorDetalhe> | null): TutorDetalhe => ({
-  ...emptyTutorDetalhe(),
-  ...(item || {}),
-  nome: item?.nome || "",
-  telefone: formatarTelefoneVisual(item?.telefone || ""),
-  whatsapp: formatarTelefoneVisual(item?.whatsapp || ""),
-  email: item?.email || "",
-  cpf: formatarCpfVisual(item?.cpf || ""),
-  cep: formatarCepVisual(item?.cep || ""),
-  endereco: item?.endereco || "",
-  numero: item?.numero || "",
-  complemento: item?.complemento || "",
-  bairro: item?.bairro || "",
-  cidade: item?.cidade || "",
-  estado: item?.estado || "",
-});
-
-const readLocalPresets = <T,>(storageKey: string): T[] => {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const persistLocalPresets = (storageKey: string, value: unknown) => {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(storageKey, JSON.stringify(value));
-};
-
-let exameLocalIdCounter = 0;
-const gerarItemLocalId = (): string => {
-  exameLocalIdCounter += 1;
-  return `exame-local-${Date.now()}-${exameLocalIdCounter}`;
-};
-
-/** Chave estavel para os mapas de estado e para o React: `_localId` nao muda
- * quando o primeiro autosave devolve o id do banco, evitando remontar o input
- * e interromper foco/cursor durante a digitacao. */
-const getExameStateKey = getExamStateKey;
-
-const emptyExam = (): ExameSolicitacao => ({
-  catalogo_exame_id: null,
-  painel_exame_id: null,
-  painel_exame_nome: "",
-  tipo_exame: "",
-  categoria_exame: "",
-  preparo: "",
-  prioridade: "Rotina",
-  status: "Solicitado",
-  resultado: "",
-  valor_referencia: "",
-  unidade: "",
-  observacoes: "",
-  valor: 0,
-  laudo_id: null,
-  data_solicitacao: "",
-  data_resultado: "",
-  anexos_resultado: [],
-  _localId: gerarItemLocalId(),
-});
-
-const reindexarAposRemocaoDeItem = <T,>(registro: Record<number, T>, idxRemovido: number): Record<number, T> => {
-  const proximo: Record<number, T> = {};
-  Object.entries(registro).forEach(([chave, valor]) => {
-    const numero = Number(chave);
-    if (numero < idxRemovido) proximo[numero] = valor;
-    else if (numero > idxRemovido) proximo[numero - 1] = valor;
-  });
-  return proximo;
-};
-
-const reindexarAposInsercaoDeItem = <T,>(registro: Record<number, T>, idxInserido: number): Record<number, T> => {
-  const proximo: Record<number, T> = {};
-  Object.entries(registro).forEach(([chave, valor]) => {
-    const numero = Number(chave);
-    if (numero < idxInserido) proximo[numero] = valor;
-    else proximo[numero + 1] = valor;
-  });
-  return proximo;
-};
-
-const trocarIndicesAposMover = <T,>(registro: Record<number, T>, a: number, b: number): Record<number, T> => {
-  const proximo = { ...registro };
-  const valorA = registro[a];
-  const valorB = registro[b];
-  if (valorB === undefined) delete proximo[a];
-  else proximo[a] = valorB;
-  if (valorA === undefined) delete proximo[b];
-  else proximo[b] = valorA;
-  return proximo;
-};
-
-const emptyPrescriptionItem = (): PrescricaoItem => ({
-  _localId: gerarItemLocalId(),
-  medicamento_id: null,
-  medicamento_nome: "",
-  apresentacao_selecionada: "",
-  dose: "",
-  frequencia: "",
-  duracao: "",
-  via: "Oral",
-  instrucoes: "",
-  dose_mg_kg: "",
-  peso_referencia_kg: "",
-  unidade_dose_calculo: "mg",
-  concentracao_personalizada: "",
-});
-
-const cloneHistoricalPrescriptionItem = (item: PrescricaoItem): PrescricaoItem => ({
-  _localId: gerarItemLocalId(),
-  medicamento_id: item.medicamento_id || null,
-  medicamento_nome: item.medicamento_nome || "",
-  apresentacao_selecionada: item.apresentacao_selecionada || "",
-  dose: item.dose || "",
-  frequencia: item.frequencia || "",
-  duracao: item.duracao || "",
-  via: item.via || "Oral",
-  posologia_texto: item.posologia_texto ?? null,
-  instrucoes: item.instrucoes || "",
-  dose_mg_kg: item.dose_mg_kg || "",
-  peso_referencia_kg: "",
-  unidade_dose_calculo: item.unidade_dose_calculo || "mg",
-  concentracao_personalizada: item.concentracao_personalizada || "",
-});
-
-const emptyDocumentoAtendimentoForm = (): DocumentoAtendimentoForm => ({
-  id: null,
-  template_id: null,
-  titulo: "",
-  corpo: "",
-  status: "rascunho",
-});
-
-const emptyDocumentoTemplateForm = (): DocumentoTemplateForm => ({
-  id: null,
-  nome: "",
-  tipo: "documento",
-  titulo_padrao: "",
-  corpo_template: "",
-  ordem: "",
-  ativo: 1,
-});
-
-const hydrateDocumentoForm = (item?: Partial<DocumentoAtendimento> | null): DocumentoAtendimentoForm => ({
-  versao: item?.versao,
-  atendimento_id: item?.atendimento_id,
-  id: item?.id ?? null,
-  template_id: item?.template_id ?? null,
-  titulo: item?.titulo || "",
-  corpo: item?.corpo || "",
-  status: item?.status || "rascunho",
-});
-
-const hydrateDocumentoTemplateForm = (item?: Partial<DocumentoAtendimentoTemplate> | null): DocumentoTemplateForm => ({
-  id: item?.id ?? null,
-  nome: item?.nome || "",
-  tipo: item?.tipo || "documento",
-  titulo_padrao: item?.titulo_padrao || "",
-  corpo_template: item?.corpo_template || "",
-  ordem: item?.ordem != null ? String(item.ordem) : "",
-  ativo: Number(item?.ativo ?? 1),
-});
-
-const isPrescriptionItemEmpty = (item?: Partial<PrescricaoItem> | null) => {
-  const current = item || {};
-  return (
-    !current.medicamento_id &&
-    !(current.medicamento_nome || "").trim() &&
-    !(current.dose || "").trim() &&
-    !(current.frequencia || "").trim() &&
-    !(current.duracao || "").trim() &&
-    current.posologia_texto == null &&
-    !(current.instrucoes || "").trim()
-  );
-};
-
-const hydratePrescriptionItem = (item?: Partial<PrescricaoItem> | null): PrescricaoItem => ({
-  ...emptyPrescriptionItem(),
-  ...(item || {}),
-  medicamento_id: item?.medicamento_id ?? null,
-  medicamento_nome: item?.medicamento_nome || "",
-  apresentacao_selecionada: item?.apresentacao_selecionada || "",
-  dose: item?.dose || "",
-  frequencia: item?.frequencia || "",
-  duracao: item?.duracao || "",
-  via: item?.via || "Oral",
-  instrucoes: item?.instrucoes || "",
-  dose_mg_kg: item?.dose_mg_kg || "",
-  peso_referencia_kg: item?.peso_referencia_kg || "",
-  unidade_dose_calculo: item?.unidade_dose_calculo || "mg",
-  concentracao_personalizada: item?.concentracao_personalizada || "",
-  historico_ajustes: item?.historico_ajustes || [],
-});
-
-const ATENDIMENTO_ATTACHMENT_ALLOWED_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".webp"] as const;
-const ATENDIMENTO_ATTACHMENT_ACCEPT = ATENDIMENTO_ATTACHMENT_ALLOWED_EXTENSIONS.join(",");
-const ATENDIMENTO_ATTACHMENT_MAX_SIZE_BYTES = 25 * 1024 * 1024;
-
-const isAllowedAttachmentFilename = (filename: string) => {
-  const normalized = (filename || "").trim().toLowerCase();
-  return ATENDIMENTO_ATTACHMENT_ALLOWED_EXTENSIONS.some((ext) => normalized.endsWith(ext));
-};
-
-const normalizarTokenPrescricao = (value?: string | null) =>
-  (value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-const formatarDoseTextoCalculada = (calculo: PrescricaoCalculo): string => {
-  if (!calculo.doseTotalMg) return "";
-  let doseTexto = `${calculo.doseTotalMg.toFixed(2)} mg por dose`;
-  if (calculo.unidade === "ml" && calculo.volumeMl) {
-    doseTexto = `${calculo.doseTotalMg.toFixed(2)} mg (${calculo.volumeMl.toFixed(2)} mL por dose)`;
-  }
-  if (calculo.unidade === "comprimido" && calculo.comprimidos) {
-    doseTexto = `${calculo.doseTotalMg.toFixed(2)} mg (${calculo.comprimidos.toFixed(2)} comprimido(s) por dose)`;
-  }
-  return doseTexto;
-};
-
-const classificarAlertaPrescricao = (texto: string): "alta" | "media" | "baixa" => {
-  const normalized = (texto || "").toLowerCase();
-  if (
-    normalized.includes("contraindic") ||
-    normalized.includes("toxic") ||
-    normalized.includes("grave") ||
-    normalized.includes("risco alto")
-  ) {
-    return "alta";
-  }
-  if (
-    normalized.includes("interacao") ||
-    normalized.includes("potencial") ||
-    normalized.includes("monitor") ||
-    normalized.includes("peso")
-  ) {
-    return "media";
-  }
-  return "baixa";
-};
-
-const getAlertaPrescricaoClass = (gravidade: "alta" | "media" | "baixa") => {
-  if (gravidade === "alta") return "border-rose-300/40 bg-rose-400/15 text-rose-50";
-  if (gravidade === "media") return "border-amber-300/40 bg-amber-400/15 text-amber-100";
-  return "border-sky-300/30 bg-sky-400/10 text-sky-100";
-};
-
-const formatarOrigemMedicamento = (origem?: string | null) => {
-  const normalized = (origem || "").trim().toLowerCase();
-  if (!normalized || normalized === "manual") return "Manual";
-  if (normalized === "vetsmart_html") return "HTML Vetsmart";
-  if (normalized === "starter" || normalized === "seed") return "Base inicial";
-  return origem || "Manual";
-};
-
-const calcularDosePrescricaoItem = (
-  item: PrescricaoItem,
-  medicamento: Medicamento | null,
-  pesoClinico: number | null
-): PrescricaoCalculo => {
-  const pesoKg = parseDecimalInput(item.peso_referencia_kg) ?? normalizePeso(pesoClinico);
-  const doseMgKg = parseDecimalInput(item.dose_mg_kg) ?? medicamento?.dose_max_mg_kg ?? medicamento?.dose_min_mg_kg ?? null;
-  const unidade = item.unidade_dose_calculo || (medicamento?.concentracao_mg_ml ? "ml" : medicamento?.concentracao_mg_comprimido ? "comprimido" : "mg");
-  const concentracao = unidade === "ml"
-    ? parseDecimalInput(item.concentracao_personalizada) ?? medicamento?.concentracao_mg_ml ?? null
-    : unidade === "comprimido"
-      ? parseDecimalInput(item.concentracao_personalizada) ?? medicamento?.concentracao_mg_comprimido ?? null
-      : null;
-  const doseTotalMg = pesoKg && doseMgKg ? Number((pesoKg * doseMgKg).toFixed(3)) : null;
-  const volumeMl = unidade === "ml" && doseTotalMg && concentracao ? Number((doseTotalMg / concentracao).toFixed(3)) : null;
-  const comprimidos =
-    unidade === "comprimido" && doseTotalMg && concentracao
-      ? Number((doseTotalMg / concentracao).toFixed(3))
-      : null;
-
-  return {
-    medicamento,
-    pesoKg,
-    doseMgKg,
-    doseTotalMg,
-    unidade,
-    concentracao,
-    volumeMl,
-    comprimidos,
-  };
-};
-
-const validarItensPrescricao = (itens: PrescricaoItem[]) => {
-  const errors: Record<number, Partial<Record<PrescricaoCampoObrigatorio, string>>> = {};
-  let total = 0;
-
-  itens.forEach((item, index) => {
-    const ativo = Boolean(item.medicamento_id || item.medicamento_nome.trim() || item.posologia_texto?.trim());
-    if (!ativo) return;
-
-    const itemErrors: Partial<Record<PrescricaoCampoObrigatorio, string>> = {};
-    if (!(item.medicamento_nome || "").trim()) itemErrors.medicamento_nome = "Informe o medicamento.";
-    if (item.posologia_texto != null) {
-      if (!item.posologia_texto.trim()) itemErrors.posologia_texto = "Informe a posologia em texto corrido.";
-    } else {
-      if (!(item.dose || "").trim()) itemErrors.dose = "Informe a dose.";
-      if (!(item.frequencia || "").trim()) itemErrors.frequencia = "Informe a frequencia.";
-      if (!(item.via || "").trim()) itemErrors.via = "Informe a via.";
-    }
-
-    if (Object.keys(itemErrors).length > 0) {
-      errors[index] = itemErrors;
-      total += Object.keys(itemErrors).length;
-    }
-  });
-
-  return { total, errors };
-};
-
-// Valor exato que o Portal usa para autorizar acesso da clinica parceira
-// (backend/app/core/portal_release.py). Nao recalcular status de exame no
-// cliente: a liberacao e propriedade do servidor.
-const PORTAL_EXAME_STATUS_LIBERADO = "Liberado no portal";
-
-const isExamePortalLiberado = (exame: ExameSolicitacao): boolean =>
-  (exame.status || "").trim().toLowerCase() === PORTAL_EXAME_STATUS_LIBERADO.toLowerCase();
-
-const exameTemPdfAnexado = (anexos: Anexo[]): boolean =>
-  anexos.some((anexo) => {
-    const mime = (anexo.mime_type || "").trim().toLowerCase();
-    const nome = (anexo.nome_original || anexo.url || "").trim().toLowerCase();
-    return mime === "application/pdf" || nome.endsWith(".pdf");
-  });
-
-const resolveExamFlowStatus = (exame: ExameSolicitacao, anexosCount: number): ExameFluxoStatus => {
-  if (isExamePortalLiberado(exame)) return "liberado_portal";
-  if ((exame.resultado || "").trim()) return "interpretado";
-  if (anexosCount > 0) return "arquivo_anexado";
-  return "aguardando_arquivo";
-};
-
-const emptyTriagem = (): Triagem => ({
-  peso: null,
-  temperatura: null,
-  frequencia_cardiaca: null,
-  frequencia_respiratoria: null,
-  pressao_arterial: "",
-  saturacao_oxigenio: null,
-  escore_condicion_corpo: null,
-  mucosas: "",
-  hidratacao: "",
-  triagem_observacoes: "",
-});
-
-const emptyDiagnostico = (): Diagnostico => ({
-  diagnostico_principal: "",
-  diagnostico_secundario: "",
-  diagnostico_diferencial: "",
-  prognostico: "",
-});
-
-const emptyForm = (): AtendimentoForm => ({
-  paciente_id: "",
-  especie: "",
-  clinica_id: "",
-  agendamento_id: "",
-  data_atendimento: isoToLocalInput(),
-  status: "Triagem",
-  triagem: emptyTriagem(),
-  triagem_concluida: 0,
-  consulta_concluida: 0,
-  queixa_principal: "",
-  anamnese: "",
-  exame_fisico: "",
-  dados_clinicos: "",
-  diagnostico: emptyDiagnostico(),
-  plano_terapeutico: "",
-  retorno_recomendado: "",
-  motivo_retorno: "",
-  observacoes: "",
-  exames: [emptyExam()],
-  prescricao_alvo_id: null,
-  prescricao_orientacoes: "",
-  prescricao_retorno_dias: "",
-  prescricao_itens: [emptyPrescriptionItem()],
-  evolucoes: [],
-  anexos: [],
-  documentos: [],
-});
-
-const hasEncounterContent = (form: AtendimentoForm) =>
-  Boolean(
-    form.queixa_principal.trim() ||
-      form.anamnese.trim() ||
-      form.exame_fisico.trim() ||
-      form.dados_clinicos.trim() ||
-      form.diagnostico.diagnostico_principal.trim() ||
-      form.diagnostico.diagnostico_secundario.trim() ||
-      form.diagnostico.diagnostico_diferencial.trim() ||
-      form.plano_terapeutico.trim() ||
-      form.retorno_recomendado.trim() ||
-      form.motivo_retorno.trim() ||
-      form.observacoes.trim() ||
-      form.triagem.peso != null ||
-      form.triagem.temperatura != null ||
-      form.triagem.pressao_arterial.trim() ||
-      form.exames.some((item) => (item.tipo_exame || "").trim()) ||
-      form.prescricao_itens.some((item) => item.medicamento_id || (item.medicamento_nome || "").trim())
-  );
-
-const emptyClinicalPhraseForm = (): ClinicalPhraseForm => ({
-  secao: "anamnese",
-  titulo: "",
-  texto: "",
-  ordem: "",
-  ativo: 1,
-});
-
-const emptyMedicationForm = (): MedicamentoForm => ({
-  id: null,
-  nome: "",
-  principio_ativo: "",
-  concentracao: "",
-  forma_farmaceutica: "",
-  categoria: "Cardiologia",
-  classe_terapeutica: "",
-  especie_alvo: "Canina,Felina",
-  dose_min_mg_kg: "",
-  dose_max_mg_kg: "",
-  dose_intervalo_horas: "",
-  dose_unidade: "mg/kg",
-  via_padrao: "",
-  duracao_padrao: "",
-  concentracao_mg_ml: "",
-  concentracao_mg_comprimido: "",
-  indicacoes: "",
-  contraindicacoes: "",
-  interacoes: "",
-  observacao_seguranca: "",
-  parametrizacao_origem: "manual",
-  observacoes: "",
-  ativo: 1,
-});
-
-const hydrateMedicationForm = (item?: Partial<Medicamento> | null): MedicamentoForm => ({
-  ...emptyMedicationForm(),
-  id: item?.id ?? null,
-  nome: item?.nome || "",
-  principio_ativo: item?.principio_ativo || "",
-  concentracao: item?.concentracao || "",
-  forma_farmaceutica: item?.forma_farmaceutica || "",
-  categoria: item?.categoria || "Cardiologia",
-  classe_terapeutica: item?.classe_terapeutica || "",
-  especie_alvo: item?.especie_alvo || "Canina,Felina",
-  dose_min_mg_kg: item?.dose_min_mg_kg != null ? String(item.dose_min_mg_kg) : "",
-  dose_max_mg_kg: item?.dose_max_mg_kg != null ? String(item.dose_max_mg_kg) : "",
-  dose_intervalo_horas: item?.dose_intervalo_horas != null ? String(item.dose_intervalo_horas) : "",
-  dose_unidade: item?.dose_unidade || "mg/kg",
-  via_padrao: item?.via_padrao || "",
-  duracao_padrao: item?.duracao_padrao || "",
-  concentracao_mg_ml: item?.concentracao_mg_ml != null ? String(item.concentracao_mg_ml) : "",
-  concentracao_mg_comprimido: item?.concentracao_mg_comprimido != null ? String(item.concentracao_mg_comprimido) : "",
-  indicacoes: item?.indicacoes || "",
-  contraindicacoes: item?.contraindicacoes || "",
-  interacoes: Array.isArray(item?.interacoes) ? item?.interacoes.join("\n") : "",
-  observacao_seguranca: item?.observacao_seguranca || "",
-  parametrizacao_origem: item?.parametrizacao_origem || "manual",
-  observacoes: item?.observacoes || "",
-  ativo: Number(item?.ativo ?? 1),
-});
-
-const hydrateExam = (item: any): ExameSolicitacao => ({
-  ...emptyExam(),
-  ...(item || {}),
-  resultado: item?.resultado || "",
-  valor_referencia: item?.valor_referencia || "",
-  unidade: item?.unidade || "",
-  data_solicitacao: item?.data_solicitacao || "",
-  data_resultado: isoToOptionalLocalInput(item?.data_resultado),
-  anexos_resultado: item?.anexos_resultado || [],
-});
-
-const ATENDIMENTO_DRAFT_KEY = "fortcordis:atendimento:draft:v1";
-const AUTOSAVE_DELAY_MS = 1800;
-
-/** Chave do backup local pos-primeiro-save: por atendimento_id, distinta da
- * chave global usada antes do primeiro save (ATENDIMENTO_DRAFT_KEY), para
- * nao misturar rascunhos de atendimentos diferentes ja persistidos. */
-const getAtendimentoDraftBackupKey = (atendimentoId: number | string) =>
-  `${ATENDIMENTO_DRAFT_KEY}:${atendimentoId}`;
-
-const getAtendimentoRecoveryKey = (atendimentoId: number | string) => `${getAtendimentoDraftBackupKey(atendimentoId)}:recovery`;
-
-const hydrateFormFromDetail = (d: any, alvoId?: number | null): AtendimentoForm => {
-  const { prescricao: prescricaoDoForm, alvoId: alvoResolvido } = resolverPrescricaoDoForm(d, alvoId);
-  return {
-  id: d.id,
-  paciente_id: String(d.paciente_id || ""),
-  especie: d.especie || "",
-  clinica_id: d.clinica_id ? String(d.clinica_id) : "",
-  agendamento_id: d.agendamento_id ? String(d.agendamento_id) : "",
-  data_atendimento: isoToLocalInput(d.data_atendimento),
-  status: d.status || "Triagem",
-  triagem: {
-    peso: d.triagem?.peso ?? null,
-    temperatura: d.triagem?.temperatura ?? null,
-    frequencia_cardiaca: d.triagem?.frequencia_cardiaca ?? null,
-    frequencia_respiratoria: d.triagem?.frequencia_respiratoria ?? null,
-    pressao_arterial: d.triagem?.pressao_arterial || "",
-    saturacao_oxigenio: d.triagem?.saturacao_oxigenio ?? null,
-    escore_condicion_corpo: d.triagem?.escore_condicion_corpo ?? null,
-    mucosas: d.triagem?.mucosas || "",
-    hidratacao: d.triagem?.hidratacao || "",
-    triagem_observacoes: d.triagem?.triagem_observacoes || "",
-  },
-  triagem_concluida: d.triagem_concluida || 0,
-  consulta_concluida: d.consulta_concluida || 0,
-  queixa_principal: d.queixa_principal || "",
-  anamnese: d.anamnese || "",
-  exame_fisico: d.exame_fisico || "",
-  dados_clinicos: d.dados_clinicos || "",
-  diagnostico: {
-    diagnostico_principal: d.diagnostico_principal || "",
-    diagnostico_secundario: d.diagnostico_secundario || "",
-    diagnostico_diferencial: d.diagnostico_diferencial || "",
-    prognostico: d.prognostico || "",
-  },
-  plano_terapeutico: d.plano_terapeutico || "",
-  retorno_recomendado: d.retorno_recomendado || "",
-  motivo_retorno: d.motivo_retorno || "",
-  observacoes: d.observacoes || "",
-  exames: d.exames?.length ? d.exames.map((item: any) => hydrateExam(item)) : [emptyExam()],
-  prescricao_alvo_id: alvoResolvido,
-  prescricao_orientacoes: prescricaoDoForm?.orientacoes_gerais || "",
-  prescricao_retorno_dias: prescricaoDoForm?.retorno_dias ? String(prescricaoDoForm.retorno_dias) : "",
-  prescricao_itens: prescricaoDoForm?.itens?.length
-    ? prescricaoDoForm.itens.map(hydratePrescriptionItem)
-    : [emptyPrescriptionItem()],
-  evolucoes: d.evolucoes || [],
-  anexos: d.anexos || [],
-  documentos: d.documentos || [],
-  };
-};
-
-const sanitizeDraftForm = (raw: Partial<AtendimentoForm> | null | undefined): AtendimentoForm => ({
-  ...emptyForm(),
-  ...raw,
-  data_atendimento: raw?.data_atendimento || isoToLocalInput(),
-  triagem: {
-    ...emptyTriagem(),
-    ...(raw?.triagem || {}),
-  },
-  diagnostico: {
-    ...emptyDiagnostico(),
-    ...(raw?.diagnostico || {}),
-  },
-  exames: raw?.exames?.length ? raw.exames.map((item) => ({ ...emptyExam(), ...item })) : [emptyExam()],
-  prescricao_itens: raw?.prescricao_itens?.length ? raw.prescricao_itens.map(hydratePrescriptionItem) : [emptyPrescriptionItem()],
-  evolucoes: raw?.evolucoes || [],
-  anexos: raw?.anexos || [],
-  documentos: raw?.documentos || [],
-});
-
-const buildAtendimentoPayload = (form: AtendimentoForm) => {
-  return {
-    paciente_id: Number(form.paciente_id),
-    clinica_id: form.clinica_id ? Number(form.clinica_id) : null,
-    // `agendamento_id` so entra no payload quando ha valor. Enviar `null` num
-    // PUT parcial desvincularia o prontuario da Agenda em qualquer hidratacao
-    // incompleta do formulario; desvincular e acao explicita, nao autosave.
-    ...(form.agendamento_id ? { agendamento_id: Number(form.agendamento_id) } : {}),
-    data_atendimento: localInputToOperationalIso(form.data_atendimento),
-    status: form.status,
-    triagem: form.triagem,
-    triagem_concluida: form.triagem_concluida,
-    consulta_concluida: form.consulta_concluida,
-    queixa_principal: form.queixa_principal,
-    anamnese: form.anamnese,
-    exame_fisico: form.exame_fisico,
-    dados_clinicos: form.dados_clinicos,
-    diagnostico: form.diagnostico,
-    plano_terapeutico: form.plano_terapeutico,
-    retorno_recomendado: form.retorno_recomendado,
-    motivo_retorno: form.motivo_retorno,
-    observacoes: form.observacoes,
-    exames: form.exames
-      // Exame marcado para exclusao vai como `_destroy`. Uma solicitacao manual
-      // persistida que o usuario limpou por completo tambem vira exclusao
-      // explicita; cards novos vazios continuam fora do payload.
-      .filter(
-        (item) =>
-          item._destroy ||
-          isClearedPersistedExamEligibleForRemoval(item) ||
-          (item.tipo_exame || "").trim()
-      )
-      .map((item) => {
-        if (item._destroy || isClearedPersistedExamEligibleForRemoval(item)) {
-          return { id: item.id, _destroy: true };
-        }
-        return {
-          id: item.id,
-          catalogo_exame_id: item.catalogo_exame_id || null,
-          painel_exame_id: item.painel_exame_id || null,
-          painel_exame_nome: item.painel_exame_nome || "",
-          tipo_exame: item.tipo_exame,
-          categoria_exame: item.categoria_exame || "",
-          preparo: item.preparo || "",
-          prioridade: item.prioridade,
-          // O backend deriva o status e preserva a liberacao no portal.
-          status: item.status,
-          resultado: item.resultado || "",
-          valor_referencia: item.valor_referencia || "",
-          unidade: item.unidade || "",
-          observacoes: item.observacoes || "",
-          valor: Number(item.valor || 0),
-          laudo_id: item.laudo_id || null,
-          data_resultado: localInputToOperationalIso(item.data_resultado),
-        };
-      }),
-    // Com uma receita complementar aberta no editor, `prescricao` sai do
-    // payload: o backend so sincroniza a receita do dia por esta rota, e
-    // enviar o conteudo da complementar aqui sobrescreveria a receita que ja
-    // foi entregue ao tutor. A complementar tem endpoint proprio.
-    ...(prescricaoEntraNoPayloadDoAtendimento(form) ? { prescricao: buildPrescricaoPayload(form) } : {}),
-  };
-};
-
-const buildPrescricaoPayload = (form: AtendimentoForm) => ({
-      orientacoes_gerais: form.prescricao_orientacoes,
-      retorno_dias: form.prescricao_retorno_dias ? Number(form.prescricao_retorno_dias) : null,
-      itens: form.prescricao_itens
-        .map((item, index) => ({
-          id: item.id,
-          medicamento_id: item.medicamento_id,
-          medicamento_nome: item.medicamento_nome,
-          apresentacao_selecionada: item.apresentacao_selecionada,
-          dose: item.dose,
-          frequencia: item.frequencia,
-          duracao: item.duracao,
-          via: item.via,
-          posologia_texto: item.posologia_texto ?? null,
-          instrucoes: item.instrucoes,
-          ordem: index,
-          dose_mg_kg: item.dose_mg_kg || "",
-          peso_referencia_kg: item.peso_referencia_kg || "",
-          unidade_dose_calculo: item.unidade_dose_calculo || "mg",
-          concentracao_personalizada: item.concentracao_personalizada || "",
-        }))
-        .filter((item) => item.medicamento_id || (item.medicamento_nome || "").trim()),
-});
-
-/**
- * Snapshot para deteccao de alteracao do autosave.
- *
- * A receita entra aqui SEMPRE, inclusive quando sai do payload do atendimento
- * por haver uma complementar aberta no editor. Sao coisas diferentes: o
- * payload define o que vai para `PUT /atendimentos/{id}`, o snapshot define se
- * ha algo a salvar. Sem a receita no snapshot, editar uma complementar nao
- * muda nada comparavel e o autosave nunca dispara - o texto so seria gravado
- * num salvamento manual.
- */
-const serializeAtendimentoSnapshot = (form: AtendimentoForm) =>
-  montarSnapshotDoAtendimento(buildAtendimentoPayload(form), form, buildPrescricaoPayload(form));
 
 export default function AtendimentoPage() {
   const router = useRouter();
