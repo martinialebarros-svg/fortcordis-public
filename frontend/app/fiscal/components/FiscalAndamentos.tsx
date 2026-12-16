@@ -28,8 +28,15 @@ function AndamentoOS({ item, disabled, onUpdated, onRefresh, onBusyChange }: {
   const [conflito, setConflito] = useState(false);
   const savingRef = useRef(false);
   const requestKey = useRef<{ assinatura: string; chave: string } | null>(null);
-  useEffect(() => {
+  // Reinicia o formulario na mesma renderizacao em que o andamento muda. Com
+  // useEffect, havia um commit com a etapa nova ainda marcada como confirmada,
+  // o que habilitava por um instante o botao da etapa seguinte.
+  const [itemDoFormulario, setItemDoFormulario] = useState(item);
+  if (itemDoFormulario !== item) {
+    setItemDoFormulario(item);
     setReferencia(""); setObservacao(""); setConfirmado(false); setErro(""); setConflito(false);
+  }
+  useEffect(() => {
     requestKey.current = null;
   }, [item]);
 
