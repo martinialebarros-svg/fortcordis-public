@@ -1,0 +1,132 @@
+name: Verificacao de agentes
+
+# Prova local, sem deploy. Nao usa secret: o banco e SQLite descartavel e a
+# senha do usuario de teste nasce dentro desse arquivo. Push em stage/main
+# continua sendo o unico gatilho de deploy (deploy-stage.yml e deploy.yml).
+
+on:
+  pull_request:
+    branches:
+      - stage
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  precos-e-horario:
+    name: precos e horario
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-test.txt
+
+      - name: Instalar dependencias do backend
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+
+      - name: Precos por regiao e expediente da agenda
+        run: python -m pytest verification/tests -q
+
+  jornada-operacional:
+    name: jornada operacional
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-test.txt
+
+      - name: Instalar dependencias do backend
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+
+      - name: Login, agenda, OS, baixa e preco
+        run: python verification/fortcordis_verify.py prove
+
+  login-na-tela:
+    name: login na tela
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-test.txt
+
+      - name: Instalar dependencias do backend
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar o frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Instalar o Chrome
+        run: |
+          wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get update
+          sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
+
+      - name: Entrar pela tela
+        run: |
+          set -o pipefail
+          python verification/fortcordis_verify.py launch | tee /tmp/fortcordis-launch.json
+          set +e
+          python verification/fortcordis_verify.py ui
+          status=$?
+          python verification/fortcordis_verify.py cleanup
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          launch = json.loads(Path("/tmp/fortcordis-launch.json").read_text().strip().splitlines()[-1])
+          proof = Path(launch["evidence_dir"]) / "login-ui.json"
+          payload = json.loads(proof.read_text())
+          if not payload.get("ok") or not (Path(launch["evidence_dir"]) / "login-ui.png").exists():
+              raise SystemExit("a prova da tela sumiu depois da limpeza")
+          print(proof)
+          PY
