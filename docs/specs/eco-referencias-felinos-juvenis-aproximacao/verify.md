@@ -10,6 +10,7 @@ Implementação e validação local em 10/12/2026, branch `claude/project-thread
 | CA-004 | aprovado local | PDF sintético renderizado e inspecionado (gata fictícia de 7 meses, 2,9 kg): "Aprox." nas 10 medidas, citação de Häggström e nota de raça pura/aproximação |
 | CA-005 | aprovado local | `echo-feline-juvenile-approximation.test.ts` reproduz os mesmos números do teste Python (incluindo 2,75 kg) |
 | CA-006 | aprovado em produção | Conferido em 11/12/2026 em produção (`main` `f994665`, `Deploy to VPS` run `48537611379`), sem Stage, por decisão do usuário (PR #112, label `promocao-com-pendencia`). Laudo fictício de gato de 7 meses e 3 kg, VE em modo M e AE/Ao 2D em eixo curto no início da diástole. Tela e PDF mostram "Aprox." nas 10 medidas, com os valores da linha de 3,0 kg da Tabela 3. Detalhes em "Conferência em produção (CA-006)" |
+| CA-007 | aprovado local | `ReferenciaComparison.pediatric.test.tsx`: gato de 7 meses e 3 kg sem legenda de cores; coorte de 3 meses mantém a legenda. 285 testes dos componentes de laudo, lint e tsc aprovados. Falta conferir em Stage após o merge (pendente) |
 
 ## Conferência em produção (CA-006)
 
