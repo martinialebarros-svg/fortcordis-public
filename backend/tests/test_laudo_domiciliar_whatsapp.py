@@ -15,6 +15,7 @@ os.environ.setdefault("SECRET_KEY", "laudo-domiciliar-whatsapp-test-secret-key-1
 
 from app.api.v1.endpoints import laudos
 from app.models.agendamento import Agendamento
+from app.models.auditoria_evento import AuditoriaEvento
 from app.models.clinica import Clinica
 from app.models.laudo import Exame, Laudo
 from app.models.paciente import Paciente
@@ -23,6 +24,8 @@ from app.models.tutor import Tutor
 
 
 def _db_with(laudo, agendamento=None, paciente=None, tutor=None):
+    if not hasattr(laudo, "whatsapp_envios"):
+        laudo.whatsapp_envios = None
     db = MagicMock()
     db.query.return_value.filter.return_value.first.side_effect = [laudo, agendamento, paciente, tutor]
     return db
@@ -69,7 +72,11 @@ def test_envia_pdf_gerado_ao_numero_cadastrado_do_tutor():
     with patch.object(laudos, "render_laudo_pdf", return_value=SimpleNamespace(content=b"%PDF-test", filename="laudo.pdf")), \
          patch.object(laudos, "send_report_pdf_in_customer_window", return_value={"message_id": "wamid.1"}) as send, \
          patch.object(laudos, "registrar_auditoria"):
-        assert _send(db)["message_id"] == "wamid.1"
+        result = _send(db)
+        assert result["message_id"] == "wamid.1"
+        assert result["whatsapp_envios"]["tutor"]["status"] == "enviado"
+        assert result["whatsapp_envios"]["tutor"]["em"]
+        db.commit.assert_called_once()
     assert send.call_args.kwargs["destination"] == "5585999991234"
     assert send.call_args.kwargs["document_bytes"] == b"%PDF-test"
 
@@ -111,7 +118,8 @@ def test_lista_identifica_apenas_laudo_com_agendamento_domiciliar():
     with tempfile.TemporaryDirectory() as directory:
         engine = create_engine(f"sqlite:///{Path(directory) / 'laudos.db'}")
         for table in (Tutor.__table__, Paciente.__table__, Clinica.__table__, Laudo.__table__,
-                      Exame.__table__, PortalPartnerProfile.__table__, Agendamento.__table__):
+                      Exame.__table__, PortalPartnerProfile.__table__, Agendamento.__table__,
+                      AuditoriaEvento.__table__):
             table.create(engine, checkfirst=True)
         db = sessionmaker(bind=engine, autocommit=False, autoflush=False)()
         try:
@@ -138,6 +146,16 @@ def test_lista_identifica_apenas_laudo_com_agendamento_domiciliar():
             assert {item["titulo"]: item["atendimento_domiciliar"] for item in items} == {
                 "Domiciliar": True, "Clinica": False,
             }
+            assert all("tutor" not in item["whatsapp_envios"] for item in items)
+            db.add_all([AuditoriaEvento(modulo="laudos", entidade="laudo", entidade_id=str(item["id"]),
+                acao="LAUDO_DOMICILIAR_PDF_WHATSAPP_ENVIADO", created_at=datetime(2026, 12, 16, 12))
+                for item in items])
+            db.commit()
+            recovered = laudos.listar_laudos(db=db, current_user=SimpleNamespace(id=4))["items"]
+            home = next(item for item in recovered if item["titulo"] == "Domiciliar")
+            clinic = next(item for item in recovered if item["titulo"] == "Clinica")
+            assert home["whatsapp_envios"]["tutor"]["status"] == "enviado"
+            assert "tutor" not in clinic["whatsapp_envios"]
         finally:
             db.close()
             engine.dispose()
@@ -180,6 +198,8 @@ def test_janela_fechada_usa_modelo_de_documento_para_o_tutor():
     assert send.call_args.kwargs["subject_type"] == "laudo"
     assert send.call_args.kwargs["parameters"] == ["Tutor teste", "Pet teste"]
     assert audit.call_args.kwargs["detalhes"]["delivery_mode"] == "modelo_aprovado"
+    assert audit.call_args.kwargs["entidade_id"] == 7
+    db.commit.assert_called_once()
 
 
 def test_falha_ou_envio_incerto_na_janela_nao_dispara_modelo():
@@ -196,3 +216,79 @@ def test_falha_ou_envio_incerto_na_janela_nao_dispara_modelo():
             _send(db)
     assert error.value.status_code == 409
     send.assert_not_called()
+    db.commit.assert_not_called()
+
+
+@pytest.mark.parametrize("idempotent", [False, True])
+def test_persiste_envio_sem_apagar_outros_destinos_e_preserva_data_no_retry(idempotent):
+    anterior = {"status": "enviado", "em": "2026-12-16T12:00:00", "erro": None}
+    laudo = SimpleNamespace(id=7, status="Finalizado", agendamento_id=3, paciente_id=2,
+        anexos=None, whatsapp_envios={"clinica": anterior, "tutor": anterior})
+    db = _db_with(laudo, SimpleNamespace(origem_atendimento="domiciliar", tutor_id=5),
+        SimpleNamespace(tutor_id=5, nome="Pet"), SimpleNamespace(whatsapp="85999991234", nome="Tutor"))
+    with patch.object(laudos, "render_laudo_pdf", return_value=SimpleNamespace(content=b"%PDF-test", filename="laudo.pdf")), \
+         patch.object(laudos, "send_report_pdf_in_customer_window", return_value={"message_id": "wamid.1", "idempotent": idempotent}), \
+         patch.object(laudos, "registrar_auditoria"):
+        result = _send(db)
+    assert laudo.whatsapp_envios == result["whatsapp_envios"]
+    assert laudo.whatsapp_envios["clinica"] == anterior
+    assert (laudo.whatsapp_envios["tutor"]["em"] == anterior["em"]) == idempotent
+
+
+@pytest.mark.parametrize("template_fallback", [False, True])
+def test_envio_persiste_no_banco_e_reaparece_apos_recarregar(template_fallback):
+    engine = create_engine("sqlite://")
+    Laudo.__table__.create(engine)
+    db = sessionmaker(bind=engine)()
+    try:
+        laudo = Laudo(id=7, status="Finalizado", agendamento_id=3, paciente_id=2,
+            veterinario_id=4, tipo="eletrocardiograma", titulo="Teste")
+        db.add(laudo)
+        db.commit()
+        with patch.object(laudos, "_exigir_laudo_apto_para_emissao"), \
+             patch.object(laudos, "render_laudo_pdf", return_value=SimpleNamespace(content=b"%PDF-test", filename="laudo.pdf")), \
+             patch.object(laudos, "send_report_pdf_in_customer_window", return_value={"message_id": "wamid.1"},
+                side_effect=laudos.WhatsAppCustomerWindowClosed("fechada") if template_fallback else None), \
+             patch.object(laudos, "send_approved_document_template", return_value={"message_id": "wamid.template"}), \
+             patch.object(laudos, "registrar_auditoria"), \
+             patch.object(db, "query") as query:
+            query.return_value.filter.return_value.first.side_effect = [laudo,
+                SimpleNamespace(origem_atendimento="domiciliar", tutor_id=5),
+                SimpleNamespace(tutor_id=5, nome="Pet"), SimpleNamespace(whatsapp="85999991234", nome="Tutor")]
+            _send(db)
+        db.expunge_all()
+        reloaded = db.get(Laudo, 7)
+        assert laudos._load_envios_whatsapp_tutor(db, [reloaded])[7]["status"] == "enviado"
+        assert reloaded.whatsapp_envios["tutor"]["em"]
+    finally:
+        db.close()
+        engine.dispose()
+
+
+def test_recupera_historico_em_lote_sem_inventar_envio_nem_modificar_banco():
+    engine = create_engine("sqlite://")
+    AuditoriaEvento.__table__.create(engine)
+    db = sessionmaker(bind=engine)()
+    try:
+        def audit(laudo_id, em, **extra):
+            return AuditoriaEvento(modulo="laudos", entidade="laudo", entidade_id=str(laudo_id),
+                acao=extra.get("acao", "LAUDO_DOMICILIAR_PDF_WHATSAPP_ENVIADO"), created_at=em)
+        db.add_all([
+            audit(7, datetime(2026, 12, 16, 10)), audit(7, datetime(2026, 12, 16, 12)),
+            audit(8, datetime(2026, 12, 16, 13), acao="LAUDO_PORTAL_WHATSAPP_ENVIADO"),
+            audit(9, datetime(2026, 12, 16, 14)),
+        ])
+        db.commit()
+        atual = {"status": "enviado", "em": "2026-12-17T10:00:00", "erro": None}
+        registros = [SimpleNamespace(id=7, whatsapp_envios=None),
+            SimpleNamespace(id=8, whatsapp_envios=None),
+            SimpleNamespace(id=9, whatsapp_envios={"tutor": atual})]
+        with patch.object(db, "query", wraps=db.query) as query:
+            envios = laudos._load_envios_whatsapp_tutor(db, registros)
+            query.assert_called_once()
+        assert envios == {7: {"status": "enviado", "em": "2026-12-16T12:00:00", "erro": None}, 9: atual}
+        assert registros[0].whatsapp_envios is None
+        assert not db.dirty
+    finally:
+        db.close()
+        engine.dispose()

@@ -57,7 +57,7 @@ class Laudo(Base):
     whatsapp_parceiro_erro = Column(Text, nullable=True)
 
     # Ultimo resultado por destino do aviso, com as chaves que o seletor usa
-    # ("clinica", "veterinario:<id>"). As colunas acima continuam sendo o
+    # ("clinica", "veterinario:<id>", "tutor" para PDF domiciliar). As colunas acima continuam sendo o
     # resumo; so este mapa responde "quem ja recebeu" quando o laudo tem mais
     # de um veterinario.
     whatsapp_envios = Column(JSON, nullable=True)
