@@ -2047,6 +2047,9 @@ def listar_laudos(
         ).all()
     } if agendamento_ids else set()
 
+    envios_tutor = _load_envios_whatsapp_tutor(
+        db, [laudo for laudo in laudos_rows if laudo.agendamento_id in domiciliar_ids]
+    )
     resultado = []
     for laudo, paciente_nome, tutor_nome, clinica_nome, veterinario_parceiro_nome in rows:
         resultado.append({
@@ -2074,7 +2077,10 @@ def listar_laudos(
             "whatsapp_parceiro_status": laudo.whatsapp_parceiro_status,
             "whatsapp_parceiro_em": _iso_or_str(laudo.whatsapp_parceiro_em),
             "whatsapp_parceiro_erro": laudo.whatsapp_parceiro_erro,
-            "whatsapp_envios": laudo.whatsapp_envios or {},
+            "whatsapp_envios": {
+                **(laudo.whatsapp_envios or {}),
+                **({"tutor": envios_tutor[laudo.id]} if laudo.id in envios_tutor else {}),
+            },
             "portal_clinica_baixado_em": _iso_or_str(
                 portal_downloads_by_laudo_id.get(laudo.id, {}).get("portal_clinica_baixado_em")
             ),
@@ -4330,6 +4336,33 @@ def revogar_link_laudo_portal(
     }
 
 
+def _load_envios_whatsapp_tutor(db: Session, laudos: list[Laudo]) -> dict[int, dict[str, Any]]:
+    """Recupera envios antigos pela auditoria, em lote e sem reenviar o PDF."""
+    from app.models.auditoria_evento import AuditoriaEvento
+
+    envios = {
+        laudo.id: laudo.whatsapp_envios["tutor"]
+        for laudo in laudos
+        if (laudo.whatsapp_envios or {}).get("tutor", {}).get("status")
+    }
+    pendentes = [str(laudo.id) for laudo in laudos if laudo.id not in envios]
+    if pendentes:
+        registros = (
+            db.query(AuditoriaEvento.entidade_id, func.max(AuditoriaEvento.created_at))
+            .filter(
+                AuditoriaEvento.modulo == "laudos",
+                AuditoriaEvento.entidade == "laudo",
+                AuditoriaEvento.acao == "LAUDO_DOMICILIAR_PDF_WHATSAPP_ENVIADO",
+                AuditoriaEvento.entidade_id.in_(pendentes),
+            )
+            .group_by(AuditoriaEvento.entidade_id)
+            .all()
+        )
+        for laudo_id, enviado_em in registros:
+            envios[int(laudo_id)] = {"status": "enviado", "em": enviado_em.isoformat(), "erro": None}
+    return envios
+
+
 @router.post("/laudos/{laudo_id}/whatsapp-tutor")
 def enviar_laudo_domiciliar_ao_tutor(
     laudo_id: int,
@@ -4395,6 +4428,12 @@ def enviar_laudo_domiciliar_ao_tutor(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except WhatsAppTemplateDeliveryError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    envios = dict(laudo.whatsapp_envios or {})
+    # Repetir a mesma requisicao nao deve mudar a data do envio ja registrado.
+    if not (result.get("idempotent") and envios.get("tutor", {}).get("status") == "enviado"):
+        envios["tutor"] = {"status": "enviado", "em": datetime.utcnow().isoformat(), "erro": None}
+    laudo.whatsapp_envios = envios
+    db.commit()
     registrar_auditoria(
         current_user=current_user, modulo="laudos", entidade="laudo", entidade_id=laudo.id,
         acao="LAUDO_DOMICILIAR_PDF_WHATSAPP_ENVIADO",
@@ -4402,7 +4441,7 @@ def enviar_laudo_domiciliar_ao_tutor(
         detalhes={"destination_suffix": destination[-4:], "provider_message_id": result.get("message_id"),
                   "idempotent": bool(result.get("idempotent")), "delivery_mode": delivery_mode}, request=request,
     )
-    return result
+    return {**result, "whatsapp_envios": envios}
 
 
 @router.post("/laudos/{laudo_id}/pdf-jobs", response_model=dict)
