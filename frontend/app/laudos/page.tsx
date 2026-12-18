@@ -593,7 +593,10 @@ export default function LaudosPage() {
     envioTutorKeysRef.current[laudo.id] = idempotencyKey;
     setAvisandoLaudoId(laudo.id);
     try {
-      await api.post(`/laudos/${laudo.id}/whatsapp-tutor`, { idempotency_key: idempotencyKey });
+      const response = await api.post<RespostaAvisoWhatsApp>(`/laudos/${laudo.id}/whatsapp-tutor`, { idempotency_key: idempotencyKey });
+      setLaudos((atuais) => atuais.map((item) => item.id === laudo.id
+        ? { ...item, whatsapp_envios: { ...item.whatsapp_envios, ...response.data.whatsapp_envios } }
+        : item));
       delete envioTutorKeysRef.current[laudo.id];
       mostrarToastWhatsapp("PDF do laudo enviado ao tutor pelo WhatsApp oficial.", "border-teal-200 bg-teal-50 text-teal-900");
     } catch (error) {
@@ -964,6 +967,17 @@ export default function LaudosPage() {
                           <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(laudo.status)}`}>
                             {laudo.status}
                           </span>
+                          {laudo.whatsapp_envios?.tutor?.status === "enviado" && (
+                            <span
+                              className="fc-wa-envio-badge fc-wa-envio-badge-enviado"
+                              title={laudo.whatsapp_envios.tutor.em
+                                ? `Enviado ao tutor em ${formatOperationalDate(laudo.whatsapp_envios.tutor.em)}`
+                                : "PDF do laudo enviado ao tutor pelo WhatsApp oficial."}
+                            >
+                              <Check className="h-3 w-3" />
+                              WhatsApp tutor enviado
+                            </span>
+                          )}
                           {laudo.whatsapp_liberacao_status && (
                             <span
                               className={`fc-wa-envio-badge fc-wa-envio-badge-${laudo.whatsapp_liberacao_status}`}
