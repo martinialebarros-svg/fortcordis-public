@@ -227,6 +227,36 @@ describe("RotinaFiscalPage", () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it("a etapa seguinte nasce sem a confirmação da anterior, sem nenhum instante habilitada", async () => {
+    api.get.mockImplementation((url: string, config?: Config) => url.endsWith("andamentos") ? Promise.resolve({ data: { fechamento_id: 7, items: [andamento({ etapa: "enviado_contador", versao: 1 })] } }) : defaultGet(url, config));
+    const resposta = deferred<{ data: FiscalAndamento }>();
+    api.post.mockReturnValue(resposta.promise);
+    render(<RotinaFiscalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver andamento das OS #7" }));
+    const row = await screen.findByRole("article", { name: "Andamento da OS OS-001" });
+    fireEvent.change(within(row).getByLabelText("Número ou referência da nota *"), { target: { value: "NF 123" } });
+    fireEvent.click(within(row).getByRole("checkbox", { name: /Confirmo que recebi/ }));
+    const botao = within(row).getByRole("button", { name: "Registrar nota recebida" });
+    fireEvent.click(botao);
+    expect(botao).toBeDisabled();
+    // Cada mudança de `disabled` fica registrada, inclusive as que duram um único commit.
+    const habilitacoes: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) if (record.oldValue !== null) habilitacoes.push(botao.textContent || "");
+    });
+    observer.observe(botao, { attributes: true, attributeFilter: ["disabled"], attributeOldValue: true });
+    await act(async () => { resposta.resolve({ data: andamento({ etapa: "nota_recebida", versao: 2, referencia_nota: "NF 123" }) }); });
+    await waitFor(() => expect(within(row).getByText("Referência da nota: NF 123")).toBeInTheDocument());
+    observer.takeRecords().forEach((record) => { if (record.oldValue !== null) habilitacoes.push(botao.textContent || ""); });
+    observer.disconnect();
+    expect(botao).toHaveTextContent("Registrar encaminhamento da nota");
+    expect(botao).toBeDisabled();
+    expect(within(row).getByRole("checkbox", { name: /Confirmo que encaminhei/ })).not.toBeChecked();
+    expect(habilitacoes).toEqual([]);
+    fireEvent.click(botao);
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it("conflito no andamento pede atualização e não reaplica automaticamente a ação", async () => {
     api.post.mockRejectedValue({ response: { status: 409, data: { detail: { message: "Andamento mudou. Atualize.", versao_atual: 1 } } } });
     render(<RotinaFiscalPage />);
