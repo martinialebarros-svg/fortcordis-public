@@ -52,7 +52,6 @@ import {
   normalizarTelefone,
 } from "@/lib/atendimento-cadastro";
 import {
-  buildMedicationLibraryPath,
   buildPatientSearchPath,
   mergeRecordsById,
 } from "@/lib/atendimento-library-loading";
@@ -69,7 +68,6 @@ import {
   normalizePeso,
   nowLocalInput,
   parseDownloadFilename,
-  parseStringListInput,
 } from "@/lib/atendimento-utils";
 import {
   addRacaCustomPorEspecie,
@@ -118,6 +116,7 @@ import {
 import AtendimentoSectionLoading from "./components/AtendimentoSectionLoading";
 import { useDocumentosClinicosAtendimento } from "./hooks/useDocumentosClinicosAtendimento";
 import { useFrasesClinicasAtendimento } from "./hooks/useFrasesClinicasAtendimento";
+import { useBibliotecaMedicamentosAtendimento } from "./hooks/useBibliotecaMedicamentosAtendimento";
 import { useAdendosAtendimento } from "./hooks/useAdendosAtendimento";
 import {
   ADENDO_TIPO_OPCOES,
@@ -153,7 +152,6 @@ import type {
   ExameSolicitacao,
   HistoricoPaciente,
   Medicamento,
-  MedicamentoForm,
   PacienteDetalhe,
   PacienteResumo,
   PainelExame,
@@ -178,7 +176,6 @@ import {
   emptyDocumentoAtendimentoForm,
   emptyExam,
   emptyForm,
-  emptyMedicationForm,
   emptyPrescriptionItem,
   exameTemPdfAnexado,
   formatarDoseTextoCalculada,
@@ -190,7 +187,6 @@ import {
   getExameStateKey,
   hasEncounterContent,
   hydrateFormFromDetail,
-  hydrateMedicationForm,
   hydratePrescriptionItem,
   isAllowedAttachmentFilename,
   isExamePortalLiberado,
@@ -277,10 +273,34 @@ export default function AtendimentoPage() {
   const [clinicaFiltroAplicado, setClinicaFiltroAplicado] = useState("");
   const [pacientes, setPacientes] = useState<PacienteResumo[]>([]);
   const [clinicas, setClinicas] = useState<ClinicaResumo[]>([]);
-  const [medicamentos, setMedicamentos] = useState<Medicamento[]>([]);
-  const [totalMedicamentos, setTotalMedicamentos] = useState(0);
-  const [buscaMedicamentosBiblioteca, setBuscaMedicamentosBiblioteca] = useState("");
-  const [medicamentosBibliotecaCarregados, setMedicamentosBibliotecaCarregados] = useState(false);
+  // Chamado cedo porque medFiltrados, a busca rapida da receita e os calculos
+  // da prescricao usam a lista de medicamentos durante a renderizacao.
+  const {
+    medicamentos,
+    totalMedicamentos,
+    medicamentosBibliotecaCarregados,
+    showMedicationBank,
+    setShowMedicationBank,
+    medBusca,
+    setMedBusca,
+    medForm,
+    setMedForm,
+    medicamentosFuse,
+    carregarMedicamentosBanco,
+    agendarBuscaMedicamentos,
+    carregarMaisMedicamentosBanco,
+    resetMedicationForm,
+    editarMedicamento,
+    duplicarMedicamentoManipulado,
+    desativarMedicamento,
+    saveMedicamento,
+    atualizarBuscaMedicamentosBiblioteca,
+  } = useBibliotecaMedicamentosAtendimento({
+    FuseLib,
+    setErro,
+    setSucesso,
+    setWorkspacePainel,
+  });
   const [catalogoExames, setCatalogoExames] = useState<CatalogoExame[]>([]);
   const [paineisExames, setPaineisExames] = useState<PainelExame[]>([]);
   // Chamado cedo porque clinicalFieldConfigs usa clinicalPhrases durante a
@@ -368,7 +388,6 @@ export default function AtendimentoPage() {
   const [examDropActive, setExamDropActive] = useState<Record<string, boolean>>({});
   const [portalExameAcaoId, setPortalExameAcaoId] = useState<number | null>(null);
   const [mostrarPacientes, setMostrarPacientes] = useState(false);
-  const [showMedicationBank, setShowMedicationBank] = useState(false);
   const [prescricaoValidationErrors, setPrescricaoValidationErrors] = useState<
     Record<number, Partial<Record<PrescricaoCampoObrigatorio, string>>>
   >({});
@@ -390,9 +409,7 @@ export default function AtendimentoPage() {
   const historicoPacienteRequestIdRef = useRef(0);
   const cadastroComplementarRequestIdRef = useRef(0);
   const pacientesBuscaRequestIdRef = useRef(0);
-  const medicamentosBuscaRequestIdRef = useRef(0);
   const pacienteBuscaTimerRef = useRef<number | null>(null);
-  const medicamentoBuscaTimerRef = useRef<number | null>(null);
   // Idem para abrirAtendimento: dois cliques rapidos na lista lateral nao
   // podem deixar a resposta do clique mais antigo sobrescrever o prontuario
   // do clique mais recente.
@@ -437,8 +454,6 @@ export default function AtendimentoPage() {
   const examUploadDraftsRef = useRef<Record<string, PendingExamUpload>>({});
   const pdfDownloadInFlightRef = useRef<"prescricao" | "exames" | null>(null);
 
-  const [medBusca, setMedBusca] = useState("");
-  const [medForm, setMedForm] = useState<MedicamentoForm>(emptyMedicationForm());
   const [prescricaoEntradaModo, setPrescricaoEntradaModo] = useState<"industrializado" | "manipulado" | null>(null);
   const [prescricaoEditorManualAberto, setPrescricaoEditorManualAberto] = useState(false);
   const focoItemManualRef = useRef<string | null>(null);
@@ -1208,18 +1223,6 @@ export default function AtendimentoPage() {
           })
         : null,
     [FuseLib, pacientes]
-  );
-
-  const medicamentosFuse = useMemo(
-    () =>
-      FuseLib
-        ? new FuseLib(medicamentos, {
-            keys: ["nome", "principio_ativo", "categoria", "classe_terapeutica"],
-            threshold: 0.3,
-            ignoreLocation: true,
-          })
-        : null,
-    [FuseLib, medicamentos]
   );
 
   const catalogoExamesFuse = useMemo(
@@ -4523,137 +4526,9 @@ export default function AtendimentoPage() {
     confirmarAcao,
   });
 
-  const carregarMedicamentosBanco = useCallback(async (options: { search?: string; skip?: number; append?: boolean } = {}) => {
-    const requestId = ++medicamentosBuscaRequestIdRef.current;
-    try {
-      const response = await api.get(buildMedicationLibraryPath(options));
-      const items = response.data?.items || [];
-      if (requestId !== medicamentosBuscaRequestIdRef.current) return [];
-      setMedicamentos((prev) => (options.append ? mergeRecordsById(prev, items) : items));
-      setTotalMedicamentos(Number(response.data?.total || items.length));
-      setBuscaMedicamentosBiblioteca(options.search?.trim() || "");
-      setMedicamentosBibliotecaCarregados(true);
-      return items;
-    } catch (e: any) {
-      if (requestId === medicamentosBuscaRequestIdRef.current) {
-        setErro(extractApiErrorMessageSync(e, "Erro ao atualizar banco de medicamentos."));
-      }
-      return [];
-    }
-  }, []);
-
-  const agendarBuscaMedicamentos = useCallback(
-    (termo: string) => {
-      if (medicamentoBuscaTimerRef.current) {
-        window.clearTimeout(medicamentoBuscaTimerRef.current);
-      }
-      const buscaNormalizada = termo.trim();
-      if (buscaNormalizada.length < 2) return;
-      medicamentoBuscaTimerRef.current = window.setTimeout(() => {
-        void carregarMedicamentosBanco({ search: buscaNormalizada });
-      }, 250);
-    },
-    [carregarMedicamentosBanco]
-  );
-
-  const carregarMaisMedicamentosBanco = useCallback(
-    () => carregarMedicamentosBanco({ search: buscaMedicamentosBiblioteca, skip: medicamentos.length, append: true }),
-    [buscaMedicamentosBiblioteca, carregarMedicamentosBanco, medicamentos.length]
-  );
-
-  const resetMedicationForm = () => {
-    setMedForm(emptyMedicationForm());
-  };
-
-  const editarMedicamento = (item: Medicamento) => {
-    setShowMedicationBank(true);
-    setMedForm(hydrateMedicationForm(item));
-    setSucesso("");
-    setErro("");
-  };
-
-  const duplicarMedicamentoManipulado = (item: Medicamento) => {
-    const baseName = (item.nome || "").replace(/\s+-\s*formula manipulada$/i, "").trim() || item.nome;
-    const observacoes = [
-      `Formula manipulada derivada de ${baseName}.`,
-      item.observacoes || "",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-    setShowMedicationBank(true);
-    setMedForm({
-      ...hydrateMedicationForm(item),
-      id: null,
-      nome: `${baseName} - formula manipulada`,
-      parametrizacao_origem: "manual",
-      duracao_padrao: "",
-      observacoes,
-    });
-    setWorkspacePainel("bibliotecas");
-    setSucesso("Formula pronta para revisao em Bibliotecas clinicas.");
-    setErro("");
-  };
-
-  const desativarMedicamento = async (item: Medicamento) => {
-    try {
-      await api.delete(`/atendimentos/medicamentos/banco/${item.id}`);
-      await carregarMedicamentosBanco();
-      if (medForm.id === item.id) {
-        resetMedicationForm();
-      }
-      setSucesso("Medicamento desativado com sucesso.");
-      setErro("");
-    } catch (e: any) {
-      setErro(extractApiErrorMessageSync(e, "Erro ao desativar medicamento."));
-    }
-  };
-
-  const saveMedicamento = async () => {
-    try {
-      if (!medForm.nome.trim()) {
-        setErro("Informe o nome do medicamento.");
-        return;
-      }
-
-      const payload = {
-        ...medForm,
-        id: undefined,
-        dose_min_mg_kg: medForm.dose_min_mg_kg ? Number(medForm.dose_min_mg_kg) : null,
-        dose_max_mg_kg: medForm.dose_max_mg_kg ? Number(medForm.dose_max_mg_kg) : null,
-        dose_intervalo_horas: medForm.dose_intervalo_horas ? Number(medForm.dose_intervalo_horas) : null,
-        concentracao_mg_ml: medForm.concentracao_mg_ml ? Number(medForm.concentracao_mg_ml) : null,
-        concentracao_mg_comprimido: medForm.concentracao_mg_comprimido ? Number(medForm.concentracao_mg_comprimido) : null,
-        interacoes: parseStringListInput(medForm.interacoes),
-        ativo: medForm.ativo ?? 1,
-      };
-
-      if (medForm.id) {
-        await api.put(`/atendimentos/medicamentos/banco/${medForm.id}`, payload);
-        setSucesso("Medicamento atualizado com sucesso.");
-      } else {
-        await api.post("/atendimentos/medicamentos/banco", payload);
-        setSucesso("Medicamento salvo com sucesso.");
-      }
-
-      await carregarMedicamentosBanco();
-      resetMedicationForm();
-      setErro("");
-    } catch (e: any) {
-      setErro(extractApiErrorMessageSync(e, "Erro ao salvar medicamento."));
-    }
-  };
-
   const atualizarBuscaRapidaPrescricao = useCallback(
     (valor: string) => {
       setPrescricaoBuscaRapida(valor);
-      agendarBuscaMedicamentos(valor);
-    },
-    [agendarBuscaMedicamentos]
-  );
-
-  const atualizarBuscaMedicamentosBiblioteca = useCallback(
-    (valor: string) => {
-      setMedBusca(valor);
       agendarBuscaMedicamentos(valor);
     },
     [agendarBuscaMedicamentos]
