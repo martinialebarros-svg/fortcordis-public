@@ -26,7 +26,12 @@ backend/*.db
 .DS_Store
 backups/
 .vscode/
-.cursor/
+.cursor/*
+!.cursor/skills/
+.venv/
+verification/node_modules/
+verification/evidence/
+verification/.run/
 nul
 backend/preview_test*.pdf
 ops/baseline/prod/
