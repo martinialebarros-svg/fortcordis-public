@@ -29,6 +29,7 @@ from app.api.v1.endpoints import tutores, tutor_mesclagem_reversao
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import AtendimentoClinico
 from app.models.financeiro import CreditoFinanceiro
 from app.models.paciente import Paciente
@@ -47,7 +48,7 @@ class TutorMesclagemReversaoTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.engine = create_engine(f"sqlite:///{self.tmp.name}/reversao.db", connect_args={"check_same_thread": False})
-        for model in (Tutor, Paciente, Agendamento, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem,
+        for model in (Tutor, Paciente, Agendamento, PortalPartnerProfile, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem,
                       TutorMesclagemReversao, TutorContato, TutorOrigem, TutorIdentificacaoEvento,
                       TutorDuplicidadeDescarte, TutorOperacao):
             model.__table__.create(self.engine)
@@ -320,7 +321,7 @@ class TutorMesclagemReversaoPostgresTest(TutorMesclagemReversaoTest):
         self.addCleanup(self.engine.dispose)
         with self.engine.connect() as conn:
             self.assertEqual(conn.execute(text("SELECT current_schema()")).scalar(), self.schema)
-        for model in (Tutor, Paciente, Agendamento, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem,
+        for model in (Tutor, Paciente, Agendamento, PortalPartnerProfile, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem,
                       TutorMesclagemReversao, TutorContato, TutorOrigem, TutorIdentificacaoEvento,
                       TutorDuplicidadeDescarte, TutorOperacao):
             model.__table__.create(self.engine)

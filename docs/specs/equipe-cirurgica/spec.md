@@ -8,3 +8,5 @@
 - Manter bloqueios de laudo incompleto e download suspenso.
 
 As bases isoladas com integridade referencial criam portal_partner_profiles antes de atendimentos_clinicos.
+
+O cadastro de parceiros também é dependência das bases temporárias de mesclagem de pacientes e tutores.
