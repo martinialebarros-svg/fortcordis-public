@@ -118,6 +118,7 @@ import { useFrasesClinicasAtendimento } from "./hooks/useFrasesClinicasAtendimen
 import { useBibliotecaMedicamentosAtendimento } from "./hooks/useBibliotecaMedicamentosAtendimento";
 import { useAdendosAtendimento } from "./hooks/useAdendosAtendimento";
 import { useListaAtendimentos } from "./hooks/useListaAtendimentos";
+import { usePresetsPrescricaoAtendimento } from "./hooks/usePresetsPrescricaoAtendimento";
 import {
   ADENDO_TIPO_OPCOES,
   ATENDIMENTO_ATTACHMENT_ACCEPT,
@@ -357,6 +358,7 @@ export default function AtendimentoPage() {
 
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [form, setForm] = useState<AtendimentoForm>(emptyForm());
+  const setField = (name: keyof AtendimentoForm, value: any) => setForm((prev) => ({ ...prev, [name]: value }));
   const [pacienteBusca, setPacienteBusca] = useState("");
   const [exameBusca, setExameBusca] = useState("");
   const [exameFiltroRapido, setExameFiltroRapido] = useState<ExameFiltroRapido>("todos");
@@ -374,9 +376,6 @@ export default function AtendimentoPage() {
   const [painelFormItens, setPainelFormItens] = useState<number[]>([]);
   const [painelFormSearch, setPainelFormSearch] = useState("");
   const [painelFormErro, setPainelFormErro] = useState("");
-  const [prescriptionPresets, setPrescriptionPresets] = useState<PrescricaoPreset[]>([]);
-  const [nomeNovoPresetPrescricao, setNomeNovoPresetPrescricao] = useState("");
-  const [presetPrescricaoEmEdicaoId, setPresetPrescricaoEmEdicaoId] = useState<string | null>(null);
   const [novaRacaCadastro, setNovaRacaCadastro] = useState("");
   const [racasCustomPorEspecie, setRacasCustomPorEspecie] = useState<Record<string, string[]>>({});
   const [racasLoaded, setRacasLoaded] = useState(false);
@@ -404,6 +403,26 @@ export default function AtendimentoPage() {
   const [prescricaoValidationErrors, setPrescricaoValidationErrors] = useState<
     Record<number, Partial<Record<PrescricaoCampoObrigatorio, string>>>
   >({});
+  const {
+    prescriptionPresets,
+    setPrescriptionPresets,
+    nomeNovoPresetPrescricao,
+    setNomeNovoPresetPrescricao,
+    presetPrescricaoEmEdicaoId,
+    salvarPresetPrescricaoAtual,
+    aplicarPresetPrescricao,
+    editarPresetPrescricao,
+    cancelarEdicaoPresetPrescricao,
+    removerPresetPrescricao,
+  } = usePresetsPrescricaoAtendimento({
+    form,
+    setField,
+    medicamentos,
+    setPrescricaoValidationErrors,
+    setErro,
+    setSucesso,
+    setWorkspacePainel,
+  });
   const formRef = useRef(form);
   const autosaveTimerRef = useRef<number | null>(null);
   const erroPopupTimeoutRef = useRef<number | null>(null);
@@ -2190,7 +2209,6 @@ export default function AtendimentoPage() {
     }
   };
 
-  const setField = (name: keyof AtendimentoForm, value: any) => setForm((prev) => ({ ...prev, [name]: value }));
 
   const selecionarPaciente = async (paciente: PacienteResumo) => {
     if (String(paciente.id) !== formRef.current.paciente_id && !(await confirmarSaidaAssistente())) return;
@@ -3062,137 +3080,6 @@ export default function AtendimentoPage() {
     mergeExamesNoFormulario(novosExames);
     setSucesso(`Painel "${painel.nome}" aplicado com ${novosExames.length} item(ns).`);
     setErro("");
-  };
-
-  const salvarPresetPrescricaoAtual = () => {
-    const nome = nomeNovoPresetPrescricao.trim();
-    const itens = form.prescricao_itens
-      .filter((item) => item.medicamento_id || (item.medicamento_nome || "").trim())
-      .map((item) => ({
-        ...hydratePrescriptionItem(item),
-        id: undefined,
-        _localId: undefined,
-        historico_ajustes: [],
-      }));
-
-    if (!nome) {
-      setErro("Informe um nome para o preset de prescricao.");
-      return;
-    }
-    if (!itens.length) {
-      setErro("Adicione pelo menos um item na prescricao antes de salvar o preset.");
-      return;
-    }
-
-    const presetAnterior = presetPrescricaoEmEdicaoId
-      ? prescriptionPresets.find((item) => item.id === presetPrescricaoEmEdicaoId)
-      : null;
-    const preset: PrescricaoPreset = {
-      id: presetAnterior?.id || `prescription-preset-${Date.now()}`,
-      nome,
-      created_at: presetAnterior?.created_at || new Date().toISOString(),
-      orientacoes_gerais: form.prescricao_orientacoes || "",
-      retorno_dias: form.prescricao_retorno_dias || "",
-      itens,
-    };
-    const nomeNormalizado = normalizarTokenPrescricao(nome);
-    setPrescriptionPresets((prev) => [
-      preset,
-      ...prev.filter(
-        (item) => item.id !== preset.id && normalizarTokenPrescricao(item.nome) !== nomeNormalizado
-      ),
-    ]);
-    setPresetPrescricaoEmEdicaoId(null);
-    setNomeNovoPresetPrescricao("");
-    setSucesso(
-      presetAnterior
-        ? `Preset de prescricao "${nome}" atualizado.`
-        : `Preset de prescricao "${nome}" salvo.`
-    );
-    setErro("");
-  };
-
-  const aplicarPresetPrescricao = (preset: PrescricaoPreset) => {
-    const pesoReferencia = normalizePeso(form.triagem.peso);
-    const itensGerados = preset.itens.map((item) => {
-      const hydrated = hydratePrescriptionItem({ ...item, id: undefined, _localId: gerarItemLocalId(), historico_ajustes: [] });
-      if (hydrated.posologia_texto != null) return hydrated;
-      const med = hydrated.medicamento_id ? medicamentos.find((entry) => entry.id === hydrated.medicamento_id) || null : null;
-      const nextItem = {
-        ...hydrated,
-        peso_referencia_kg: pesoReferencia ? String(pesoReferencia) : hydrated.peso_referencia_kg,
-      };
-      if (pesoReferencia) {
-        const presentationSuggestion =
-          med && !(nextItem.medicamento_nome || "").toLowerCase().includes("formula manipulada")
-            ? suggestMedicationPresentation(pesoReferencia, med)
-            : null;
-        const calculo = calcularDosePrescricaoItem(nextItem, med, pesoReferencia);
-        const doseCalculada = formatarDoseTextoCalculada(calculo);
-        return {
-          ...nextItem,
-          apresentacao_selecionada:
-            presentationSuggestion && !presentationSuggestion.requerManipulacao
-              ? presentationSuggestion.presentationLabel
-              : nextItem.apresentacao_selecionada,
-          dose:
-            presentationSuggestion && !presentationSuggestion.requerManipulacao && presentationSuggestion.doseAplicada
-              ? presentationSuggestion.doseAplicada
-              : (doseCalculada || nextItem.dose),
-        };
-      }
-      return nextItem;
-    });
-
-    const itensAtuaisPreenchidos = form.prescricao_itens.filter((item) => !isPrescriptionItemEmpty(item));
-    const itensFinais = itensAtuaisPreenchidos.length === 0 ? itensGerados : [...itensAtuaisPreenchidos, ...itensGerados];
-
-    const orientacaoPreset = (preset.orientacoes_gerais || "").trim();
-    const orientacoesAtuais = (form.prescricao_orientacoes || "").trim();
-    const orientacoesFinais = orientacaoPreset
-      ? orientacoesAtuais
-        ? orientacoesAtuais.includes(orientacaoPreset)
-          ? orientacoesAtuais
-          : `${orientacoesAtuais}\n\n${orientacaoPreset}`
-        : orientacaoPreset
-      : orientacoesAtuais;
-
-    setField("prescricao_itens", itensFinais.length ? itensFinais : [emptyPrescriptionItem()]);
-    setField("prescricao_orientacoes", orientacoesFinais);
-    if (!form.prescricao_retorno_dias && preset.retorno_dias) {
-      setField("prescricao_retorno_dias", preset.retorno_dias);
-    }
-    setPrescricaoValidationErrors({});
-    setSucesso(`Preset de prescricao "${preset.nome}" aplicado.`);
-    setErro("");
-  };
-
-  const editarPresetPrescricao = (preset: PrescricaoPreset) => {
-    const itens = preset.itens.length
-      ? preset.itens.map((item) => hydratePrescriptionItem({ ...item, id: undefined, _localId: gerarItemLocalId(), historico_ajustes: [] }))
-      : [emptyPrescriptionItem()];
-    setField("prescricao_itens", itens);
-    setField("prescricao_orientacoes", preset.orientacoes_gerais || "");
-    setField("prescricao_retorno_dias", preset.retorno_dias || "");
-    setPrescricaoValidationErrors({});
-    setNomeNovoPresetPrescricao(preset.nome);
-    setPresetPrescricaoEmEdicaoId(preset.id);
-    setWorkspacePainel("prescricao");
-    setSucesso(`Preset de prescricao "${preset.nome}" carregado para edicao.`);
-    setErro("");
-  };
-
-  const cancelarEdicaoPresetPrescricao = () => {
-    setPresetPrescricaoEmEdicaoId(null);
-    setNomeNovoPresetPrescricao("");
-  };
-
-  const removerPresetPrescricao = (presetId: string) => {
-    setPrescriptionPresets((prev) => prev.filter((item) => item.id !== presetId));
-    if (presetPrescricaoEmEdicaoId === presetId) {
-      setPresetPrescricaoEmEdicaoId(null);
-      setNomeNovoPresetPrescricao("");
-    }
   };
 
   const removerExame = async (index: number) => {
