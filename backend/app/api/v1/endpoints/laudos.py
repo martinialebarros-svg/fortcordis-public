@@ -115,7 +115,7 @@ DATE_ONLY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 class PortalReportWhatsAppRequest(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=128)
     destination: str | None = Field(default=None, min_length=10, max_length=32)
-    # Chaves escolhidas no seletor ("clinica", "veterinario:<id>"). Ausente =
+    # Chaves da clínica, veterinário ou equipe:<exame>:<vet>:<ação>. Ausente =
     # todos os destinos elegiveis, que e o contrato de antes do seletor.
     destinos: list[str] | None = Field(default=None, max_length=50)
 
@@ -3888,6 +3888,81 @@ def liberar_laudo_para_portal_clinica(
     )
 
 
+def _equipe_do_exame(db: Session, laudo: Laudo, exame: Exame):
+    # Nunca inferir pelo último atendimento do paciente.
+    if not exame.atendimento_id or exame.paciente_id != laudo.paciente_id:
+        return {}
+    atendimento = db.query(AtendimentoClinico).filter(
+        AtendimentoClinico.id == exame.atendimento_id,
+        AtendimentoClinico.paciente_id == laudo.paciente_id,
+    ).first()
+    if not atendimento or (
+        laudo.agendamento_id and atendimento.agendamento_id != laudo.agendamento_id
+    ) or (laudo.clinic_id and atendimento.clinica_id != laudo.clinic_id):
+        return {}
+    papeis: dict[int, list[str]] = {}
+    for pid, papel in ((atendimento.cirurgiao_id, "Cirurgião"),
+                       (atendimento.anestesista_id, "Anestesista")):
+        if pid:
+            papeis.setdefault(pid, []).append(papel)
+    if not papeis:
+        return {}
+    parceiros = db.query(PortalPartnerProfile).filter(
+        PortalPartnerProfile.id.in_(papeis),
+        PortalPartnerProfile.tipo == PORTAL_PARTNER_TYPE_VETERINARIO,
+        PortalPartnerProfile.ativo.is_(True),
+    ).all()
+    # Uma tela aberta antes de uma revogação não pode devolver o acesso.
+    liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
+    return {
+        f"equipe:{exame.id}:{vet.id}:" + ("avisar" if vet.id in liberados else "liberar"): (vet, papeis[vet.id])
+        for vet in parceiros
+    }
+
+
+@router.get("/laudos/{laudo_id}/portal/equipe")
+def sugerir_equipe_laudo(laudo_id: int, db: Session = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    laudo = db.get(Laudo, laudo_id)
+    if not laudo:
+        raise HTTPException(404, "Laudo não encontrado.")
+    if not is_portal_released_status(laudo.status, kind="laudo"):
+        membros = []
+    exame = db.query(Exame).filter(Exame.laudo_id == laudo.id).order_by(Exame.id.desc()).first()
+    if not exame:
+        membros = []
+    equipe = _equipe_do_exame(db, laudo, exame)
+    liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
+    membros = [
+        {"chave": chave, "partner_id": vet.id, "nome": vet.nome_exibicao,
+         "crmv": vet.crmv, "papeis": papeis, "liberado": vet.id in liberados,
+         "tem_whatsapp": bool(_registered_partner_whatsapp_numbers(vet))}
+        for chave, (vet, papeis) in equipe.items()
+    ]
+
+    # A troca da equipe não cancela uma autorização já concedida.
+    # Manter o acesso anterior visível para revogação, sem sugerir reenvio.
+    anteriores = liberados - {vet.id for vet, _ in equipe.values()}
+    if anteriores:
+        for target, vet in db.query(PortalPartnerReleaseTarget, PortalPartnerProfile).join(
+            PortalPartnerProfile, PortalPartnerProfile.id == PortalPartnerReleaseTarget.partner_id
+        ).filter(
+            PortalPartnerReleaseTarget.exame_id == exame.id,
+            PortalPartnerReleaseTarget.partner_id.in_(anteriores),
+        ).all():
+            try:
+                contexto = json.loads(target.contexto_json or "{}")
+            except (ValueError, TypeError):
+                continue
+            if isinstance(contexto, dict) and contexto.get("source") == "equipe_cirurgica":
+                membros.append({
+                    "chave": f"anterior:{exame.id}:{vet.id}", "partner_id": vet.id,
+                    "nome": vet.nome_exibicao, "crmv": vet.crmv, "papeis": [],
+                    "liberado": True, "anterior": True, "tem_whatsapp": False,
+                })
+    return membros
+
+
 @router.post("/laudos/{laudo_id}/portal/whatsapp")
 def avisar_laudo_liberado_por_whatsapp(
     laudo_id: int,
@@ -3962,6 +4037,26 @@ def avisar_laudo_liberado_por_whatsapp(
         veterinario_nomeado=veterinario_parceiro,
         clinic_id=laudo.clinic_id,
     )
+    # Uma chave de equipe confirma acesso e aviso para este exame específico.
+    # Chamadas legadas, sem destinos, nunca incluem a equipe por padrão.
+    escolhidos = {chave.strip() for chave in payload.destinos or [] if chave.strip()}
+    chaves_equipe = {chave for chave in escolhidos if chave.startswith("equipe:")}
+    autorizados = {}
+    if chaves_equipe:
+        equipe = _equipe_do_exame(db, laudo, exame)
+        if not chaves_equipe.issubset(equipe):
+            raise HTTPException(409, "A equipe mudou. Reabra a seleção antes de enviar.")
+        existentes = {vet.id for vet, _ in destinatarios_veterinarios}
+        for chave in sorted(chaves_equipe):
+            vet, papeis = equipe[chave]
+            if not _registered_partner_whatsapp_numbers(vet):
+                raise HTTPException(409, "Profissional sem WhatsApp. Atualize o cadastro.")
+            autorizados[vet.id] = papeis
+            escolhidos.remove(chave)
+            escolhidos.add(_chave_destino_veterinario(vet.id))
+            if vet.id not in existentes:
+                destinatarios_veterinarios.append((vet, "equipe_cirurgica"))
+
     destinos_veterinarios: list[dict[str, Any]] = []
     for partner, origem in destinatarios_veterinarios:
         destino: dict[str, Any] = {
@@ -3970,7 +4065,7 @@ def avisar_laudo_liberado_por_whatsapp(
             "destination": None,
             "skip_reason": None,
         }
-        if not _portal_veterinario_liberado(
+        if partner.id not in autorizados and not _portal_veterinario_liberado(
             db,
             laudo_id=laudo.id,
             veterinario_parceiro_id=partner.id,
@@ -3998,7 +4093,6 @@ def avisar_laudo_liberado_por_whatsapp(
     # Seletor de destino: quem nao foi escolhido sai do envio. Sem o campo, vale
     # o contrato de antes do seletor - todos os elegiveis recebem.
     if payload.destinos is not None:
-        escolhidos = {str(chave).strip() for chave in payload.destinos if str(chave).strip()}
         if not escolhidos:
             raise HTTPException(status_code=422, detail="Selecione ao menos um destino para o aviso.")
 
@@ -4032,6 +4126,21 @@ def avisar_laudo_liberado_por_whatsapp(
             if _chave_destino_veterinario(item["partner"].id) not in escolhidos:
                 item["destination"] = None
                 item["skip_reason"] = "nao_selecionado"
+
+    # Validar a seleção inteira antes de conceder acesso ou chamar o provedor.
+    if autorizados:
+        for pid, papeis in autorizados.items():
+            if not _portal_veterinario_liberado(
+                db, laudo_id=laudo.id, veterinario_parceiro_id=pid,
+                exame_id_by_laudo_id={laudo.id: exame.id},
+            ):
+                _upsert_portal_partner_release_target(
+                    db, partner_id=pid, exame_id=exame.id, laudo_id=laudo.id,
+                    created_by_user_id=current_user.id, released_at=datetime.utcnow(),
+                    contexto={"source": "equipe_cirurgica", "papeis": papeis,
+                              "atendimento_id": exame.atendimento_id},
+                )
+        db.commit()
 
     destino_nomeado = next(
         (item for item in destinos_veterinarios if item["origem"] == ORIGEM_PARCEIRO_NOMEADO),

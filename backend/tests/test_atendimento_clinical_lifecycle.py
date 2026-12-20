@@ -92,6 +92,42 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         self.db.refresh(item)
         return item
 
+    def test_equipe_por_atendimento(self):
+        from app.models.portal_partner import PortalPartnerProfile
+
+        PortalPartnerProfile.__table__.create(self.engine)
+        paciente, _, _ = self._seed_contexto()
+        self.db.add_all([
+            PortalPartnerProfile(id=1, tipo="veterinario", nome_exibicao="Ana"),
+            PortalPartnerProfile(id=2, tipo="veterinario", nome_exibicao="Lia"),
+            PortalPartnerProfile(id=3, tipo="veterinario", nome_exibicao="Inativo", ativo=False),
+            PortalPartnerProfile(id=4, tipo="clinica", nome_exibicao="Clínica"),
+        ])
+        self.db.commit()
+        args = dict(db=self.db, current_user=self.user)
+        with patch.object(atendimento, "_montar_detalhe_atendimento",
+                          side_effect=lambda db, item: item.id):
+            registro = atendimento.criar_atendimento(
+                AtendimentoCreatePayload(paciente_id=paciente.id, cirurgiao_id=1,
+                                         anestesista_id=2, triagem=TriagemPayload()), **args)
+            self.db.expire_all()
+            item = self.db.get(AtendimentoClinico, registro)
+            self.assertEqual((item.cirurgiao_id, item.anestesista_id), (1, 2))
+            atendimento.atualizar_atendimento(
+                registro, AtendimentoUpdatePayload(cirurgiao_id=None), **args)
+            self.db.refresh(item)
+            self.assertEqual((item.cirurgiao_id, item.anestesista_id), (None, 2))
+            outro_id = atendimento.criar_atendimento(
+                AtendimentoCreatePayload(paciente_id=paciente.id, triagem=TriagemPayload()), **args)
+            outro = self.db.get(AtendimentoClinico, outro_id)
+            self.assertNotEqual(registro, outro_id)
+            self.assertEqual((outro.cirurgiao_id, outro.anestesista_id), (None, None))
+            for invalido in (3, 4, 999):
+                with self.assertRaises(HTTPException) as erro:
+                    atendimento.atualizar_atendimento(
+                        registro, AtendimentoUpdatePayload(anestesista_id=invalido), **args)
+                self.assertEqual(erro.exception.status_code, 422)
+
     def test_criacao_vazia_como_concluida_exige_confirmacao_antes_de_gravar(self) -> None:
         with self.assertRaises(HTTPException) as ctx:
             atendimento.criar_atendimento(

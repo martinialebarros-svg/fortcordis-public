@@ -178,6 +178,59 @@ class LaudoPortalWhatsappSeletorTest(unittest.TestCase):
             )
         return resposta, send_mock
 
+    def test_equipe_so_com_confirmacao_do_exame(self):
+        from app.models.atendimento_clinico import AtendimentoClinico
+
+        tmpdir, db, engine = self._build_session()
+        try:
+            AtendimentoClinico.__table__.create(engine)
+            laudo = self._build_laudo(db)
+            exame = db.query(Exame).one()
+            vet = PortalPartnerProfile(id=6, tipo="veterinario", ativo=True,
+                                       nome_exibicao="Teste", whatsapp="5585966660004")
+            item = AtendimentoClinico(paciente_id=1, clinica_id=8, veterinario_id=7,
+                                      cirurgiao_id=6, anestesista_id=6)
+            db.add_all([vet, item])
+            db.flush()
+            exame.atendimento_id = item.id
+            db.commit()
+
+            def sugestoes():
+                return laudos.sugerir_equipe_laudo(laudo.id, db, self._current_user())
+
+            sugestao, = sugestoes()
+            self.assertEqual(sugestao["papeis"], ["Cirurgião", "Anestesista"])
+            self.assertFalse(sugestao["liberado"])
+            chave = sugestao["chave"]
+            for destinos in ([chave, "invalido"], ["equipe:999:6"], ["veterinario:6"]):
+                with self.assertRaises(HTTPException):
+                    self._chamar(db, laudo, idempotency_key="teste-rejeitado", destinos=destinos)
+                self.assertFalse(sugestoes()[0]["liberado"])
+
+            _, mock = self._chamar(db, laudo, idempotency_key="teste-equipe", destinos=[chave])
+            self.assertEqual([c.kwargs["destination"] for c in mock.call_args_list], [vet.whatsapp])
+            self.assertTrue(sugestoes()[0]["liberado"])
+            self.assertEqual(laudo.whatsapp_envios["veterinario:6"]["status"], "enviado")
+            _, mock = self._chamar(db, laudo, idempotency_key="teste-legado")
+            self.assertNotIn(vet.whatsapp, [c.kwargs["destination"] for c in mock.call_args_list])
+            chave_aviso = sugestoes()[0]["chave"]
+            alvo = db.query(PortalPartnerReleaseTarget).filter_by(partner_id=6).one()
+            alvo.revoked_at = datetime.utcnow()
+            db.commit()
+            with self.assertRaises(HTTPException):
+                self._chamar(db, laudo, idempotency_key="teste-revogado", destinos=[chave_aviso])
+            self.assertFalse(sugestoes()[0]["liberado"])
+            self._chamar(db, laudo, idempotency_key="teste-reabrir", destinos=[chave])
+            item.paciente_id = 999
+            db.commit()
+            self.assertTrue(sugestoes()[0]["anterior"])
+            with self.assertRaises(HTTPException):
+                self._chamar(db, laudo, idempotency_key="teste-alterado", destinos=[chave])
+        finally:
+            db.close()
+            engine.dispose()
+            tmpdir.cleanup()
+
     def test_envia_so_para_o_veterinario_escolhido(self) -> None:
         tmpdir, db, engine = self._build_session()
         try:

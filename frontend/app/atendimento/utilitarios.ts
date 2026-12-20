@@ -591,6 +591,8 @@ export const hydrateFormFromDetail = (d: any, alvoId?: number | null): Atendimen
   paciente_id: String(d.paciente_id || ""),
   especie: d.especie || "",
   clinica_id: d.clinica_id ? String(d.clinica_id) : "",
+  cirurgiao_id: d.cirurgiao_id,
+  anestesista_id: d.anestesista_id,
   agendamento_id: d.agendamento_id ? String(d.agendamento_id) : "",
   data_atendimento: isoToLocalInput(d.data_atendimento),
   status: d.status || "Triagem",
@@ -657,6 +659,8 @@ export const sanitizeDraftForm = (raw: Partial<AtendimentoForm> | null | undefin
 export const buildAtendimentoPayload = (form: AtendimentoForm) => {
   return {
     paciente_id: Number(form.paciente_id),
+    cirurgiao_id: form.cirurgiao_id,
+    anestesista_id: form.anestesista_id,
     clinica_id: form.clinica_id ? Number(form.clinica_id) : null,
     // `agendamento_id` so entra no payload quando ha valor. Enviar `null` num
     // PUT parcial desvincularia o prontuario da Agenda em qualquer hidratacao

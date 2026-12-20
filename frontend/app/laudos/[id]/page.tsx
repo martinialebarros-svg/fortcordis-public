@@ -510,7 +510,7 @@ export default function VisualizarLaudoPage() {
     <DashboardLayout>
       <div className="fc-report-view-page">
         {seletorAvisoAberto && (
-          <AvisoWhatsAppDialog
+          <AvisoWhatsAppDialog key={laudo.id} laudoId={laudo.id}
             laudo={laudo}
             enviando={avisandoWhatsApp}
             onCancelar={() => setSeletorAvisoAberto(false)}

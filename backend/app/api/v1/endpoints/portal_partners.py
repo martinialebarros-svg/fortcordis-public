@@ -487,6 +487,7 @@ def listar_parceiros_externos(
 
 @router.get("/parceiros/veterinarios/opcoes", response_model=PortalPartnerProfileListResponse)
 def listar_veterinarios_parceiros_para_fluxo(
+    parceiro_id: int | None = Query(default=None, gt=0),
     q: str | None = Query(default=None, max_length=120),
     clinica_id: int | None = Query(default=None, gt=0),
     limit: int = Query(default=50, ge=1, le=200),
@@ -498,10 +499,13 @@ def listar_veterinarios_parceiros_para_fluxo(
         PortalPartnerProfile.tipo == PORTAL_PARTNER_TYPE_VETERINARIO,
         PortalPartnerProfile.ativo.is_(True),
     )
+    if parceiro_id is not None:
+        query = query.filter(PortalPartnerProfile.id == parceiro_id)
     if q:
         search = f"%{q.strip().lower()}%"
         query = query.filter(
             or_(
+                func.lower(func.coalesce(PortalPartnerProfile.crmv, "")).like(search),
                 func.lower(func.coalesce(PortalPartnerProfile.nome_exibicao, "")).like(search),
                 func.lower(func.coalesce(PortalPartnerProfile.email_login, "")).like(search),
                 func.lower(func.coalesce(PortalPartnerProfile.whatsapp, "")).like(search),
@@ -510,6 +514,13 @@ def listar_veterinarios_parceiros_para_fluxo(
                 func.lower(func.coalesce(PortalPartnerProfile.area_atuacao, "")).like(search),
             )
         )
+
+    if clinica_id is not None:
+        vinculado = db.query(PortalPartnerClinicLink).filter(
+            PortalPartnerClinicLink.clinica_id == clinica_id,
+            PortalPartnerClinicLink.partner_id == PortalPartnerProfile.id,
+        ).exists()
+        query = query.order_by(vinculado.desc())
 
     partners = (
         query.order_by(

@@ -716,7 +716,7 @@ export default function LaudosPage() {
           </div>
         )}
         {laudoParaAvisar && (
-          <AvisoWhatsAppDialog
+          <AvisoWhatsAppDialog key={laudoParaAvisar.id} laudoId={laudoParaAvisar.id}
             laudo={laudoParaAvisar}
             enviando={avisandoLaudoId === laudoParaAvisar.id}
             onCancelar={() => setLaudoParaAvisar(null)}
