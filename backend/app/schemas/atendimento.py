@@ -182,6 +182,8 @@ class AtendimentoCreatePayload(BaseModel):
     paciente_id: int
     clinica_id: Optional[int] = None
     agendamento_id: Optional[int] = None
+    cirurgiao_id: Optional[int] = Field(default=None, gt=0)
+    anestesista_id: Optional[int] = Field(default=None, gt=0)
     data_atendimento: Optional[str] = None
     status: str = Field(default="Triagem", max_length=50)
     triagem: Optional[TriagemPayload] = None
@@ -205,6 +207,8 @@ class AtendimentoUpdatePayload(BaseModel):
     paciente_id: Optional[int] = None
     clinica_id: Optional[int] = None
     agendamento_id: Optional[int] = None
+    cirurgiao_id: Optional[int] = Field(default=None, gt=0)
+    anestesista_id: Optional[int] = Field(default=None, gt=0)
     data_atendimento: Optional[str] = None
     status: Optional[str] = Field(default=None, max_length=50)
     triagem: Optional[TriagemPayload] = None
