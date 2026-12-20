@@ -22,3 +22,5 @@ Após a liberação habitual do laudo, abrir Avisar por WhatsApp. A equipe depen
 - [ ] Simular falha do provedor. O acesso continua ativo e pode ser revogado. Verificar status e repetir só o aviso necessário.
 - [ ] Trocar a equipe no atendimento e verificar que o profissional anterior com acesso segue visível apenas para revogação.
 - [ ] Revogar em outra janela e verificar que a seleção anterior de reenvio é recusada.
+
+- [ ] Verificar a rotina fiscal e a concorrência de edição e documentos com as chaves opcionais e a tabela de parceiros presente.

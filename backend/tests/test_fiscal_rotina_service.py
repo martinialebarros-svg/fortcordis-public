@@ -31,6 +31,7 @@ from app.api.v1.endpoints import fiscal as api
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import AtendimentoClinico
 from app.models.clinica import Clinica
 from app.models.configuracao import Configuracao
@@ -43,7 +44,7 @@ from app.models.tutor import Tutor
 from app.services import fiscal_export_service as export, fiscal_fechamento_service as core, fiscal_rotina_service as rotina
 
 FUSO = ZoneInfo("America/Fortaleza")
-TABLES = [Clinica, Tutor, Paciente, Servico, Agendamento, AtendimentoClinico, Laudo, OrdemServico, Configuracao, NotaFiscal, RelatorioFiscalEmissao, FiscalFechamento, FiscalFechamentoOS, FiscalRotinaPreferencia, FiscalAndamentoEvento]
+TABLES = [Clinica, Tutor, Paciente, Servico, Agendamento, PortalPartnerProfile, AtendimentoClinico, Laudo, OrdemServico, Configuracao, NotaFiscal, RelatorioFiscalEmissao, FiscalFechamento, FiscalFechamentoOS, FiscalRotinaPreferencia, FiscalAndamentoEvento]
 
 
 class FiscalRotinaServiceTest(unittest.TestCase):
