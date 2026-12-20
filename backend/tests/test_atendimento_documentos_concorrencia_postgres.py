@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('DATABASE_URL', 'sqlite://')
 os.environ.setdefault('SECRET_KEY', 'document-concurrency-test-secret-key-123456')
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import AtendimentoClinico, DocumentoAtendimento
 from app.models.auditoria_evento import AuditoriaEvento
 from app.schemas.atendimento import DocumentoAtendimentoUpdatePayload
@@ -34,7 +35,7 @@ def test_duas_sessoes_concorrentes_nao_sobrescrevem_nem_apagam(operation):
     with admin.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA {schema}'))
     engine = create_engine(url, connect_args={'options': f'-csearch_path={schema}'})
-    tables = [AtendimentoClinico.__table__, DocumentoAtendimento.__table__, AuditoriaEvento.__table__]
+    tables = [PortalPartnerProfile.__table__, AtendimentoClinico.__table__, DocumentoAtendimento.__table__, AuditoriaEvento.__table__]
     for table in tables:
         table.create(engine)
     sessions = sessionmaker(bind=engine, autoflush=False)

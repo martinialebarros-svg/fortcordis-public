@@ -6,3 +6,5 @@
 - As sugestões adicionais começam desmarcadas. Uma pessoa em duas funções aparece uma vez. Os destinatários regulares preservam as regras existentes.
 - A chave da equipe inclui exame, parceiro e ação. Revalidar antes de conceder acesso e avisar. Envio sem seleção explícita não inclui novos membros. Mudança de equipe não revoga acesso já concedido. Acesso individual permanece revogável mesmo se a mensagem falhar.
 - Manter bloqueios de laudo incompleto e download suspenso.
+
+As bases isoladas com integridade referencial criam portal_partner_profiles antes de atendimentos_clinicos.
