@@ -36,17 +36,26 @@ const pageSource = ts.createSourceFile(
   true,
   ts.ScriptKind.TSX,
 );
+// CONSULTA_EDITOR_ETAPAS mora em constantes.ts; as funcoes de foco seguem na pagina.
+const constantesSource = ts.createSourceFile(
+  "constantes.ts",
+  readFileSync(resolve(process.cwd(), "app/atendimento/constantes.ts"), "utf8"),
+  ts.ScriptTarget.Latest,
+  true,
+  ts.ScriptKind.TS,
+);
 const hooksPagina = [
   "CONSULTA_EDITOR_ETAPAS", "focarControleConsulta", "focarCampoConsulta", "irParaPendenciaClinica",
 ];
 const declarations = new Map<string, string>();
 function readDeclarations(node: ts.Node) {
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && hooksPagina.includes(node.name.text)) {
-    declarations.set(node.name.text, node.getText(pageSource));
+    declarations.set(node.name.text, node.getText());
   }
   ts.forEachChild(node, readDeclarations);
 }
 readDeclarations(pageSource);
+readDeclarations(constantesSource);
 const bindFocus = new Function("contexto", ts.transpileModule(`
   const { useCallback, clinicalTextareaRefs, prognosticoRef, focoPendenciaRef, atendimentoContextoAplicadoRef,
     isConsultaWorkspace, setWorkspacePainel, setConsultaEditorEtapa, setConsultaCampoAtivo } = contexto;

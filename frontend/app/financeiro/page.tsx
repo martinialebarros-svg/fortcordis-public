@@ -17,7 +17,6 @@ import {
   type FinanceiroLoadOrigin,
 } from "@/lib/financeiro-loading";
 import TransacaoModal from "./TransacaoModal";
-import ReciboPdfPreview from "./componentes/ReciboPdfPreview";
 import ModalEditarOS from "./componentes/ModalEditarOS";
 import ModalAjustarValorOS from "./componentes/ModalAjustarValorOS";
 import ModalCompartilharRecibo from "./componentes/ModalCompartilharRecibo";
@@ -27,13 +26,18 @@ import ModalReceberOS from "./componentes/ModalReceberOS";
 import AbaTransacoes from "./componentes/AbaTransacoes";
 import AbaCobrancas from "./componentes/AbaCobrancas";
 import AbaOrdens from "./componentes/AbaOrdens";
+import CabecalhoFinanceiro from "./componentes/CabecalhoFinanceiro";
+import AvisosFinanceiro from "./componentes/AvisosFinanceiro";
+import SeletorPeriodoFinanceiro from "./componentes/SeletorPeriodoFinanceiro";
+import CardsResumoFinanceiro from "./componentes/CardsResumoFinanceiro";
+import PainelMeiosPagamento from "./componentes/PainelMeiosPagamento";
+import BarraAbasFinanceiro from "./componentes/BarraAbasFinanceiro";
+import FiltrosFinanceiro from "./componentes/FiltrosFinanceiro";
+import LinksRelatoriosFinanceiro from "./componentes/LinksRelatoriosFinanceiro";
 import {
-  CATEGORIAS_TRANSACAO,
   MODELO_MENSAGEM_COBRANCA_PADRAO,
   MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO,
   MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO,
-  PLACEHOLDERS_MENSAGEM_COBRANCA,
-  PLACEHOLDERS_MENSAGEM_RECIBO,
 } from "./constantes";
 import type {
   BandeiraCartaoOption,
@@ -56,21 +60,14 @@ import {
   criarIdempotencyKeyWhatsApp,
   extrairDetalheErroDownload,
   formatarData,
-  formatarDataArquivo,
-  formatarDataHoraCurta,
   formatarValor,
   gerarPagamentoId,
   gerarRecebimentoId,
-  getCategoriaNome,
-  getStatusColor,
-  getStatusIcon,
   hojeLocalISO,
   montarQueryString,
   normalizarDataISO,
-  normalizarTelefoneWhatsApp,
   parseMoneyValue,
   parseNovoValorFinalOS,
-  statusExibidoOS,
   toMoneyInput,
   valorEmAbertoOS,
 } from "./utilitarios";
@@ -84,14 +81,7 @@ import {
   normalizarCodigoFormaPagamento,
   type FormaPagamentoConfig,
 } from "@/lib/agenda-shared-actions";
-import BaixaCredito from "@/components/financeiro/BaixaCredito";
 import { consultarSaldoCreditoCliente } from "@/lib/credito-cliente";
-import { 
-  DollarSign, TrendingUp, TrendingDown, Plus, Search, 
-  Calendar, CheckCircle, Edit, Trash2,
-  Filter, Download, BarChart3, PieChart, ArrowUpRight, ArrowDownRight,
-  ChevronDown, ChevronLeft, ChevronRight, FileText, Receipt, Undo2, MessageCircle, Copy, Mail
-} from "lucide-react";
 
 export default function FinanceiroPage() {
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
@@ -2230,452 +2220,87 @@ export default function FinanceiroPage() {
     <DashboardLayout>
       <div className="fc-finance-page">
         {/* Header */}
-        <header className="fc-finance-header">
-          <div>
-            <span className="fc-finance-kicker">
-              <DollarSign className="h-4 w-4" />
-              Gestão financeira
-            </span>
-            <h1>Central financeira</h1>
-            <p>Movimentações, recebimentos e ordens de serviço em uma visão comparável.</p>
-          </div>
-          <div>
-            <button 
-              onClick={handleNova}
-              className="fc-finance-primary"
-            >
-              <Plus className="w-4 h-4" />
-              Nova Transacao
-            </button>
-          </div>
-        </header>
+        <CabecalhoFinanceiro
+          handleNova={handleNova}
+        />
 
-        {mensagemAjusteOS && (
-          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            {mensagemAjusteOS}
-          </div>
-        )}
-
-        {mensagemDesfazerRecebimentoOS && (
-          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            {mensagemDesfazerRecebimentoOS}
-          </div>
-        )}
-
-        {falhasCarregamento.length > 0 && (
-          <div
-            role="alert"
-            aria-live="polite"
-            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-semibold">Algumas informacoes nao carregaram.</p>
-                <p className="mt-1">
-                  Secoes indisponiveis: {falhasCarregamento.join(", ")}. Os demais dados podem continuar sendo usados.
-                </p>
-              </div>
-              <button type="button" onClick={() => void carregarDados()} className="fc-finance-secondary shrink-0">
-                Tentar novamente
-              </button>
-            </div>
-          </div>
-        )}
+        <AvisosFinanceiro
+          mensagemAjusteOS={mensagemAjusteOS}
+          mensagemDesfazerRecebimentoOS={mensagemDesfazerRecebimentoOS}
+          falhasCarregamento={falhasCarregamento}
+          carregarDados={carregarDados}
+        />
 
         {/* Periodo */}
-        <div className="fc-finance-periods" aria-label="Período do resumo">
-          {['dia', 'semana', 'mes', 'ano'].map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriodo(p)}
-              className={`fc-finance-period ${periodo === p ? "fc-finance-period-active" : ""}`}
-            >
-              {p === 'mes' ? 'Mes' : p}
-            </button>
-          ))}
-        </div>
+        <SeletorPeriodoFinanceiro
+          setPeriodo={setPeriodo}
+          periodo={periodo}
+        />
 
         {/* Cards Resumo */}
-	        <div className="fc-finance-metrics">
-          <div className="fc-finance-metric fc-finance-metric-income">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">Entradas</p>
-                <p className="text-2xl font-bold text-green-600">{formatarValor(resumo.entradas)}</p>
-              </div>
-              <div className="w-12 h-12 bg-green-50 rounded-lg flex items-center justify-center">
-                <TrendingUp className="w-6 h-6 text-green-600" />
-              </div>
-            </div>
-            {resumo.pendente_entrada > 0 && (
-              <p className="text-xs text-yellow-600 mt-2">
-                + {formatarValor(resumo.pendente_entrada)} pendente
-              </p>
-            )}
-          </div>
+        <CardsResumoFinanceiro
+          resumo={resumo}
+          ordensCarregadas={ordensCarregadas}
+          ordensDesatualizadas={ordensDesatualizadas}
+          valorPendenteOS={valorPendenteOS}
+          resumoOrdens={resumoOrdens}
+        />
 
-          <div className="fc-finance-metric fc-finance-metric-expense">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">Saidas</p>
-                <p className="text-2xl font-bold text-red-600">{formatarValor(resumo.saidas)}</p>
-              </div>
-              <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center">
-                <TrendingDown className="w-6 h-6 text-red-600" />
-              </div>
-            </div>
-            {resumo.pendente_saida > 0 && (
-              <p className="text-xs text-yellow-600 mt-2">
-                + {formatarValor(resumo.pendente_saida)} pendente
-              </p>
-            )}
-          </div>
-
-          <div className="fc-finance-metric fc-finance-metric-balance">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">Saldo</p>
-                <p className={`text-2xl font-bold ${resumo.saldo >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {formatarValor(resumo.saldo)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center">
-                <DollarSign className="w-6 h-6 text-blue-600" />
-              </div>
-            </div>
-          </div>
-
-	          <div className="fc-finance-metric fc-finance-metric-pending">
-	            <div className="flex items-center justify-between">
-	              <div>
-	                <p className="text-sm text-gray-500">OS Pendentes</p>
-	                <p className="text-2xl font-bold text-yellow-600">
-                  {ordensCarregadas && !ordensDesatualizadas ? formatarValor(valorPendenteOS) : "—"}
-	                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-50 rounded-lg flex items-center justify-center">
-                <FileText className="w-6 h-6 text-yellow-600" />
-              </div>
-            </div>
-	            <p className="text-xs text-gray-500 mt-2">
-	              {ordensCarregadas
-                ? `${resumoOrdens.pendentes} ordem(ns) pendente(s)`
-	                : "Disponivel ao abrir Cobrancas ou Ordens"}
-	            </p>
-	          </div>
-
-	          <div className="fc-finance-metric fc-finance-metric-fee">
-	            <div className="flex items-center justify-between">
-	              <div>
-	                <p className="text-sm text-gray-500">Taxas de pagamento</p>
-	                <p className="text-2xl font-bold text-amber-600">{formatarValor(resumo.taxas_pagamento || 0)}</p>
-	              </div>
-	              <div className="w-12 h-12 bg-amber-50 rounded-lg flex items-center justify-center">
-	                <Receipt className="w-6 h-6 text-amber-600" />
-	              </div>
-	            </div>
-	          </div>
-
-	          <div className="fc-finance-metric fc-finance-metric-credit">
-	            <div className="flex items-center justify-between">
-	              <div>
-	                <p className="text-sm text-gray-500">Creditos gerados</p>
-	                <p className="text-2xl font-bold text-cyan-600">{formatarValor(resumo.creditos_gerados || 0)}</p>
-	              </div>
-	              <div className="w-12 h-12 bg-cyan-50 rounded-lg flex items-center justify-center">
-	                <TrendingUp className="w-6 h-6 text-cyan-600" />
-	              </div>
-	            </div>
-	          </div>
-	        </div>
-
-	        <div className="fc-finance-panel">
-	          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-	            <div>
-	              <h2 className="text-base font-semibold text-gray-900">Cadastro de meios de pagamento</h2>
-	              <p className="text-xs text-gray-500">
-	                Cadastre bandeiras e formas com taxa para uso no recebimento da OS.
-	              </p>
-	            </div>
-	            <div className="flex gap-2">
-	              <button
-	                onClick={cadastrarBandeiraRapido}
-	                className="fc-finance-secondary"
-	              >
-	                Nova bandeira
-	              </button>
-	              <button
-	                onClick={cadastrarFormaPagamentoRapido}
-	                className="fc-finance-primary"
-	              >
-	                Nova forma
-	              </button>
-	            </div>
-	          </div>
-	          <div className="mt-3 overflow-x-auto">
-	            <table className="fc-finance-table">
-	              <thead className="bg-gray-50 text-gray-600">
-	                <tr>
-	                  <th className="text-left px-3 py-2">Forma</th>
-	                  <th className="text-left px-3 py-2">Tipo</th>
-	                  <th className="text-left px-3 py-2">Adquirente</th>
-	                  <th className="text-right px-3 py-2">Taxa %</th>
-	                  <th className="text-right px-3 py-2">Taxa fixa</th>
-	                  <th className="text-left px-3 py-2">Bandeira</th>
-	                  <th className="text-right px-3 py-2">Acao</th>
-	                </tr>
-	              </thead>
-	              <tbody>
-	                {formasPagamentoDisponiveis.length === 0 ? (
-	                  <tr>
-	                    <td colSpan={7} className="px-3 py-4 text-center text-gray-500">
-	                      Nenhuma forma de pagamento cadastrada.
-	                    </td>
-	                  </tr>
-	                ) : (
-	                  formasPagamentoDisponiveis.map((forma) => {
-	                    const bandeira = bandeirasCartao.find((b) => b.id === forma.bandeira_id);
-	                    return (
-	                      <tr key={`${forma.id ?? forma.codigo}`} className="border-t">
-	                        <td className="px-3 py-2">{forma.nome}</td>
-	                        <td className="px-3 py-2">{forma.tipo || "-"}</td>
-	                        <td className="px-3 py-2">{forma.adquirente || "-"}</td>
-	                        <td className="px-3 py-2 text-right">{Number(forma.taxa_percentual || 0).toFixed(2)}%</td>
-	                        <td className="px-3 py-2 text-right">{formatarValor(Number(forma.taxa_fixa || 0))}</td>
-	                        <td className="px-3 py-2">{forma.bandeira_nome || bandeira?.nome || "-"}</td>
-		                        <td className="px-3 py-2 text-right">
-		                          {forma.id ? (
-		                            <div className="flex justify-end gap-3">
-		                              <button
-		                                onClick={() => editarTaxasFormaPagamento(forma)}
-		                                className="text-blue-600 hover:text-blue-700"
-		                              >
-		                                Editar taxas
-		                              </button>
-		                              <button
-		                                onClick={() => desativarFormaPagamento(forma.id)}
-		                                className="text-red-600 hover:text-red-700"
-		                              >
-		                                Desativar
-		                              </button>
-		                            </div>
-		                          ) : (
-		                            <span className="text-gray-400">-</span>
-		                          )}
-		                        </td>
-	                      </tr>
-	                    );
-	                  })
-	                )}
-	              </tbody>
-	            </table>
-	          </div>
-	        </div>
+        <PainelMeiosPagamento
+          cadastrarBandeiraRapido={cadastrarBandeiraRapido}
+          cadastrarFormaPagamentoRapido={cadastrarFormaPagamentoRapido}
+          formasPagamentoDisponiveis={formasPagamentoDisponiveis}
+          bandeirasCartao={bandeirasCartao}
+          editarTaxasFormaPagamento={editarTaxasFormaPagamento}
+          desativarFormaPagamento={desativarFormaPagamento}
+        />
 
 	        {/* Abas */}
-	        <div className="fc-finance-tabs" role="tablist" aria-label="Área financeira">
-          <button
-            onClick={() => setAbaAtiva("transacoes")}
-            className={`fc-finance-tab ${abaAtiva === "transacoes" ? "fc-finance-tab-active" : ""}`}
-            role="tab"
-            aria-selected={abaAtiva === "transacoes"}
-          >
-            <Receipt className="w-4 h-4" />
-            Transacoes
-            <span className="fc-finance-tab-count">
-              {transacoesCarregadas && !transacoesDesatualizadas ? totalTransacoes : "—"}
-            </span>
-          </button>
-          <button
-            onClick={() => setAbaAtiva("cobrancas")}
-            className={`fc-finance-tab ${abaAtiva === "cobrancas" ? "fc-finance-tab-active" : ""}`}
-            role="tab"
-            aria-selected={abaAtiva === "cobrancas"}
-          >
-            <MessageCircle className="w-4 h-4" />
-            Cobrancas
-            <span className="fc-finance-tab-count fc-finance-tab-count-amber">
-              {ordensCarregadas ? `${totalGrupos} destinatario(s)` : "—"}
-            </span>
-          </button>
-          <button
-            onClick={() => setAbaAtiva("ordens")}
-            className={`fc-finance-tab ${abaAtiva === "ordens" ? "fc-finance-tab-active" : ""}`}
-            role="tab"
-            aria-selected={abaAtiva === "ordens"}
-          >
-            <FileText className="w-4 h-4" />
-            Ordens de Servico
-            <span className="fc-finance-tab-count fc-finance-tab-count-amber">
-              {ordensCarregadas && !ordensDesatualizadas ? totalOrdens : "—"}
-            </span>
-          </button>
-        </div>
+        <BarraAbasFinanceiro
+          setAbaAtiva={setAbaAtiva}
+          abaAtiva={abaAtiva}
+          transacoesCarregadas={transacoesCarregadas}
+          transacoesDesatualizadas={transacoesDesatualizadas}
+          totalTransacoes={totalTransacoes}
+          ordensCarregadas={ordensCarregadas}
+          totalGrupos={totalGrupos}
+          ordensDesatualizadas={ordensDesatualizadas}
+          totalOrdens={totalOrdens}
+        />
 
         {/* Filtros */}
-        <div className="fc-finance-filters">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="relative md:col-span-2 lg:col-span-2">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <input
-                type="text"
-                placeholder={
-                  abaAtiva === "transacoes"
-                    ? "Buscar transacao..."
-                    : abaAtiva === "cobrancas"
-                      ? "Buscar destinatario, paciente ou OS..."
-                      : "Buscar OS..."
-                }
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-              />
-            </div>
-
-            <select
-              value={abaAtiva === "transacoes" ? filtroStatusTransacao : filtroStatusOS}
-              onChange={(e) =>
-                abaAtiva === "transacoes"
-                  ? setFiltroStatusTransacao(e.target.value)
-                  : setFiltroStatusOS(e.target.value)
-              }
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-            >
-              <option value="todos">Todos os status</option>
-              <option value="Pendente">Pendente</option>
-              {abaAtiva === "transacoes" ? (
-                <option value="Recebido">Recebido</option>
-              ) : null}
-              <option value="Pago">Pago</option>
-              <option value="Cancelado">Cancelado</option>
-            </select>
-
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="date"
-                value={filtroDataInicio}
-                onChange={(e) => setFiltroDataInicio(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                title="Data inicio"
-              />
-              <input
-                type="date"
-                value={filtroDataFim}
-                onChange={(e) => setFiltroDataFim(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                title="Data fim"
-              />
-            </div>
-
-            {abaAtiva === "transacoes" && (
-              <>
-                <select
-                  value={filtroTipo}
-                  onChange={(e) => setFiltroTipo(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todos os tipos</option>
-                  <option value="entrada">Entradas</option>
-                  <option value="saida">Saidas</option>
-                </select>
-
-                <select
-                  value={filtroCategoria}
-                  onChange={(e) => setFiltroCategoria(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todas categorias</option>
-                  {CATEGORIAS_TRANSACAO.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.nome}
-                    </option>
-                  ))}
-                </select>
-
-	                <select
-	                  value={filtroFormaPagamento}
-	                  onChange={(e) => setFiltroFormaPagamento(e.target.value)}
-	                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-	                >
-	                  <option value="todos">Todas formas</option>
-	                  {formasPagamentoDisponiveis.map((fp) => {
-	                    const codigo = normalizarCodigoFormaPagamento(fp.codigo);
-	                    return (
-	                      <option key={`${codigo}-${fp.id ?? "fallback"}`} value={codigo}>
-	                        {descricaoFormaPagamentoConfig(fp)}
-	                      </option>
-	                    );
-	                  })}
-	                </select>
-              </>
-            )}
-
-            {(abaAtiva === "ordens" || abaAtiva === "cobrancas") && (
-              <>
-                <select
-                  value={filtroClinicaOS}
-                  onChange={(e) => setFiltroClinicaOS(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todas clinicas</option>
-                  {clinicas.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.nome}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={filtroOrigemAtendimentoOS}
-                  onChange={(e) => setFiltroOrigemAtendimentoOS(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todas origens</option>
-                  <option value="clinica_parceira">Clinica parceira</option>
-                  <option value="domiciliar">Atendimento domiciliar</option>
-                </select>
-
-                <select
-                  value={filtroServicoOS}
-                  onChange={(e) => setFiltroServicoOS(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todos servicos</option>
-                  {servicos.map((s) => (
-                    <option key={s.id} value={String(s.id)}>
-                      {s.nome}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={filtroTipoHorarioOS}
-                  onChange={(e) => setFiltroTipoHorarioOS(e.target.value)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
-                >
-                  <option value="todos">Todos horarios</option>
-                  <option value="comercial">Comercial</option>
-                  <option value="plantao">Plantao</option>
-                </select>
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2 mt-3">
-            <button
-              onClick={() => void carregarDados()}
-              className="fc-finance-secondary"
-            >
-              Atualizar
-            </button>
-            <button
-              onClick={limparFiltros}
-              className="fc-finance-secondary"
-            >
-              Limpar filtros
-            </button>
-          </div>
-        </div>
+        <FiltrosFinanceiro
+          abaAtiva={abaAtiva}
+          busca={busca}
+          setBusca={setBusca}
+          filtroStatusTransacao={filtroStatusTransacao}
+          filtroStatusOS={filtroStatusOS}
+          setFiltroStatusTransacao={setFiltroStatusTransacao}
+          setFiltroStatusOS={setFiltroStatusOS}
+          filtroDataInicio={filtroDataInicio}
+          setFiltroDataInicio={setFiltroDataInicio}
+          filtroDataFim={filtroDataFim}
+          setFiltroDataFim={setFiltroDataFim}
+          filtroTipo={filtroTipo}
+          setFiltroTipo={setFiltroTipo}
+          filtroCategoria={filtroCategoria}
+          setFiltroCategoria={setFiltroCategoria}
+          filtroFormaPagamento={filtroFormaPagamento}
+          setFiltroFormaPagamento={setFiltroFormaPagamento}
+          formasPagamentoDisponiveis={formasPagamentoDisponiveis}
+          filtroClinicaOS={filtroClinicaOS}
+          setFiltroClinicaOS={setFiltroClinicaOS}
+          clinicas={clinicas}
+          filtroOrigemAtendimentoOS={filtroOrigemAtendimentoOS}
+          setFiltroOrigemAtendimentoOS={setFiltroOrigemAtendimentoOS}
+          filtroServicoOS={filtroServicoOS}
+          setFiltroServicoOS={setFiltroServicoOS}
+          servicos={servicos}
+          filtroTipoHorarioOS={filtroTipoHorarioOS}
+          setFiltroTipoHorarioOS={setFiltroTipoHorarioOS}
+          carregarDados={carregarDados}
+          limparFiltros={limparFiltros}
+        />
 
         {/* Conteudo - Transacoes */}
         {abaAtiva === "transacoes" && <AbaTransacoes
@@ -2804,44 +2429,7 @@ export default function FinanceiroPage() {
           />}
 
         {/* Links para relatorios */}
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <a 
-            href="/financeiro/relatorios"
-            className="bg-white p-4 rounded-xl shadow-sm border hover:shadow-md transition-shadow flex items-center gap-3"
-          >
-            <div className="w-10 h-10 bg-blue-50 rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-blue-600" />
-            </div>
-            <div>
-              <p className="font-medium text-gray-900">Relatorios</p>
-              <p className="text-sm text-gray-500">Analises detalhadas</p>
-            </div>
-          </a>
-          <a 
-            href="/financeiro/dashboard"
-            className="bg-white p-4 rounded-xl shadow-sm border hover:shadow-md transition-shadow flex items-center gap-3"
-          >
-            <div className="w-10 h-10 bg-purple-50 rounded-lg flex items-center justify-center">
-              <PieChart className="w-5 h-5 text-purple-600" />
-            </div>
-            <div>
-              <p className="font-medium text-gray-900">Dashboard</p>
-              <p className="text-sm text-gray-500">Graficos e metricas</p>
-            </div>
-          </a>
-          <a 
-            href="/financeiro/contas"
-            className="bg-white p-4 rounded-xl shadow-sm border hover:shadow-md transition-shadow flex items-center gap-3"
-          >
-            <div className="w-10 h-10 bg-orange-50 rounded-lg flex items-center justify-center">
-              <Calendar className="w-5 h-5 text-orange-600" />
-            </div>
-            <div>
-              <p className="font-medium text-gray-900">Contas</p>
-              <p className="text-sm text-gray-500">A pagar / A receber</p>
-            </div>
-          </a>
-        </div>
+        <LinksRelatoriosFinanceiro />
       </div>
 
       {modalDesfazerRecebimentoOS && (

@@ -36,6 +36,8 @@ describe("comparação pediátrica felina", () => {
     expect(screen.queryByText(/Referência calculada:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Häggström/)).not.toBeInTheDocument();
     expect(mocks.buscar).toHaveBeenCalledWith("Felina", 1.2, "3 meses");
+    // The 6–16-week cohort is coloured, so its legend stays visible.
+    expect(screen.getByText("Abaixo da faixa da coorte")).toBeInTheDocument();
   });
 
   it("confirma protocolo explicitamente, sem gravar ou mudar medidas por conta própria", async () => {
@@ -122,6 +124,10 @@ describe("comparação pediátrica felina", () => {
     expect(measurementCard()).toHaveClass("bg-white");
     expect(measurementCard()).not.toHaveTextContent("Acima da faixa");
     expect(screen.getAllByRole("link", { name: /Häggström/ })[0]).toHaveAttribute("href", "https://doi.org/10.1111/jvim.14569");
+    // No approximation card is coloured, so the colour legend is hidden.
+    expect(screen.queryByText("Dentro da faixa da coorte")).not.toBeInTheDocument();
+    expect(screen.queryByText("Acima da faixa da coorte")).not.toBeInTheDocument();
+    expect(screen.queryByText("Abaixo da faixa da coorte")).not.toBeInTheDocument();
   });
 
   it.each(["5 semanas", "1–2 meses"])("não colore fora da idade elegível: %s", async (age) => {
