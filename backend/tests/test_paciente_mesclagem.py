@@ -23,6 +23,7 @@ from app.api.v1.endpoints import pacientes
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.laudo import Exame, Laudo
 from app.models.paciente import Paciente
@@ -61,7 +62,7 @@ def engine(request, tmp_path: Path):
 
 @pytest.fixture
 def cenario(engine):
-    for model in (Paciente, Tutor, Agendamento, AtendimentoClinico, AnexoAtendimento, Exame, Laudo, PortalAccessChallenge):
+    for model in (Paciente, Tutor, Agendamento, PortalPartnerProfile, AtendimentoClinico, AnexoAtendimento, Exame, Laudo, PortalAccessChallenge):
         model.__table__.create(engine)
     # Modelled as a pre-108 database; only the migration may add the column,
     # guards, indexes and audit table. Reapplication must be safe.

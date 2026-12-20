@@ -24,3 +24,5 @@ Após a liberação habitual do laudo, abrir Avisar por WhatsApp. A equipe depen
 - [ ] Revogar em outra janela e verificar que a seleção anterior de reenvio é recusada.
 
 - [ ] Verificar a rotina fiscal e a concorrência de edição e documentos com as chaves opcionais e a tabela de parceiros presente.
+
+- [ ] Exercitar a mesclagem de pacientes em PostgreSQL isolado e preservar o vínculo da equipe no atendimento.
