@@ -1,6 +1,8 @@
-# Equipe cirúrgica por atendimento
+# Equipe cirúrgica por agendamento
 
-- A consulta aceita cirurgiao_id e anestesista_id opcionais. Na atualização, omitir preserva e null remove. Novas escolhas exigem perfil veterinário ativo.
+- O agendamento é a única fonte de cirurgiao_id e anestesista_id. A gravação envia os dois campos (null remove) e a versão lida. Edição concorrente retorna 409.
+- Cada novo evento inicia sem equipe. A migração só considera vínculo explícito por agendamento, mesmo paciente e clínica, sem ambiguidade. O paciente não fornece valores padrão.
+- Laudos usam a referência direta ao agendamento ou a referência do atendimento ligado ao exame. Referências conflitantes não geram sugestões de equipe.
 - A busca inclui CRMV e prioriza os parceiros da clínica. Cadastro rápido pode criar vínculo com difusão desligada.
 - A lista e o detalhe abrem o mesmo seletor. O GET de equipe usa o exame vinculado ao laudo e confere paciente, clínica e agendamento. Não infere pelo paciente isoladamente.
 - As sugestões adicionais começam desmarcadas. Uma pessoa em duas funções aparece uma vez. Os destinatários regulares preservam as regras existentes.

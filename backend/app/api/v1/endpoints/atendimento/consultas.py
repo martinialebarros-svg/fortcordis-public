@@ -153,8 +153,6 @@ def _montar_detalhe_atendimento(
         "paciente_id": atendimento.paciente_id,
         "tutor_id": atendimento.tutor_id,
         "clinica_id": atendimento.clinica_id,
-        "cirurgiao_id": atendimento.cirurgiao_id,
-        "anestesista_id": atendimento.anestesista_id,
         "agendamento_id": atendimento.agendamento_id,
         "veterinario_id": atendimento.veterinario_id,
         "especie": atendimento.especie or "",

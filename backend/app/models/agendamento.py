@@ -13,6 +13,10 @@ class Agendamento(Base):
     )
     
     id = Column(Integer, primary_key=True, index=True)
+    # Vínculo por evento. Não copiar em retornos ou novos agendamentos.
+    cirurgiao_id = Column(Integer, nullable=True)
+    anestesista_id = Column(Integer, nullable=True)
+    equipe_versao = Column(Integer, nullable=True)
     paciente_id = Column(Integer, nullable=True)
     tutor_id = Column(Integer, nullable=True)
     clinica_id = Column(Integer, nullable=True)

@@ -180,24 +180,40 @@ class LaudoPortalWhatsappSeletorTest(unittest.TestCase):
 
     def test_equipe_so_com_confirmacao_do_exame(self):
         from app.models.atendimento_clinico import AtendimentoClinico
+        from app.models.agendamento import Agendamento
 
         tmpdir, db, engine = self._build_session()
         try:
+            Agendamento.__table__.create(engine)
             AtendimentoClinico.__table__.create(engine)
             laudo = self._build_laudo(db)
             exame = db.query(Exame).one()
             vet = PortalPartnerProfile(id=6, tipo="veterinario", ativo=True,
                                        nome_exibicao="Teste", whatsapp="5585966660004")
-            item = AtendimentoClinico(paciente_id=1, clinica_id=8, veterinario_id=7,
-                                      cirurgiao_id=6, anestesista_id=6)
-            db.add_all([vet, item])
-            db.flush()
-            exame.atendimento_id = item.id
+            item = Agendamento(id=10, paciente_id=1, clinica_id=8, inicio=datetime(2026, 7, 4),
+                               cirurgiao_id=6, anestesista_id=6)
+            outro = Agendamento(id=11, paciente_id=1, clinica_id=8, inicio=datetime(2026, 8, 1))
+            laudo.agendamento_id = 10
+            db.add_all([vet, item, outro])
             db.commit()
 
             def sugestoes():
                 return laudos.sugerir_equipe_laudo(laudo.id, db, self._current_user())
 
+            self.assertEqual(sugestoes()[0]["partner_id"], 6)
+            laudo.agendamento_id = 11
+            self.assertEqual(sugestoes(), [])
+            laudo.agendamento_id = None
+            self.assertEqual(sugestoes(), [])
+            atendimento = AtendimentoClinico(paciente_id=1, clinica_id=8, veterinario_id=7,
+                                              agendamento_id=10, cirurgiao_id=4)
+            db.add(atendimento)
+            db.flush()
+            exame.atendimento_id = atendimento.id
+            laudo.agendamento_id = 11
+            self.assertEqual(sugestoes(), [])
+            laudo.agendamento_id = 10
+            db.commit()
             sugestao, = sugestoes()
             self.assertEqual(sugestao["papeis"], ["Cirurgião", "Anestesista"])
             self.assertFalse(sugestao["liberado"])

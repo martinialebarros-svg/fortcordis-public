@@ -8,6 +8,7 @@ from . import (
     agendamentos,
     consultas,
     contexto_assistente,
+    equipe,
     financeiro,
     ofertas,
     proximidade,
@@ -17,6 +18,9 @@ from . import (
 )
 
 router = APIRouter()
+
+router.add_api_route("/{agendamento_id}/equipe", equipe.obter_equipe, methods=["GET"])
+router.add_api_route("/{agendamento_id}/equipe", equipe.salvar_equipe, methods=["PUT"])
 
 router.add_api_route(
     "",

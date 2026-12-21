@@ -14,7 +14,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
-import EquipeCirurgica from "./components/EquipeCirurgica";
+import EquipeAgendamento from "../agenda/EquipeAgendamento";
 import api from "@/lib/axios";
 import type { AssistenteCampoRevisado } from "@/lib/atendimento-assistente-ia";
 import { buildAtendimentoDocumentRevision } from "@/lib/atendimento-whatsapp";
@@ -6465,13 +6465,8 @@ export default function AtendimentoPage() {
                   />
                 ) : null}
 
-                {isConsultaWorkspace ? (
-                  <EquipeCirurgica
-                    key={[form.paciente_id, form.clinica_id, form.agendamento_id, form.id].join("-")}
-                    clinica={form.clinica_id}
-                    equipe={form}
-                    alterar={setField}
-                  />
+                {isConsultaWorkspace && form.agendamento_id ? (
+                  <EquipeAgendamento key={form.agendamento_id} id={Number(form.agendamento_id)} />
                 ) : null}
 
                 {isConsultaWorkspace ? (
