@@ -20,6 +20,7 @@ import {
 import { type FraseEcoEstruturadoTeste } from "@/lib/ecocardiograma-estruturado-teste";
 
 interface SeletorFraseConclusaoProps {
+  active?: boolean;
   frases: FraseEcoEstruturadoTeste[];
   value?: string;
   onChange?: (fraseId: string) => void;
@@ -177,6 +178,7 @@ function ordenarGrupos(grupoA: string, grupoB: string): number {
 }
 
 export default function SeletorFraseConclusao({
+  active = true,
   frases,
   value = "",
   onChange,
@@ -195,6 +197,11 @@ export default function SeletorFraseConclusao({
     useState<PosicaoPainelConclusao | null>(null);
   const seletorRef = useRef<HTMLDivElement | null>(null);
   const painelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    // The portal lives outside the hidden tab: close it without losing selections.
+    if (!active) setAberto(false);
+  }, [active]);
 
   const atualizarPosicaoPainel = useCallback(() => {
     const seletor = seletorRef.current;
@@ -514,7 +521,7 @@ export default function SeletorFraseConclusao({
         />
       </button>
 
-      {aberto && posicaoPainel && typeof document !== "undefined"
+      {active && aberto && posicaoPainel && typeof document !== "undefined"
         ? createPortal(
             <div
               ref={painelRef}

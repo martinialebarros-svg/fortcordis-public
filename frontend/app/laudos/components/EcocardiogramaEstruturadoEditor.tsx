@@ -35,6 +35,7 @@ interface EcocardiogramaEstruturadoEditorProps {
   value: EcocardiogramaEstruturadoPersistido;
   onChange: (next: EcocardiogramaEstruturadoPersistido) => void;
   especie?: string;
+  active?: boolean;
 }
 
 interface PresetForm {
@@ -184,6 +185,7 @@ export default function EcocardiogramaEstruturadoEditor({
   value,
   onChange,
   especie,
+  active = true,
 }: EcocardiogramaEstruturadoEditorProps) {
   const [payload, setPayload] = useState<PayloadEcoEstruturadoTeste | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1793,6 +1795,7 @@ export default function EcocardiogramaEstruturadoEditor({
                     </div>
                   </div>
                   <SeletorFraseConclusao
+                    active={active}
                     frases={frasesAtivas}
                     multiple
                     values={conclusoesCompostasIds}
@@ -1844,6 +1847,7 @@ export default function EcocardiogramaEstruturadoEditor({
                 <div className="mb-3 flex flex-col items-start gap-2 xl:flex-row">
                   {aspecto.key === "conclusao" ? (
                     <SeletorFraseConclusao
+                      active={active}
                       frases={frasesAtivas}
                       value={fraseSelecionadaId}
                       onChange={(fraseId) =>

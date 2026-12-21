@@ -28,6 +28,7 @@ import { echoEditorImageSelection, echoPreviewSnapshotKey, navigateEchoFinalRevi
 import ImagePreviewModal from "../../components/ImagePreviewModal";
 import EcoStudyImportUploader from "../../components/EcoStudyImportUploader";
 import EcocardiogramaEstruturadoEditor from "../../components/EcocardiogramaEstruturadoEditor";
+import EchoQualitativePanel from "../../components/EchoQualitativePanel";
 import EcocardiogramaEstruturadoBiblioteca from "../../components/EcocardiogramaEstruturadoBiblioteca";
 import EchoVoiceAssistant from "../../components/EchoVoiceAssistant";
 import EchoUnitReview from "../../components/EchoUnitReview";
@@ -2255,48 +2256,47 @@ export default function EditarLaudoPage() {
                   </div>
                 )}
 
-                {aba === "qualitativa" && (
-                  <div data-echo-review-target="qualitative" className="space-y-4">
-                    {!laudoEhPressao && <EchoNarrativeConsistencyNotice
-                      species={pacienteForm.especie}
-                      measurements={medidas}
-                      qualitative={textoParaConferencia.qualitativa}
-                      conclusion={textoParaConferencia.conclusao}
-                    />}
-                    <div className="mb-4">
-                      <h3 className="font-medium text-gray-900">Qualitativa Detalhada</h3>
-                      <span className="text-sm text-gray-500">
-                        O texto clinico salvo e preservado ao editar medidas e referencias. Edite os campos estruturados para atualizar a analise no laudo.
-                      </span>
-                    </div>
-
-                    <EcocardiogramaEstruturadoEditor
-                      value={ecocardiogramaEstruturado}
-                      onChange={handleEcocardiogramaEstruturadoChange}
-                      especie={pacienteForm.especie}
-                    />
-
-                    {ecocardiogramaEstruturado.usar_no_laudo ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                        Para ajustar a conclusao oficial, edite o aspecto &quot;Conclusao&quot; no bloco estruturado acima.
-                      </div>
-                    ) : null}
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Conclusao
-                      </label>
-                      <textarea
-                        value={diagnostico}
-                        onChange={(e) => setDiagnostico(e.target.value)}
-                        rows={4}
-                        readOnly={ecocardiogramaEstruturado.usar_no_laudo}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 read-only:bg-gray-50"
-                        placeholder="Conclusao diagnostica..."
-                      />
-                    </div>
+                <EchoQualitativePanel active={aba === "qualitativa"}>
+                  {!laudoEhPressao && <EchoNarrativeConsistencyNotice
+                    species={pacienteForm.especie}
+                    measurements={medidas}
+                    qualitative={textoParaConferencia.qualitativa}
+                    conclusion={textoParaConferencia.conclusao}
+                  />}
+                  <div className="mb-4">
+                    <h3 className="font-medium text-gray-900">Qualitativa Detalhada</h3>
+                    <span className="text-sm text-gray-500">
+                      O texto clinico salvo e preservado ao editar medidas e referencias. Edite os campos estruturados para atualizar a analise no laudo.
+                    </span>
                   </div>
-                )}
+
+                  <EcocardiogramaEstruturadoEditor
+                    active={aba === "qualitativa"}
+                    value={ecocardiogramaEstruturado}
+                    onChange={handleEcocardiogramaEstruturadoChange}
+                    especie={pacienteForm.especie}
+                  />
+
+                  {ecocardiogramaEstruturado.usar_no_laudo ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      Para ajustar a conclusao oficial, edite o aspecto &quot;Conclusao&quot; no bloco estruturado acima.
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Conclusao
+                    </label>
+                    <textarea
+                      value={diagnostico}
+                      onChange={(e) => setDiagnostico(e.target.value)}
+                      rows={4}
+                      readOnly={ecocardiogramaEstruturado.usar_no_laudo}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 read-only:bg-gray-50"
+                      placeholder="Conclusao diagnostica..."
+                    />
+                  </div>
+                </EchoQualitativePanel>
 
                 {aba === "biblioteca" && (
                   <EcocardiogramaEstruturadoBiblioteca />
