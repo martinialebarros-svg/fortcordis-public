@@ -12,3 +12,5 @@
 As bases isoladas com integridade referencial criam portal_partner_profiles antes de atendimentos_clinicos.
 
 O cadastro de parceiros também é dependência das bases temporárias de mesclagem de pacientes e tutores.
+
+As rotas GET e PUT /{agendamento_id}/equipe integram a interface pública do pacote agenda após as rotas anteriores.

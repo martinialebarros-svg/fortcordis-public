@@ -22,3 +22,5 @@ Após a liberação habitual do laudo, abrir Avisar por WhatsApp. A equipe depen
 - [ ] Verificar a rotina fiscal e a concorrência de edição e documentos com as chaves opcionais e a tabela de parceiros presente.
 
 - [ ] Exercitar a mesclagem de pacientes em PostgreSQL isolado e preservar o vínculo da equipe no agendamento.
+
+- [ ] Validar a ordem e as exportações com test_contrato_pacotes_agenda_atendimento.py.
