@@ -22,6 +22,7 @@ import { buildEchoFinalReviewIssues } from "@/lib/echo-final-review";
 import { echoEditorImageSelection, echoPreviewSnapshotKey, navigateEchoFinalReview } from "@/lib/echo-preview-request";
 import EcoStudyImportUploader from "../components/EcoStudyImportUploader";
 import EcocardiogramaEstruturadoEditor from "../components/EcocardiogramaEstruturadoEditor";
+import EchoQualitativePanel from "../components/EchoQualitativePanel";
 import EcocardiogramaEstruturadoBiblioteca from "../components/EcocardiogramaEstruturadoBiblioteca";
 import EchoVoiceAssistant from "../components/EchoVoiceAssistant";
 import EchoUnitReview from "../components/EchoUnitReview";
@@ -2262,50 +2263,49 @@ export default function NovoLaudoPage() {
                   </div>
                 )}
 
-                {aba === "qualitativa" && (
-                  <div data-echo-review-target="qualitative" className="space-y-4">
-                    <EchoNarrativeConsistencyNotice
-                      species={paciente.especie}
-                      measurements={medidas}
-                      qualitative={qualitativaParaConferencia}
-                      conclusion={conclusaoParaConferencia}
-                    />
-                    <div className="mb-4">
-                      <div>
-                        <h3 className="font-medium text-gray-900">Qualitativa Detalhada</h3>
-                        <span className="text-sm text-gray-500">
-                          Use o editor estruturado como fonte principal. O bloco qualitativo legado eh gerado automaticamente ao salvar para compatibilidade do PDF.
-                        </span>
-                      </div>
-                    </div>
-
-                    <EcocardiogramaEstruturadoEditor
-                      value={ecocardiogramaEstruturado}
-                      onChange={setEcocardiogramaEstruturado}
-                      especie={paciente.especie}
-                    />
-
-                    {ecocardiogramaEstruturado.usar_no_laudo ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                        Para ajustar a conclusao oficial, edite o aspecto &quot;Conclusao&quot; no bloco estruturado acima.
-                      </div>
-                    ) : null}
-
+                <EchoQualitativePanel active={aba === "qualitativa"}>
+                  <EchoNarrativeConsistencyNotice
+                    species={paciente.especie}
+                    measurements={medidas}
+                    qualitative={qualitativaParaConferencia}
+                    conclusion={conclusaoParaConferencia}
+                  />
+                  <div className="mb-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Conclusão
-                      </label>
-                      <textarea
-                        value={conteudo.conclusao}
-                        onChange={(e) => setConteudo({ ...conteudo, conclusao: e.target.value })}
-                        rows={4}
-                        readOnly={ecocardiogramaEstruturado.usar_no_laudo}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 read-only:bg-gray-50"
-                        placeholder="Conclusão diagnóstica..."
-                      />
+                      <h3 className="font-medium text-gray-900">Qualitativa Detalhada</h3>
+                      <span className="text-sm text-gray-500">
+                        Use o editor estruturado como fonte principal. O bloco qualitativo legado eh gerado automaticamente ao salvar para compatibilidade do PDF.
+                      </span>
                     </div>
                   </div>
-                )}
+
+                  <EcocardiogramaEstruturadoEditor
+                    active={aba === "qualitativa"}
+                    value={ecocardiogramaEstruturado}
+                    onChange={setEcocardiogramaEstruturado}
+                    especie={paciente.especie}
+                  />
+
+                  {ecocardiogramaEstruturado.usar_no_laudo ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      Para ajustar a conclusao oficial, edite o aspecto &quot;Conclusao&quot; no bloco estruturado acima.
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Conclusão
+                    </label>
+                    <textarea
+                      value={conteudo.conclusao}
+                      onChange={(e) => setConteudo({ ...conteudo, conclusao: e.target.value })}
+                      rows={4}
+                      readOnly={ecocardiogramaEstruturado.usar_no_laudo}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 read-only:bg-gray-50"
+                      placeholder="Conclusão diagnóstica..."
+                    />
+                  </div>
+                </EchoQualitativePanel>
 
                 {aba === "biblioteca" && (
                   <EcocardiogramaEstruturadoBiblioteca />
