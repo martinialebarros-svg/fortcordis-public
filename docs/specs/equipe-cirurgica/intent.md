@@ -1,3 +1,3 @@
-# Objetivo
+# Equipe por agendamento
 
-Registrar a equipe no momento da consulta. Permitir ao responsável pelo laudo compartilhar o exame com os profissionais selecionados sem atribuir indicações comerciais nem conceder acesso a toda a clínica por esse cadastro.
+Permitir a escolha e a alteração dos profissionais de uma cirurgia diretamente no evento da agenda. Um paciente pode voltar com uma equipe diferente. A seleção não é dado cadastral do paciente e não deve acompanhar um novo agendamento.

@@ -3889,20 +3889,28 @@ def liberar_laudo_para_portal_clinica(
 
 
 def _equipe_do_exame(db: Session, laudo: Laudo, exame: Exame):
-    # Nunca inferir pelo último atendimento do paciente.
-    if not exame.atendimento_id or exame.paciente_id != laudo.paciente_id:
+    from app.models.agendamento import Agendamento
+
+    if exame.paciente_id != laudo.paciente_id:
         return {}
-    atendimento = db.query(AtendimentoClinico).filter(
-        AtendimentoClinico.id == exame.atendimento_id,
-        AtendimentoClinico.paciente_id == laudo.paciente_id,
-    ).first()
-    if not atendimento or (
-        laudo.agendamento_id and atendimento.agendamento_id != laudo.agendamento_id
-    ) or (laudo.clinic_id and atendimento.clinica_id != laudo.clinic_id):
+    agenda_id = laudo.agendamento_id
+    if exame.atendimento_id:
+        atendimento = db.get(AtendimentoClinico, exame.atendimento_id)
+        if not atendimento or atendimento.paciente_id != laudo.paciente_id:
+            return {}
+        if agenda_id and atendimento.agendamento_id != agenda_id:
+            return {}
+        if laudo.clinic_id and atendimento.clinica_id != laudo.clinic_id:
+            return {}
+        agenda_id = atendimento.agendamento_id
+    if not agenda_id:
+        return {}
+    ag = db.get(Agendamento, agenda_id)
+    if not ag or ag.paciente_id != laudo.paciente_id or ag.clinica_id != laudo.clinic_id:
         return {}
     papeis: dict[int, list[str]] = {}
-    for pid, papel in ((atendimento.cirurgiao_id, "Cirurgião"),
-                       (atendimento.anestesista_id, "Anestesista")):
+    for pid, papel in ((ag.cirurgiao_id, "Cirurgião"),
+                       (ag.anestesista_id, "Anestesista")):
         if pid:
             papeis.setdefault(pid, []).append(papel)
     if not papeis:
@@ -3915,7 +3923,7 @@ def _equipe_do_exame(db: Session, laudo: Laudo, exame: Exame):
     # Uma tela aberta antes de uma revogação não pode devolver o acesso.
     liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
     return {
-        f"equipe:{exame.id}:{vet.id}:" + ("avisar" if vet.id in liberados else "liberar"): (vet, papeis[vet.id])
+        f"equipe:{ag.id}:{ag.equipe_versao or 0}:{exame.id}:{vet.id}:" + ("avisar" if vet.id in liberados else "liberar"): (vet, papeis[vet.id])
         for vet in parceiros
     }
 

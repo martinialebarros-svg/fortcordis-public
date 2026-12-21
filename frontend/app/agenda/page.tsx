@@ -78,6 +78,7 @@ import {
 } from "lucide-react";
 import NovoAgendamentoModal from "./NovoAgendamentoModal";
 import type { PedidoAgenda } from "@/lib/whatsapp-pedido-agenda";
+import EquipeAgendamento from "./EquipeAgendamento";
 import ClienteInfoModal from "./ClienteInfoModal";
 import { useFortinho } from "@/components/fortinho/FortinhoProvider";
 
@@ -2803,6 +2804,7 @@ export default function AgendaPage() {
                           </button>
                         )}
 
+                        <EquipeAgendamento id={ag.id} paciente={ag.paciente} />
                         {/* Editar */}
                         <button
                           onClick={() => { setAgendamentoEditando(ag); setSlotSelecionado(null); setModalAberto(true); }}

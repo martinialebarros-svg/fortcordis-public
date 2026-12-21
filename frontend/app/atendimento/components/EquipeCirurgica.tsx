@@ -119,7 +119,7 @@ function Seletor({ campo, clinica, equipe, alterar }: Props & { campo: Papel }) 
 export default function EquipeCirurgica(props: Props) {
   return <section className="space-y-3 rounded-xl border bg-white p-4">
     <h3 className="font-semibold">Equipe cirúrgica (opcional)</h3>
-    <p className="text-sm text-slate-600">A seleção é salva com o atendimento. Nenhum laudo será enviado aqui.</p>
+    <p className="text-sm text-slate-600">A equipe vale só para este agendamento. Salvar não envia laudos nem altera outros agendamentos.</p>
     <div className="grid gap-4 md:grid-cols-2">
       <Seletor {...props} campo="cirurgiao_id"/>
       <Seletor {...props} campo="anestesista_id"/>

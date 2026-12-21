@@ -92,7 +92,8 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         self.db.refresh(item)
         return item
 
-    def test_equipe_por_atendimento(self):
+    def test_equipe_por_agendamento_do_mesmo_paciente(self):
+        from app.api.v1.endpoints.agenda.equipe import EquipeAgendamento, obter_equipe, salvar_equipe
         from app.models.portal_partner import PortalPartnerProfile
 
         PortalPartnerProfile.__table__.create(self.engine)
@@ -105,28 +106,28 @@ class AtendimentoClinicalLifecycleTest(unittest.TestCase):
         ])
         self.db.commit()
         args = dict(db=self.db, current_user=self.user)
-        with patch.object(atendimento, "_montar_detalhe_atendimento",
-                          side_effect=lambda db, item: item.id):
-            registro = atendimento.criar_atendimento(
-                AtendimentoCreatePayload(paciente_id=paciente.id, cirurgiao_id=1,
-                                         anestesista_id=2, triagem=TriagemPayload()), **args)
-            self.db.expire_all()
-            item = self.db.get(AtendimentoClinico, registro)
-            self.assertEqual((item.cirurgiao_id, item.anestesista_id), (1, 2))
-            atendimento.atualizar_atendimento(
-                registro, AtendimentoUpdatePayload(cirurgiao_id=None), **args)
-            self.db.refresh(item)
-            self.assertEqual((item.cirurgiao_id, item.anestesista_id), (None, 2))
-            outro_id = atendimento.criar_atendimento(
-                AtendimentoCreatePayload(paciente_id=paciente.id, triagem=TriagemPayload()), **args)
-            outro = self.db.get(AtendimentoClinico, outro_id)
-            self.assertNotEqual(registro, outro_id)
-            self.assertEqual((outro.cirurgiao_id, outro.anestesista_id), (None, None))
-            for invalido in (3, 4, 999):
-                with self.assertRaises(HTTPException) as erro:
-                    atendimento.atualizar_atendimento(
-                        registro, AtendimentoUpdatePayload(anestesista_id=invalido), **args)
-                self.assertEqual(erro.exception.status_code, 422)
+        for ident in (10, 11):
+            self.db.add(Agendamento(id=ident, paciente_id=paciente.id, inicio=datetime(2026, 8, ident)))
+        self.db.commit()
+        def salvar(ident, cirurgiao, anestesista, versao):
+            payload = EquipeAgendamento(cirurgiao_id=cirurgiao, anestesista_id=anestesista, versao=versao)
+            return salvar_equipe(ident, payload, **args)
+        salvar(10, 1, 2, 0)
+        self.assertIsNone(obter_equipe(11, **args)["cirurgiao_id"])
+        salvar(11, 2, 1, 0)
+        self.assertEqual(obter_equipe(10, **args)["cirurgiao_id"], 1)
+        self.assertEqual(obter_equipe(10, **args)["anestesista_id"], 2)
+        with self.assertRaises(HTTPException) as erro:
+            salvar(10, 2, 1, 0)
+        self.assertEqual(erro.exception.status_code, 409)
+        salvar(10, None, 2, 1)
+        self.assertIsNone(obter_equipe(10, **args)["cirurgiao_id"])
+        self.assertEqual(obter_equipe(11, **args)["cirurgiao_id"], 2)
+        for invalido in (3, 4, 999):
+            with self.assertRaises(HTTPException) as erro:
+                salvar(10, None, invalido, 2)
+            self.assertEqual(erro.exception.status_code, 422)
+        self.assertEqual(obter_equipe(10, **args)["anestesista_id"], 2)
 
     def test_criacao_vazia_como_concluida_exige_confirmacao_antes_de_gravar(self) -> None:
         with self.assertRaises(HTTPException) as ctx:

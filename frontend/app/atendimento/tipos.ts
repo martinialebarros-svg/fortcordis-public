@@ -506,8 +506,6 @@ export type AtendimentoForm = {
   paciente_id: string;
   especie: string;
   clinica_id: string;
-  cirurgiao_id?: number | null;
-  anestesista_id?: number | null;
   agendamento_id: string;
   data_atendimento: string;
   status: string;

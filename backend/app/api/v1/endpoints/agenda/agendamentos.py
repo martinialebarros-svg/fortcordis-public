@@ -362,6 +362,12 @@ def atualizar_agendamento(
     for field, value in update_data.items():
         setattr(db_agendamento, field, value)
 
+    if dados_anteriores["paciente_id"] and db_agendamento.paciente_id != dados_anteriores["paciente_id"]:
+        # A substituição do animal não deve compartilhar a equipe do anterior.
+        db_agendamento.cirurgiao_id = None
+        db_agendamento.anestesista_id = None
+        db_agendamento.equipe_versao = (db_agendamento.equipe_versao or 0) + 1
+
     if "inicio" in update_data:
         db_agendamento.inicio = horarios._coerce_datetime(db_agendamento.inicio)
         # A validacao de slot usa data/hora para compatibilidade com registros

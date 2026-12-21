@@ -16,7 +16,6 @@ from app.models.paciente import Paciente
 from app.models.user import User
 from app.schemas.atendimento import AtendimentoCreatePayload, AtendimentoUpdatePayload
 
-from app.services.equipe_cirurgica import validar_equipe
 
 from . import conclusao, datas
 from . import prescricoes as regras_prescricao
@@ -94,10 +93,7 @@ def criar_atendimento(
     tutor_id = _resolver_tutor_paciente(db, payload.paciente_id)
     especie = _resolver_especie_paciente(db, payload.paciente_id)
 
-    validar_equipe(db, payload.cirurgiao_id, payload.anestesista_id)
     atendimento = AtendimentoClinico(
-        cirurgiao_id=payload.cirurgiao_id,
-        anestesista_id=payload.anestesista_id,
         paciente_id=payload.paciente_id,
         tutor_id=tutor_id,
         clinica_id=clinica_id,
@@ -400,14 +396,6 @@ def atualizar_atendimento(
         atendimento.paciente_id = data["paciente_id"]
         atendimento.tutor_id = _resolver_tutor_paciente(db, atendimento.paciente_id)
         atendimento.especie = _resolver_especie_paciente(db, atendimento.paciente_id)
-
-    alteracoes_equipe = {
-        campo: data[campo] for campo in ("cirurgiao_id", "anestesista_id")
-        if campo in data and data[campo] != getattr(atendimento, campo)
-    }
-    validar_equipe(db, *alteracoes_equipe.values())
-    for campo, valor in alteracoes_equipe.items():
-        setattr(atendimento, campo, valor)
 
     if "clinica_id" in data:
         atendimento.clinica_id = clinica_destino

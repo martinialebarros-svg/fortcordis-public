@@ -14,6 +14,7 @@ import type {
 import type { DateClickArg, EventResizeDoneArg } from "@fullcalendar/interaction";
 import { CalendarDays, ChevronDown, Download, FileText, List, MapPin, RefreshCw, Stethoscope, TimerReset, Trash2, Wallet, X } from "lucide-react";
 
+import EquipeAgendamento from "../EquipeAgendamento";
 import DashboardLayout from "../../layout-dashboard";
 import api from "@/lib/axios";
 import { useFortinho } from "@/components/fortinho/FortinhoProvider";
@@ -2684,6 +2685,7 @@ export default function AgendaFullCalendarPage() {
                   >
                     Editar Agendamento
                   </button>
+                  <EquipeAgendamento key={selecionado.id} id={Number(selecionado.id)} paciente={selecionado.paciente} />
 
                   <button
                     onClick={abrirAtendimentoSelecionado}
