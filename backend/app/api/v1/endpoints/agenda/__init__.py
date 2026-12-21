@@ -88,6 +88,7 @@ from app.services.push_notifications import send_agenda_push_notification
 
 from . import (
     agendamentos,
+    equipe,
     auditoria,
     conflitos,
     destinos,
@@ -325,6 +326,8 @@ _ORIGENS = {
     "atualizar_agendamento": agendamentos,
     "atualizar_status": transicoes,
     "criar_agendamento": agendamentos,
+    "obter_equipe": equipe,
+    "salvar_equipe": equipe,
     "datetime": horarios,
     "deletar_agendamento": agendamentos,
     "estimar_deslocamento": primeira_saida,

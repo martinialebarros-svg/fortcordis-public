@@ -19,9 +19,6 @@ from . import (
 
 router = APIRouter()
 
-router.add_api_route("/{agendamento_id}/equipe", equipe.obter_equipe, methods=["GET"])
-router.add_api_route("/{agendamento_id}/equipe", equipe.salvar_equipe, methods=["PUT"])
-
 router.add_api_route(
     "",
     consultas.listar_agendamentos,
@@ -98,3 +95,5 @@ router.add_api_route(
     methods=["POST"],
 )
 router.add_api_route("/{agendamento_id}", agendamentos.deletar_agendamento, methods=["DELETE"])
+router.add_api_route("/{agendamento_id}/equipe", equipe.obter_equipe, methods=["GET"])
+router.add_api_route("/{agendamento_id}/equipe", equipe.salvar_equipe, methods=["PUT"])
