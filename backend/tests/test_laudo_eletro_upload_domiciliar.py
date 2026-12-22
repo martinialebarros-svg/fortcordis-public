@@ -101,6 +101,7 @@ class LaudoEletroUploadDomiciliarTest(unittest.TestCase):
         detalhe = laudos.obter_laudo(laudo.id, self.db, self.user)
         self.assertTrue(detalhe["atendimento_domiciliar"])
         self.assertEqual(detalhe["origem_atendimento"], "domiciliar")
+        self.assertIsNone(detalhe["agendamento_id"])
 
     def test_upload_herda_domiciliar_do_agendamento_sem_parceiro(self):
         agendamento = Agendamento(
@@ -116,6 +117,9 @@ class LaudoEletroUploadDomiciliarTest(unittest.TestCase):
         self.assertEqual(laudo.agendamento_id, agendamento.id)
         self.assertEqual(laudo.origem_atendimento, "domiciliar")
         self.assertTrue(response["atendimento_domiciliar"])
+        detalhe = laudos.obter_laudo(laudo.id, self.db, self.user)
+        self.assertEqual(detalhe["agendamento_id"], agendamento.id)
+        self.assertTrue(detalhe["atendimento_domiciliar"])
         items = laudos.listar_laudos(db=self.db, current_user=self.user)["items"]
         self.assertTrue(items[0]["atendimento_domiciliar"])
 

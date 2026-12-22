@@ -93,7 +93,8 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                             data_laudo=report_date, descricao=description, diagnostico="Teste sintetico.",
                             observacoes="", anexos=None, tipo="ecocardiograma", titulo="QA sintetico",
                             status="Rascunho", created_at=None, updated_at=None,
-                            veterinario_parceiro_id=None, whatsapp_envios=None)
+                            veterinario_parceiro_id=None, whatsapp_envios=None,
+                            agendamento_id=None, origem_atendimento=None)
                         before = deepcopy((vars(patient), vars(laudo)))
                         rows = {Laudo: laudo, Paciente: patient}
                         database = MagicMock()
@@ -116,6 +117,9 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                             if entrypoint == "saved_report":
                                 saved = obter_laudo(91, db=database, current_user=user)
                                 self.assertEqual(saved["paciente"]["idade"], expected)
+                                self.assertIsNone(saved["agendamento_id"])
+                                self.assertIsNone(saved["origem_atendimento"])
+                                self.assertFalse(saved["atendimento_domiciliar"])
                                 renderer.assert_not_called()
                             else:
                                 if entrypoint == "endpoint":
@@ -134,6 +138,8 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                             if entrypoint == "saved_report":
                                 saved_other = obter_laudo(91, db=database, current_user=user)
                                 self.assertEqual(saved_other["paciente"]["idade"], expected)
+                                self.assertIsNone(saved_other["agendamento_id"])
+                                self.assertFalse(saved_other["atendimento_domiciliar"])
                             else:
                                 with patch("app.utils.pdf_laudo.gerar_pdf_laudo_pressao", return_value=b"synthetic-other-modality") as other_renderer:
                                     render_laudo_pdf(database, 91, user)
@@ -149,6 +155,45 @@ class PdfLaudoLowWeightTest(unittest.TestCase):
                         self.assertEqual((vars(patient), vars(laudo)), before)
                         database.add.assert_not_called()
                         database.commit.assert_not_called()
+
+    def test_obter_laudo_serializes_missing_agendamento_id_as_null(self):
+        from app.models.laudo import Laudo
+        from app.models.paciente import Paciente
+        from app.api.v1.endpoints.laudos import obter_laudo
+
+        patient = SimpleNamespace(id=8, nome="QA IDADE HISTORICA", especie="Canina",
+                                  peso_kg=2.25, tutor_id=None, nascimento="2018-01-15",
+                                  observacoes="", raca="SRD", sexo="Macho")
+        description = "## Medidas Ecocardiograficas\n" + "\n".join(
+            f"- {key}: {value}" for key, value in MEASUREMENTS.items()) + QUALITATIVE_DESCRIPTION
+        laudo = SimpleNamespace(id=91, paciente_id=8, clinic_id=None,
+                                medico_solicitante="Clinica sintetica", data_exame=date(2020, 1, 15),
+                                data_laudo=None, descricao=description, diagnostico="Teste sintetico.",
+                                observacoes="", anexos=None, tipo="ecocardiograma", titulo="QA sintetico",
+                                status="Rascunho", created_at=None, updated_at=None,
+                                veterinario_parceiro_id=None, whatsapp_envios=None)
+        rows = {Laudo: laudo, Paciente: patient}
+        database = MagicMock()
+
+        def query_for(model):
+            query = MagicMock()
+            query.filter.return_value = query
+            query.order_by.return_value = query
+            query.first.return_value = rows.get(model)
+            query.all.return_value = []
+            return query
+
+        database.query.side_effect = query_for
+        with patch("app.api.v1.endpoints.laudos.load_echo_editor_source", return_value=SimpleNamespace(
+                laudo=laudo, paciente=patient, tutor=None, imagens=[], revision="echo-v1:" + "0" * 64)), \
+             patch("app.api.v1.endpoints.laudos._serialize_portal_release_state", return_value={}):
+            saved = obter_laudo(91, db=database, current_user=SimpleNamespace(id=1, nome="QA VETERINARIO"))
+        self.assertIsNone(saved["agendamento_id"])
+        self.assertIsNone(saved["origem_atendimento"])
+        self.assertFalse(saved["atendimento_domiciliar"])
+        self.assertEqual(saved["paciente"]["idade"], "2a")
+        database.add.assert_not_called()
+        database.commit.assert_not_called()
 
     def test_real_pdf_loader_keeps_the_same_precise_weight_for_reference_and_renderer(self):
         from app.models.laudo import Laudo

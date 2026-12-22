@@ -3253,7 +3253,7 @@ def obter_laudo(
         },
         "clinica": clinica_nome or "",
         "clinic_id": laudo.clinic_id,
-        "agendamento_id": laudo.agendamento_id,
+        "agendamento_id": getattr(laudo, "agendamento_id", None),
         "origem_atendimento": getattr(laudo, "origem_atendimento", None),
         "atendimento_domiciliar": atendimento_domiciliar,
         "veterinario_parceiro_id": laudo.veterinario_parceiro_id,
