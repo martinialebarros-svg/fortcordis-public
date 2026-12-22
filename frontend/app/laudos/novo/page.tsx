@@ -380,6 +380,7 @@ export default function NovoLaudoPage() {
   const [clinicas, setClinicas] = useState<Clinica[]>([]);
   const [veterinario, setVeterinario] = useState("");
   const [agendamentoVinculadoId, setAgendamentoVinculadoId] = useState<number | null>(null);
+  const [atendimentoDomiciliar, setAtendimentoDomiciliar] = useState(false);
   
   // Mensagem de sucesso
   const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
@@ -780,6 +781,9 @@ export default function NovoLaudoPage() {
       if (agendamento.clinica_id) {
         setClinicaId(String(agendamento.clinica_id));
       }
+      if (String(agendamento.origem_atendimento || "").toLowerCase() === "domiciliar") {
+        setAtendimentoDomiciliar(true);
+      }
       if (agendamento.clinica) {
         setClinicaNome(agendamento.clinica);
       }
@@ -953,6 +957,7 @@ export default function NovoLaudoPage() {
       qualitativa: qualitativaPayload,
       conteudo: conteudoPayload,
       agendamento_id: agendamentoVinculadoId,
+      origem_atendimento: atendimentoDomiciliar ? "domiciliar" : undefined,
       clinica: clinicaPayload,
       veterinario: { nome: veterinario },
       data_exame: paciente.data_exame,
@@ -1171,6 +1176,7 @@ export default function NovoLaudoPage() {
               qualitativa,
               conteudo,
               agendamento_id: agendamentoVinculadoId,
+              origem_atendimento: atendimentoDomiciliar ? "domiciliar" : undefined,
               clinica: clinicaId
                 ? { id: parseInt(clinicaId), nome: clinicaNome }
                 : clinicaNome,
@@ -1859,6 +1865,22 @@ export default function NovoLaudoPage() {
                           />
                         </div>
                       </div>
+                      <label className="mt-4 flex items-start gap-3 rounded-lg border border-teal-200 bg-teal-50/60 px-3 py-3">
+                        <input
+                          type="checkbox"
+                          checked={atendimentoDomiciliar}
+                          onChange={(event) => setAtendimentoDomiciliar(event.target.checked)}
+                          className="mt-1 h-4 w-4 accent-teal-700"
+                        />
+                        <span>
+                          <span className="block text-sm font-medium text-gray-900">
+                            Atendimento domiciliar (enviar direto ao tutor)
+                          </span>
+                          <span className="mt-1 block text-xs text-gray-600">
+                            Marque para visitas domiciliares. O PDF poderá ser enviado ao WhatsApp do tutor sem clínica ou veterinário parceiro.
+                          </span>
+                        </span>
+                      </label>
                     </div>
                   </div>
                 )}
