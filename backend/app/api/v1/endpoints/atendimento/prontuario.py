@@ -16,6 +16,7 @@ from app.models.paciente import Paciente
 from app.models.user import User
 from app.schemas.atendimento import AtendimentoCreatePayload, AtendimentoUpdatePayload
 
+
 from . import conclusao, datas
 from . import prescricoes as regras_prescricao
 from .datas import ATENDIMENTO_LOCAL_TZ

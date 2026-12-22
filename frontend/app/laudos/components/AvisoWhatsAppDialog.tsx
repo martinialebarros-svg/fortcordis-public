@@ -1,16 +1,30 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, Loader2, MessageCircle, X } from "lucide-react";
 
+import api from "@/lib/axios";
 import { formatOperationalDate } from "@/lib/calendar-date";
 import {
+  chaveDestinoVeterinario,
   getDestinosSelecionaveis,
   getSelecaoInicialAviso,
   type LaudoAvisoWhatsApp,
 } from "@/lib/laudo-whatsapp-aviso";
 
+interface Membro {
+  partner_id: number;
+  nome: string;
+  crmv?: string | null;
+  papeis: string[];
+  chave: string;
+  liberado: boolean;
+  tem_whatsapp: boolean;
+  anterior?: boolean;
+}
+
 interface AvisoWhatsAppDialogProps {
+  laudoId: number;
   laudo: LaudoAvisoWhatsApp;
   enviando?: boolean;
   onCancelar: () => void;
@@ -26,12 +40,49 @@ interface AvisoWhatsAppDialogProps {
  */
 export default function AvisoWhatsAppDialog({
   laudo,
+  laudoId,
   enviando = false,
   onCancelar,
   onEnviar,
 }: AvisoWhatsAppDialogProps) {
   const destinos = useMemo(() => getDestinosSelecionaveis(laudo), [laudo]);
   const [selecionados, setSelecionados] = useState<string[]>(() => getSelecaoInicialAviso(destinos));
+
+  const [equipe, setEquipe] = useState<Membro[]>([]);
+  const [erro, setErro] = useState("");
+  const [carregando, setCarregando] = useState(true);
+  const [revogando, setRevogando] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get<Membro[]>(`/laudos/${laudoId}/portal/equipe`, { signal })
+      .then(({ data }) => { if (!signal.aborted) setEquipe(data); })
+      .catch(() => { if (!signal.aborted) setErro("Não foi possível consultar a equipe. Reabra para tentar novamente."); })
+      .finally(() => { if (!signal.aborted) setCarregando(false); });
+    return () => controller.abort();
+  }, [laudoId]);
+
+  async function revogar(vet: Membro) {
+    if (!window.confirm(`Revogar o acesso de ${vet.nome} a este laudo?`)) return;
+    setRevogando(true);
+    try {
+      await api.post(`/laudos/${laudoId}/portal/veterinarios/${vet.partner_id}/revogar`);
+      setSelecionados(ids => ids.filter(id => id !== vet.chave));
+      setEquipe(lista => lista.filter(m => m !== vet || !m.anterior)
+        .map(m => m === vet ? { ...m, liberado: false, chave: m.chave.replace(/:avisar$/, ":liberar") } : m));
+      setErro("");
+    } catch {
+      setErro("Não foi possível revogar o acesso. Reabra para verificar.");
+    } finally {
+      setRevogando(false);
+    }
+  }
+
+  const adicionais = equipe.filter(vet =>
+    !destinos.some(d => d.id === chaveDestinoVeterinario(vet.partner_id))
+  );
+  const liberar = adicionais.some(vet => !vet.liberado && selecionados.includes(vet.chave));
+  enviando = enviando || revogando;
 
   const alternar = (id: string) => {
     setSelecionados((atual) =>
@@ -68,13 +119,14 @@ export default function AvisoWhatsAppDialog({
           </button>
         </div>
 
-        <div className="fc-appointment-submodal-body space-y-3 px-5 py-4">
+        <div className="fc-appointment-submodal-body max-h-[60vh] overflow-y-auto space-y-3 px-5 py-4">
           <p className="text-sm text-gray-600">
-            Quem recebe o aviso de laudo disponível? Já marcamos quem ainda não foi avisado.
+            Quem recebe o aviso de laudo disponível? Confira os destinatários marcados antes de enviar.
           </p>
           <ul className="space-y-2">
             {destinos.map((destino) => {
               const ultimo = destino.ultimoEnvio;
+              const membro = equipe.find(v => chaveDestinoVeterinario(v.partner_id) === destino.id);
               const jaEnviado = ultimo?.status === "enviado";
               return (
                 <li key={destino.id}>
@@ -89,7 +141,7 @@ export default function AvisoWhatsAppDialog({
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium text-gray-900">{destino.nome}</span>
                       <span className="block text-xs text-gray-500">
-                        {destino.tipo === "clinica" ? "Clínica parceira" : "Veterinário parceiro"}
+                        {destino.tipo === "clinica" ? "Clínica parceira" : membro?.papeis.join(" e ") || "Veterinário parceiro"}
                       </span>
                       {jaEnviado && (
                         <span className="mt-1 flex items-center gap-1 text-xs text-teal-700">
@@ -112,6 +164,33 @@ export default function AvisoWhatsAppDialog({
               );
             })}
           </ul>
+          {carregando && <p className="text-sm">Consultando equipe…</p>}
+          {erro && <p role="alert" className="text-sm text-red-700">{erro}</p>}
+          {adicionais.length > 0 && <fieldset className="space-y-2">
+            <legend className="font-semibold">Equipe cirúrgica</legend>
+            <p className="text-xs">Marcar um profissional sem acesso também libera este laudo no portal. O acesso permanece mesmo se o aviso falhar.</p>
+            {adicionais.map(vet => {
+              const status = laudo.whatsapp_envios?.[chaveDestinoVeterinario(vet.partner_id)]?.status;
+              return <div key={vet.chave} className="rounded-lg border p-3 text-sm">
+                <label className="flex items-start gap-3">
+                  {!vet.anterior && <input type="checkbox" className="mt-1"
+                    checked={selecionados.includes(vet.chave)}
+                    disabled={enviando || !vet.tem_whatsapp}
+                    onChange={() => alternar(vet.chave)} />}
+                  <span>{vet.nome}{vet.crmv && " · " + vet.crmv}
+                    <span className="block text-xs">{vet.anterior ? "Equipe anterior" : vet.papeis.join(" e ")}
+                      {vet.liberado ? " · Com acesso" : " · Sem acesso"}
+                      {!vet.tem_whatsapp && !vet.anterior && " · Sem WhatsApp"}
+                      {status === "enviado" && " · Já avisado"}
+                      {status === "falhou" && " · Aviso falhou"}
+                    </span>
+                  </span>
+                </label>
+                {vet.liberado && <button type="button" disabled={enviando}
+                  className="mt-1 text-xs text-red-700" onClick={() => revogar(vet)}>Revogar acesso</button>}
+              </div>;
+            })}
+          </fieldset>}
         </div>
 
         <div className="fc-appointment-submodal-footer flex items-center justify-end gap-3 px-5 py-4">
@@ -126,11 +205,11 @@ export default function AvisoWhatsAppDialog({
           <button
             type="button"
             onClick={() => onEnviar(selecionados)}
-            disabled={enviando || selecionados.length === 0}
+            disabled={carregando || enviando || selecionados.length === 0}
             className="fc-appointment-button-primary flex items-center gap-2"
           >
             {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
-            {enviando ? "Enviando..." : `Enviar (${selecionados.length})`}
+            {enviando ? "Enviando..." : `${liberar ? "Liberar e enviar" : "Enviar"} (${selecionados.length})`}
           </button>
         </div>
       </div>

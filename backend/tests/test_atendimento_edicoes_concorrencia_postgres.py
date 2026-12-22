@@ -22,6 +22,7 @@ os.environ.setdefault("SECRET_KEY", "atendimento-history-concurrency-test-secret
 
 from app.api.v1.endpoints import atendimento as api
 from app.models.agendamento import Agendamento
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import (
     AtendimentoClinico, DocumentoAtendimento, PrescricaoClinica, PrescricaoItem, PrescricaoItemAjuste,
 )
@@ -50,7 +51,7 @@ def test_edicoes_concorrentes_encadeiam_historico_sem_reabrir_nem_alterar_os(alv
     try:
         for table in (
             Tutor.__table__, Paciente.__table__, Clinica.__table__, Agendamento.__table__,
-            AtendimentoClinico.__table__, OrdemServico.__table__, AuditoriaEvento.__table__,
+            PortalPartnerProfile.__table__, AtendimentoClinico.__table__, OrdemServico.__table__, AuditoriaEvento.__table__,
             DocumentoAtendimento.__table__, PrescricaoClinica.__table__, PrescricaoItem.__table__,
             PrescricaoItemAjuste.__table__,
         ):

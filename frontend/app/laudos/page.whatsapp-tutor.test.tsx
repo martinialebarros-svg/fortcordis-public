@@ -75,5 +75,12 @@ describe("feedback persistente do WhatsApp ao tutor", () => {
     render(<LaudosPage />);
     expect(await screen.findByText("WhatsApp enviado")).toBeInTheDocument();
     expect(screen.queryByText("WhatsApp tutor enviado")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ao tutor pelo WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it("mostra o botao de envio ao tutor para laudo domiciliar avulso", async () => {
+    carregar([{ ...laudo, tipo: "eletrocardiograma", atendimento_domiciliar: true }]);
+    render(<LaudosPage />);
+    expect(await screen.findByRole("button", { name: /Enviar PDF do laudo de Paciente teste ao tutor pelo WhatsApp/ })).toBeInTheDocument();
   });
 });

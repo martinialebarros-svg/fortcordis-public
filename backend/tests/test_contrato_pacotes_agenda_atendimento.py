@@ -32,6 +32,8 @@ ROTAS_AGENDA = [
     ("PATCH", "/{agendamento_id}/status"),
     ("POST", "/{agendamento_id}/reabilitar-reserva"),
     ("DELETE", "/{agendamento_id}"),
+    ("GET", "/{agendamento_id}/equipe"),
+    ("PUT", "/{agendamento_id}/equipe"),
 ]
 
 ROTAS_ATENDIMENTO = [

@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
+import EquipeAgendamento from "../agenda/EquipeAgendamento";
 import api from "@/lib/axios";
 import type { AssistenteCampoRevisado } from "@/lib/atendimento-assistente-ia";
 import { buildAtendimentoDocumentRevision } from "@/lib/atendimento-whatsapp";
@@ -42,7 +43,6 @@ import {
 } from "@/lib/catalogo-exames";
 import { extrairIdadePaciente, normalizarSexoPaciente } from "@/lib/paciente";
 import {
-  ATENDIMENTOS_LIST_LIMIT,
   PRESCRICAO_PRESETS_STORAGE_KEY,
   formatarCepVisual,
   formatarCpfVisual,
@@ -118,6 +118,11 @@ import { useDocumentosClinicosAtendimento } from "./hooks/useDocumentosClinicosA
 import { useFrasesClinicasAtendimento } from "./hooks/useFrasesClinicasAtendimento";
 import { useBibliotecaMedicamentosAtendimento } from "./hooks/useBibliotecaMedicamentosAtendimento";
 import { useAdendosAtendimento } from "./hooks/useAdendosAtendimento";
+import { useReceitasAtendimento } from "./hooks/useReceitasAtendimento";
+import { useItensPrescricaoAtendimento } from "./hooks/useItensPrescricaoAtendimento";
+import { useExamesFormularioAtendimento } from "./hooks/useExamesFormularioAtendimento";
+import { useListaAtendimentos } from "./hooks/useListaAtendimentos";
+import { usePresetsPrescricaoAtendimento } from "./hooks/usePresetsPrescricaoAtendimento";
 import {
   ADENDO_TIPO_OPCOES,
   ATENDIMENTO_ATTACHMENT_ACCEPT,
@@ -261,16 +266,33 @@ export default function AtendimentoPage() {
   const [autosaveState, setAutosaveState] = useState<"idle" | "local" | "dirty" | "saving" | "saved" | "error">("idle");
   const [autosaveAt, setAutosaveAt] = useState("");
 
-  const [receitas, setReceitas] = useState<ReceitaResumo[]>([]);
-  const [criandoReceita, setCriandoReceita] = useState(false);
-  const [selecionandoReceita, setSelecionandoReceita] = useState(false);
-  const trocaReceitaEmVooRef = useRef(false);
   const [historicoEdicoesRevision, setHistoricoEdicoesRevision] = useState(0);
   const [copiasLocaisParaRevisar, setCopiasLocaisParaRevisar] = useState<AtendimentoBackup[]>([]);
   const backupLocalEscritoRef = useRef<Record<number, string | null>>({});
   const backupWriterIdRef = useRef("");
-  const [lista, setLista] = useState<AtendimentoResumo[]>([]);
-  const [clinicaFiltroAplicado, setClinicaFiltroAplicado] = useState("");
+  const {
+    lista,
+    clinicaFiltroAplicado,
+    busca,
+    setBusca,
+    statusFiltro,
+    setStatusFiltro,
+    clinicaFiltro,
+    setClinicaFiltro,
+    dataInicioFiltro,
+    setDataInicioFiltro,
+    dataFimFiltro,
+    setDataFimFiltro,
+    documentacaoIncompletaFiltro,
+    setDocumentacaoIncompletaFiltro,
+    paginaLista,
+    totalLista,
+    carregarLista,
+    filtered,
+    totalPaginasLista,
+    aplicarFiltrosLista,
+    limparFiltrosLista,
+  } = useListaAtendimentos({ setErro });
   const [pacientes, setPacientes] = useState<PacienteResumo[]>([]);
   const [clinicas, setClinicas] = useState<ClinicaResumo[]>([]);
   // Chamado cedo porque medFiltrados, a busca rapida da receita e os calculos
@@ -334,16 +356,9 @@ export default function AtendimentoPage() {
     setSucesso,
   });
 
-  const [busca, setBusca] = useState("");
-  const [statusFiltro, setStatusFiltro] = useState("");
-  const [clinicaFiltro, setClinicaFiltro] = useState("");
-  const [dataInicioFiltro, setDataInicioFiltro] = useState("");
-  const [dataFimFiltro, setDataFimFiltro] = useState("");
-  const [documentacaoIncompletaFiltro, setDocumentacaoIncompletaFiltro] = useState(false);
-  const [paginaLista, setPaginaLista] = useState(1);
-  const [totalLista, setTotalLista] = useState(0);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [form, setForm] = useState<AtendimentoForm>(emptyForm());
+  const setField = (name: keyof AtendimentoForm, value: any) => setForm((prev) => ({ ...prev, [name]: value }));
   const [pacienteBusca, setPacienteBusca] = useState("");
   const [exameBusca, setExameBusca] = useState("");
   const [exameFiltroRapido, setExameFiltroRapido] = useState<ExameFiltroRapido>("todos");
@@ -361,9 +376,6 @@ export default function AtendimentoPage() {
   const [painelFormItens, setPainelFormItens] = useState<number[]>([]);
   const [painelFormSearch, setPainelFormSearch] = useState("");
   const [painelFormErro, setPainelFormErro] = useState("");
-  const [prescriptionPresets, setPrescriptionPresets] = useState<PrescricaoPreset[]>([]);
-  const [nomeNovoPresetPrescricao, setNomeNovoPresetPrescricao] = useState("");
-  const [presetPrescricaoEmEdicaoId, setPresetPrescricaoEmEdicaoId] = useState<string | null>(null);
   const [novaRacaCadastro, setNovaRacaCadastro] = useState("");
   const [racasCustomPorEspecie, setRacasCustomPorEspecie] = useState<Record<string, string[]>>({});
   const [racasLoaded, setRacasLoaded] = useState(false);
@@ -391,6 +403,26 @@ export default function AtendimentoPage() {
   const [prescricaoValidationErrors, setPrescricaoValidationErrors] = useState<
     Record<number, Partial<Record<PrescricaoCampoObrigatorio, string>>>
   >({});
+  const {
+    prescriptionPresets,
+    setPrescriptionPresets,
+    nomeNovoPresetPrescricao,
+    setNomeNovoPresetPrescricao,
+    presetPrescricaoEmEdicaoId,
+    salvarPresetPrescricaoAtual,
+    aplicarPresetPrescricao,
+    editarPresetPrescricao,
+    cancelarEdicaoPresetPrescricao,
+    removerPresetPrescricao,
+  } = usePresetsPrescricaoAtendimento({
+    form,
+    setField,
+    medicamentos,
+    setPrescricaoValidationErrors,
+    setErro,
+    setSucesso,
+    setWorkspacePainel,
+  });
   const formRef = useRef(form);
   const autosaveTimerRef = useRef<number | null>(null);
   const erroPopupTimeoutRef = useRef<number | null>(null);
@@ -1148,70 +1180,6 @@ export default function AtendimentoPage() {
       }
     };
   }, [buscarPacientes, form.paciente_id, pacienteBusca]);
-
-  const carregarLista = async (
-    page: number = paginaLista,
-    filtrosOverride?: {
-      busca?: string;
-      status?: string;
-      clinicaId?: string;
-      dataInicio?: string;
-      dataFim?: string;
-      documentacaoIncompleta?: boolean;
-    }
-  ) => {
-    try {
-      const params = new URLSearchParams();
-      const safePage = Number.isFinite(page) && page > 0 ? page : 1;
-      const buscaAtual = filtrosOverride?.busca ?? busca;
-      const statusAtual = filtrosOverride?.status ?? statusFiltro;
-      const clinicaAtual = filtrosOverride?.clinicaId ?? clinicaFiltro;
-      const dataInicioAtual = filtrosOverride?.dataInicio ?? dataInicioFiltro;
-      const dataFimAtual = filtrosOverride?.dataFim ?? dataFimFiltro;
-      const documentacaoIncompletaAtual =
-        filtrosOverride?.documentacaoIncompleta ?? documentacaoIncompletaFiltro;
-      params.append("limit", String(ATENDIMENTOS_LIST_LIMIT));
-      params.append("skip", String((safePage - 1) * ATENDIMENTOS_LIST_LIMIT));
-      if (statusAtual) params.append("status", statusAtual);
-      if (buscaAtual.trim()) params.append("search", buscaAtual.trim());
-      if (clinicaAtual) params.append("clinica_id", clinicaAtual);
-      if (dataInicioAtual) params.append("data_inicio", `${dataInicioAtual}T00:00:00`);
-      if (dataFimAtual) params.append("data_fim", `${dataFimAtual}T23:59:59`);
-      if (documentacaoIncompletaAtual) params.append("documentacao_incompleta", "true");
-      const response = await api.get(`/atendimentos?${params.toString()}`);
-      setLista(response.data?.items || []);
-      setTotalLista(Number(response.data?.total || 0));
-      setPaginaLista(safePage);
-      setClinicaFiltroAplicado(clinicaAtual);
-    } catch (e: any) {
-      setErro(extractApiErrorMessageSync(e, "Erro ao listar atendimentos."));
-    }
-  };
-
-  const filtered = useMemo(() => lista, [lista]);
-  const totalPaginasLista = Math.max(1, Math.ceil(totalLista / ATENDIMENTOS_LIST_LIMIT));
-
-  const aplicarFiltrosLista = async () => {
-    await carregarLista(1);
-  };
-
-  const limparFiltrosLista = async () => {
-    const vazio = "";
-    setBusca(vazio);
-    setStatusFiltro(vazio);
-    setClinicaFiltro(vazio);
-    setDataInicioFiltro(vazio);
-    setDataFimFiltro(vazio);
-    setDocumentacaoIncompletaFiltro(false);
-    await carregarLista(1, {
-      busca: vazio,
-      status: vazio,
-      clinicaId: vazio,
-      dataInicio: vazio,
-      dataFim: vazio,
-      documentacaoIncompleta: false,
-    });
-  };
 
   const pacientesFuse = useMemo(
     () =>
@@ -2241,7 +2209,6 @@ export default function AtendimentoPage() {
     }
   };
 
-  const setField = (name: keyof AtendimentoForm, value: any) => setForm((prev) => ({ ...prev, [name]: value }));
 
   const selecionarPaciente = async (paciente: PacienteResumo) => {
     if (String(paciente.id) !== formRef.current.paciente_id && !(await confirmarSaidaAssistente())) return;
@@ -2440,138 +2407,30 @@ export default function AtendimentoPage() {
     });
   };
 
-  const updatePrescricaoItem = (index: number, updates: Partial<PrescricaoItem>) => {
-    setField(
-      "prescricao_itens",
-      form.prescricao_itens.map((item, itemIndex) => (itemIndex === index ? { ...item, ...updates } : item))
-    );
-  };
-
-  const aplicarCalculoNaDose = (index: number, calculo: PrescricaoCalculo) => {
-    const doseTexto = formatarDoseTextoCalculada(calculo);
-    if (!doseTexto) return;
-    updatePrescricaoItem(index, { dose: doseTexto });
-  };
-
-  const stripFormulaManipulada = (nome?: string | null) =>
-    (nome || "").replace(/\s+-\s*formula manipulada$/i, "").trim();
-
-  const aplicarSugestaoApresentacaoNaPrescricao = (
-    idx: number,
-    suggestion: ReturnType<typeof suggestMedicationPresentation>
-  ) => {
-    if (!suggestion) return;
-    const itemAtual = form.prescricao_itens[idx];
-    const medicamentoSelecionado = medicamentos.find((med) => med.id === itemAtual?.medicamento_id) || null;
-    const nomeBase =
-      stripFormulaManipulada(itemAtual?.medicamento_nome)
-      || medicamentoSelecionado?.nome
-      || itemAtual?.medicamento_nome
-      || "";
-
-    if (suggestion.requerManipulacao) {
-      updatePrescricaoItem(idx, {
-        medicamento_nome: nomeBase ? `${nomeBase} - formula manipulada` : itemAtual.medicamento_nome,
-        apresentacao_selecionada: "",
-      });
-      return;
-    }
-
-    updatePrescricaoItem(idx, {
-      medicamento_nome: nomeBase || itemAtual.medicamento_nome,
-      apresentacao_selecionada: suggestion.presentationLabel,
-      dose: suggestion.doseAplicada || itemAtual.dose,
-    });
-  };
-
-  const criarItemPrescricaoDoMedicamento = (
-    med: Medicamento,
-    options?: { nomePersonalizado?: string; manipulado?: boolean }
-  ): PrescricaoItem => {
-    const pesoReferencia = normalizePeso(form.triagem.peso);
-    const presentationSuggestion =
-      options?.manipulado || !pesoReferencia
-        ? null
-        : suggestMedicationPresentation(pesoReferencia, med);
-    const suggestedPresentation =
-      presentationSuggestion && !presentationSuggestion.requerManipulacao
-        ? presentationSuggestion.presentationLabel
-        : "";
-    const unidade = med.concentracao_mg_ml
-      ? "ml"
-      : med.concentracao_mg_comprimido
-        ? "comprimido"
-        : "mg";
-    const itemBase: PrescricaoItem = {
-      ...emptyPrescriptionItem(),
-      medicamento_id: med.id,
-      medicamento_nome: options?.nomePersonalizado || med.nome,
-      apresentacao_selecionada: suggestedPresentation,
-      frequencia: med.dose_intervalo_horas ? `a cada ${med.dose_intervalo_horas}h` : "",
-      duracao: med.duracao_padrao || "",
-      via: med.via_padrao || "Oral",
-      dose_mg_kg:
-        med.dose_max_mg_kg != null
-          ? String(med.dose_max_mg_kg)
-          : med.dose_min_mg_kg != null
-            ? String(med.dose_min_mg_kg)
-            : "",
-      peso_referencia_kg: pesoReferencia ? String(pesoReferencia) : "",
-      unidade_dose_calculo: unidade,
-      concentracao_personalizada:
-        unidade === "ml"
-          ? (med.concentracao_mg_ml != null ? String(med.concentracao_mg_ml) : "")
-          : unidade === "comprimido"
-            ? (med.concentracao_mg_comprimido != null ? String(med.concentracao_mg_comprimido) : "")
-            : "",
-    };
-    const calculo = calcularDosePrescricaoItem(itemBase, med, pesoReferencia);
-    const doseCalculada = formatarDoseTextoCalculada(calculo);
-    return {
-      ...itemBase,
-      dose:
-        presentationSuggestion && !presentationSuggestion.requerManipulacao && presentationSuggestion.doseAplicada
-          ? presentationSuggestion.doseAplicada
-          : (doseCalculada || itemBase.dose),
-    };
-  };
-
-  const adicionarMedicamentoNaPrescricao = (
-    med: Medicamento,
-    options?: { manipulado?: boolean }
-  ) => {
-    const nomeBase = stripFormulaManipulada(med.nome) || med.nome;
-    const novoItem = criarItemPrescricaoDoMedicamento(med, {
-      nomePersonalizado: options?.manipulado ? `${nomeBase} - formula manipulada` : med.nome,
-      manipulado: options?.manipulado,
-    });
-    const primeiroItemVazio =
-      form.prescricao_itens.length === 1 &&
-      isPrescriptionItemEmpty(form.prescricao_itens[0]);
-    setField(
-      "prescricao_itens",
-      primeiroItemVazio ? [novoItem] : [...form.prescricao_itens, novoItem]
-    );
-    setWorkspacePainel("prescricao");
-  };
-
-  const adicionarItemPrescricaoEmBranco = (options?: { manipulado?: boolean }) => {
-    const itemVazio = {
-      ...emptyPrescriptionItem(),
-      medicamento_nome: options?.manipulado ? "Formula manipulada" : "",
-    };
-    const itensAtuais = formRef.current.prescricao_itens;
-    const reutilizarItemInicial = itensAtuais.length === 1 && isPrescriptionItemEmpty(itensAtuais[0]);
-    focoItemManualRef.current = itemVazio._localId ?? null;
-    setField("prescricao_itens", reutilizarItemInicial ? [itemVazio] : [...itensAtuais, itemVazio]);
-    setPrescricaoEditorManualAberto(true);
-    setWorkspacePainel("prescricao");
-  };
-
-  const selecionarMedicamentoBuscaRapida = (med: Medicamento, manipulado = false) => {
-    adicionarMedicamentoNaPrescricao(med, manipulado ? { manipulado: true } : undefined);
-    setPrescricaoBuscaRapida("");
-  };
+  const {
+    updatePrescricaoItem,
+    aplicarCalculoNaDose,
+    aplicarSugestaoApresentacaoNaPrescricao,
+    adicionarMedicamentoNaPrescricao,
+    adicionarItemPrescricaoEmBranco,
+    selecionarMedicamentoBuscaRapida,
+    toggleFormulaManipuladaPrescricao,
+    aplicarMedicamentoNaPrescricao,
+    removerItemPrescricao,
+    moverItemPrescricao,
+    duplicarItemPrescricao,
+  } = useItensPrescricaoAtendimento({
+    form,
+    setField,
+    formRef,
+    medicamentos,
+    setWorkspacePainel,
+    focoItemManualRef,
+    setPrescricaoEditorManualAberto,
+    setPrescricaoBuscaRapida,
+    setMedicamentoBuscaPorItem,
+    setMedicamentoFocoPorItem,
+  });
 
   // Preview em tempo real do PDF da prescricao
   const gerarPreviewPdf = useCallback(async () => {
@@ -2641,80 +2500,6 @@ export default function AtendimentoPage() {
     abrirBibliotecasClinicas();
   };
 
-  const toggleFormulaManipuladaPrescricao = (idx: number) => {
-    const item = form.prescricao_itens[idx];
-    const nomeAtual = (item?.medicamento_nome || "").trim();
-    const medicamentoSelecionado = medicamentos.find((med) => med.id === item?.medicamento_id) || null;
-    const nomeBase =
-      stripFormulaManipulada(nomeAtual)
-      || medicamentoSelecionado?.nome
-      || nomeAtual;
-    const formulaAtiva = /formula manipulada/i.test(nomeAtual);
-    updatePrescricaoItem(idx, {
-      medicamento_nome: formulaAtiva ? nomeBase : `${nomeBase} - formula manipulada`,
-      apresentacao_selecionada: formulaAtiva ? item.apresentacao_selecionada : "",
-    });
-  };
-
-  const aplicarMedicamentoNaPrescricao = (idx: number, medId: number | null) => {
-    const med = medicamentos.find((item) => item.id === medId) || null;
-    const pesoReferencia = normalizePeso(form.triagem.peso);
-    const presentationSuggestion =
-      med && pesoReferencia && !(form.prescricao_itens[idx]?.medicamento_nome || "").toLowerCase().includes("formula manipulada")
-        ? suggestMedicationPresentation(pesoReferencia, med)
-        : null;
-    const suggestedPresentation =
-      presentationSuggestion && !presentationSuggestion.requerManipulacao
-        ? presentationSuggestion.presentationLabel
-        : "";
-    setField(
-      "prescricao_itens",
-      form.prescricao_itens.map((item, itemIndex) =>
-        itemIndex === idx
-          ? {
-              ...item,
-              dose:
-                item.medicamento_id !== medId
-                  ? (presentationSuggestion && !presentationSuggestion.requerManipulacao && presentationSuggestion.doseAplicada
-                    ? presentationSuggestion.doseAplicada
-                    : item.dose)
-                  : item.dose,
-              medicamento_id: medId,
-              medicamento_nome:
-                med
-                  ? (item.medicamento_nome || "").toLowerCase().includes("formula manipulada")
-                    ? `${med.nome} - formula manipulada`
-                    : med.nome
-                  : item.medicamento_nome,
-              apresentacao_selecionada:
-                (item.medicamento_nome || "").toLowerCase().includes("formula manipulada")
-                  ? ""
-                  : suggestedPresentation,
-              frequencia:
-                !item.frequencia && med?.dose_intervalo_horas
-                  ? `a cada ${med.dose_intervalo_horas}h`
-                  : item.frequencia,
-              duracao: !item.duracao && med?.duracao_padrao ? med.duracao_padrao : item.duracao,
-              via: (!item.via || item.via === "Oral") && med?.via_padrao ? med.via_padrao : item.via,
-              dose_mg_kg:
-                item.dose_mg_kg ||
-                (med?.dose_max_mg_kg != null ? String(med.dose_max_mg_kg) : med?.dose_min_mg_kg != null ? String(med.dose_min_mg_kg) : ""),
-              peso_referencia_kg: item.peso_referencia_kg || (form.triagem.peso ? String(form.triagem.peso) : ""),
-              unidade_dose_calculo: med?.concentracao_mg_ml
-                ? "ml"
-                : med?.concentracao_mg_comprimido
-                  ? "comprimido"
-                  : "mg",
-              concentracao_personalizada: med?.concentracao_mg_ml
-                ? String(med.concentracao_mg_ml)
-                : med?.concentracao_mg_comprimido
-                  ? String(med.concentracao_mg_comprimido)
-                  : item.concentracao_personalizada || "",
-            }
-          : item
-      )
-    );
-  };
 
   const buscarMedicamentoPorKeywords = (keywords: string[]) => {
     if (!keywords.length) return null;
@@ -2853,24 +2638,6 @@ export default function AtendimentoPage() {
     observacoes: item.observacoes_padrao || "",
     valor: item.valor_padrao || 0,
   });
-
-  const expandirApenasPrimeiroExame = (exames: ExameSolicitacao[]) => {
-    setExamesExpandidos(exames.length ? { [getExameStateKey(exames[0])]: true } : {});
-  };
-
-  const mergeExamesNoFormulario = (novosExames: ExameSolicitacao[]) => {
-    if (!novosExames.length) return;
-    const base = form.exames.length === 1 && !(form.exames[0].tipo_exame || "").trim() ? [] : form.exames;
-    setField("exames", [...base, ...novosExames]);
-    setExameFiltroRapido("todos");
-    setExamesExpandidos((prev) => {
-      const next = { ...prev };
-      novosExames.forEach((exame) => {
-        next[getExameStateKey(exame)] = true;
-      });
-      return next;
-    });
-  };
 
   const carregarCustomPaineis = async () => {
     try {
@@ -3115,185 +2882,6 @@ export default function AtendimentoPage() {
     setErro("");
   };
 
-  const salvarPresetPrescricaoAtual = () => {
-    const nome = nomeNovoPresetPrescricao.trim();
-    const itens = form.prescricao_itens
-      .filter((item) => item.medicamento_id || (item.medicamento_nome || "").trim())
-      .map((item) => ({
-        ...hydratePrescriptionItem(item),
-        id: undefined,
-        _localId: undefined,
-        historico_ajustes: [],
-      }));
-
-    if (!nome) {
-      setErro("Informe um nome para o preset de prescricao.");
-      return;
-    }
-    if (!itens.length) {
-      setErro("Adicione pelo menos um item na prescricao antes de salvar o preset.");
-      return;
-    }
-
-    const presetAnterior = presetPrescricaoEmEdicaoId
-      ? prescriptionPresets.find((item) => item.id === presetPrescricaoEmEdicaoId)
-      : null;
-    const preset: PrescricaoPreset = {
-      id: presetAnterior?.id || `prescription-preset-${Date.now()}`,
-      nome,
-      created_at: presetAnterior?.created_at || new Date().toISOString(),
-      orientacoes_gerais: form.prescricao_orientacoes || "",
-      retorno_dias: form.prescricao_retorno_dias || "",
-      itens,
-    };
-    const nomeNormalizado = normalizarTokenPrescricao(nome);
-    setPrescriptionPresets((prev) => [
-      preset,
-      ...prev.filter(
-        (item) => item.id !== preset.id && normalizarTokenPrescricao(item.nome) !== nomeNormalizado
-      ),
-    ]);
-    setPresetPrescricaoEmEdicaoId(null);
-    setNomeNovoPresetPrescricao("");
-    setSucesso(
-      presetAnterior
-        ? `Preset de prescricao "${nome}" atualizado.`
-        : `Preset de prescricao "${nome}" salvo.`
-    );
-    setErro("");
-  };
-
-  const aplicarPresetPrescricao = (preset: PrescricaoPreset) => {
-    const pesoReferencia = normalizePeso(form.triagem.peso);
-    const itensGerados = preset.itens.map((item) => {
-      const hydrated = hydratePrescriptionItem({ ...item, id: undefined, _localId: gerarItemLocalId(), historico_ajustes: [] });
-      if (hydrated.posologia_texto != null) return hydrated;
-      const med = hydrated.medicamento_id ? medicamentos.find((entry) => entry.id === hydrated.medicamento_id) || null : null;
-      const nextItem = {
-        ...hydrated,
-        peso_referencia_kg: pesoReferencia ? String(pesoReferencia) : hydrated.peso_referencia_kg,
-      };
-      if (pesoReferencia) {
-        const presentationSuggestion =
-          med && !(nextItem.medicamento_nome || "").toLowerCase().includes("formula manipulada")
-            ? suggestMedicationPresentation(pesoReferencia, med)
-            : null;
-        const calculo = calcularDosePrescricaoItem(nextItem, med, pesoReferencia);
-        const doseCalculada = formatarDoseTextoCalculada(calculo);
-        return {
-          ...nextItem,
-          apresentacao_selecionada:
-            presentationSuggestion && !presentationSuggestion.requerManipulacao
-              ? presentationSuggestion.presentationLabel
-              : nextItem.apresentacao_selecionada,
-          dose:
-            presentationSuggestion && !presentationSuggestion.requerManipulacao && presentationSuggestion.doseAplicada
-              ? presentationSuggestion.doseAplicada
-              : (doseCalculada || nextItem.dose),
-        };
-      }
-      return nextItem;
-    });
-
-    const itensAtuaisPreenchidos = form.prescricao_itens.filter((item) => !isPrescriptionItemEmpty(item));
-    const itensFinais = itensAtuaisPreenchidos.length === 0 ? itensGerados : [...itensAtuaisPreenchidos, ...itensGerados];
-
-    const orientacaoPreset = (preset.orientacoes_gerais || "").trim();
-    const orientacoesAtuais = (form.prescricao_orientacoes || "").trim();
-    const orientacoesFinais = orientacaoPreset
-      ? orientacoesAtuais
-        ? orientacoesAtuais.includes(orientacaoPreset)
-          ? orientacoesAtuais
-          : `${orientacoesAtuais}\n\n${orientacaoPreset}`
-        : orientacaoPreset
-      : orientacoesAtuais;
-
-    setField("prescricao_itens", itensFinais.length ? itensFinais : [emptyPrescriptionItem()]);
-    setField("prescricao_orientacoes", orientacoesFinais);
-    if (!form.prescricao_retorno_dias && preset.retorno_dias) {
-      setField("prescricao_retorno_dias", preset.retorno_dias);
-    }
-    setPrescricaoValidationErrors({});
-    setSucesso(`Preset de prescricao "${preset.nome}" aplicado.`);
-    setErro("");
-  };
-
-  const editarPresetPrescricao = (preset: PrescricaoPreset) => {
-    const itens = preset.itens.length
-      ? preset.itens.map((item) => hydratePrescriptionItem({ ...item, id: undefined, _localId: gerarItemLocalId(), historico_ajustes: [] }))
-      : [emptyPrescriptionItem()];
-    setField("prescricao_itens", itens);
-    setField("prescricao_orientacoes", preset.orientacoes_gerais || "");
-    setField("prescricao_retorno_dias", preset.retorno_dias || "");
-    setPrescricaoValidationErrors({});
-    setNomeNovoPresetPrescricao(preset.nome);
-    setPresetPrescricaoEmEdicaoId(preset.id);
-    setWorkspacePainel("prescricao");
-    setSucesso(`Preset de prescricao "${preset.nome}" carregado para edicao.`);
-    setErro("");
-  };
-
-  const cancelarEdicaoPresetPrescricao = () => {
-    setPresetPrescricaoEmEdicaoId(null);
-    setNomeNovoPresetPrescricao("");
-  };
-
-  const removerPresetPrescricao = (presetId: string) => {
-    setPrescriptionPresets((prev) => prev.filter((item) => item.id !== presetId));
-    if (presetPrescricaoEmEdicaoId === presetId) {
-      setPresetPrescricaoEmEdicaoId(null);
-      setNomeNovoPresetPrescricao("");
-    }
-  };
-
-  const removerExame = async (index: number) => {
-    const exame = form.exames[index];
-    if (!exame) return;
-
-    const key = getExameStateKey(exame);
-    clearExamUploadDraft(key);
-    clearExamDropState(key);
-
-    // Exame ja persistido some do prontuario apenas por marcacao explicita, com
-    // confirmacao. Exame que nunca foi salvo sai so do estado local.
-    if (exame.id) {
-      const nome = (exame.tipo_exame || "").trim() || "sem nome";
-      if (
-        !(await confirmarAcao({
-          titulo: "Excluir exame do prontuario?",
-          descricao: `Excluir o exame "${nome}" do prontuario? A exclusao e aplicada no proximo salvamento.`,
-          variante: "destructive",
-          confirmLabel: "Excluir",
-        }))
-      ) {
-        return;
-      }
-      const atualizados = form.exames.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, _destroy: true } : item
-      );
-      setField("exames", atualizados);
-      expandirApenasPrimeiroExame(atualizados.filter((item) => !item._destroy));
-      setSucesso(`Exame "${nome}" marcado para exclusao.`);
-      setErro("");
-      return;
-    }
-
-    const restantes = form.exames.filter((_, itemIndex) => itemIndex !== index);
-    const proximosExames = restantes.length > 0 ? restantes : [emptyExam()];
-    setField("exames", proximosExames);
-    expandirApenasPrimeiroExame(proximosExames);
-  };
-
-  const aplicarExameAtualizado = (exameAtualizado: ExameSolicitacao | null | undefined) => {
-    if (!exameAtualizado?.id) return;
-    setForm((current) => ({
-      ...current,
-      exames: current.exames.map((item) =>
-        item.id === exameAtualizado.id ? { ...item, ...exameAtualizado } : item
-      ),
-    }));
-  };
-
   const alternarLiberacaoExameNoPortal = async (
     exame: ExameSolicitacao,
     acao: "liberar" | "revogar"
@@ -3334,32 +2922,6 @@ export default function AtendimentoPage() {
     }
   };
 
-  const atualizarExame = (index: number, updates: Partial<ExameSolicitacao>) => {
-    setField(
-      "exames",
-      form.exames.map((item, itemIndex) => (itemIndex === index ? { ...item, ...updates } : item))
-    );
-  };
-
-  const adicionarExameDoCatalogo = (item: CatalogoExame) => {
-    const exameExistente = formRef.current.exames.find(
-      (exame) => !exame._destroy && Number(exame.catalogo_exame_id || 0) === item.id
-    );
-    if (exameExistente || catalogoExamesPendentesRef.current.has(item.id)) {
-      setExameBusca("");
-      setExameFiltroRapido("todos");
-      if (exameExistente) {
-        setExamesExpandidos((prev) => ({ ...prev, [getExameStateKey(exameExistente)]: true }));
-      }
-      setSucesso(`Exame "${item.nome}" ja esta na solicitacao.`);
-      return;
-    }
-    catalogoExamesPendentesRef.current.add(item.id);
-    mergeExamesNoFormulario([buildExamFromCatalog(item)]);
-    setExameBusca("");
-    setSucesso(`Exame "${item.nome}" adicionado a solicitacao.`);
-  };
-
   const mesclarFormularioAposSalvar = (
     hydrated: AtendimentoForm,
     examesEnviados: ExameSolicitacao[],
@@ -3382,46 +2944,6 @@ export default function AtendimentoPage() {
         prescricoesEnviadas
       );
     });
-  };
-
-  const aplicarPainelExames = () => {
-    if (!painelExameAtual) return;
-
-    const examesExistentes = new Set(
-      form.exames
-        .map((item) => item.catalogo_exame_id)
-        .filter((value): value is number => Number.isFinite(value as number) && Number(value) > 0)
-    );
-
-    const novosExames = painelExameAtual.itens
-      .filter((item) => !examesExistentes.has(item.catalogo_exame_id))
-      .map((item) =>
-        buildExamFromCatalog(
-          {
-            id: item.catalogo_exame_id,
-            codigo: item.codigo,
-            nome: item.nome,
-            categoria: item.categoria,
-            subcategoria: item.subcategoria,
-            especie_alvo: "",
-            prioridade_padrao: item.prioridade_padrao,
-            valor_padrao: item.valor_padrao,
-            preparo: item.preparo,
-            observacoes_padrao: item.observacoes_padrao,
-            sinonimos: [],
-            ativo: 1,
-          },
-          painelExameAtual
-        )
-      );
-
-    if (!novosExames.length) {
-      setSucesso(`Todos os exames do painel "${painelExameAtual.nome}" ja estao na solicitacao.`);
-      return;
-    }
-
-    mergeExamesNoFormulario(novosExames);
-    setSucesso(`Painel "${painelExameAtual.nome}" aplicado com ${novosExames.length} exame(s).`);
   };
 
   const executarSaveAtendimento = async (mode: "manual" | "autosave" = "manual") => {
@@ -3634,6 +3156,38 @@ export default function AtendimentoPage() {
       }
     }
   };
+
+  const {
+    receitas,
+    setReceitas,
+    criandoReceita,
+    selecionandoReceita,
+    trocaReceitaEmVooRef,
+    editorDeReceitaSincronizado,
+    selecionarReceita,
+    criarReceitaComplementar,
+  } = useReceitasAtendimento({
+    setErro,
+    setSucesso,
+    setWorkspacePainel,
+    setPrescricaoOrigem,
+    setForm,
+    setPrescricaoValidationErrors,
+    formRef,
+    lastPersistedSnapshotRef,
+    hydratingFormRef,
+    selecionadoRef,
+    abrirAtendimentoRequestIdRef,
+    salvamentoAtendimentoEmVooRef,
+    pdfDownloadInFlightRef,
+    setPrescricaoEditorManualAberto,
+    focoItemManualRef,
+    setMedicamentoBuscaPorItem,
+    setMedicamentoFocoPorItem,
+    gravarBackupLocalAtendimento,
+    adicionarItemPrescricaoEmBranco,
+    saveAtendimento,
+  });
 
   const saveAtendimentoRef = useRef(saveAtendimento);
   useEffect(() => {
@@ -3966,6 +3520,36 @@ export default function AtendimentoPage() {
     });
   };
 
+  const {
+    removerExame,
+    aplicarExameAtualizado,
+    atualizarExame,
+    adicionarExameDoCatalogo,
+    mergeExamesNoFormulario,
+    aplicarPainelExames,
+    expandirTodosExames,
+    colapsarTodosExames,
+    removerExamesVazios,
+  } = useExamesFormularioAtendimento({
+    form,
+    setField,
+    setForm,
+    formRef,
+    setErro,
+    setSucesso,
+    confirmarAcao,
+    setExamesExpandidos,
+    setExameBusca,
+    setExameFiltroRapido,
+    catalogoExamesPendentesRef,
+    painelExameAtual,
+    examesVisiveis,
+    buildExamFromCatalog,
+    clearExamUploadDraft,
+    clearExamUploadDrafts,
+    clearExamDropState,
+  });
+
   const resolveExamIdForUpload = async (index: number) => {
     const examAtual = formRef.current.exames[index];
     if (!examAtual) return null;
@@ -4067,141 +3651,6 @@ export default function AtendimentoPage() {
 
   // === CONTINUIDADE POS-ALTA ===
 
-  const aplicarReceitaNoFormulario = (receita: ReceitaResumo | null) => {
-    const proximo: AtendimentoForm = {
-      ...formRef.current,
-      prescricao_alvo_id: receita && receita.sequencia > 1 ? receita.id : null,
-      prescricao_orientacoes: receita?.orientacoes_gerais || "",
-      prescricao_retorno_dias: receita?.retorno_dias ? String(receita.retorno_dias) : "",
-      prescricao_itens: receita?.itens?.length
-        ? receita.itens.map(hydratePrescriptionItem)
-        : [emptyPrescriptionItem()],
-    };
-    hydratingFormRef.current = true;
-    formRef.current = proximo;
-    setForm(proximo);
-    // Trocar de receita nao e edicao: sem realinhar o snapshot, o autosave
-    // dispararia um save so por causa da troca.
-    lastPersistedSnapshotRef.current = serializeAtendimentoSnapshot(proximo);
-    gravarBackupLocalAtendimento(proximo);
-    setPrescricaoValidationErrors({});
-    setMedicamentoBuscaPorItem({});
-    setMedicamentoFocoPorItem({});
-    setPrescricaoEditorManualAberto(false);
-    focoItemManualRef.current = null;
-    setPrescricaoOrigem(null);
-    if (typeof window !== "undefined") {
-      window.requestAnimationFrame(() => {
-        hydratingFormRef.current = false;
-      });
-    }
-  };
-
-  const podeTrocarReceita = () => {
-    if (formRef.current.prescricao_itens.some((item) =>
-      !item.medicamento_id && !item.medicamento_nome.trim() && !isPrescriptionItemEmpty(item)
-    )) {
-      setWorkspacePainel("prescricao");
-      setErro("Informe o nome dos medicamentos preenchidos antes de trocar de receita.");
-      return false;
-    }
-    return true;
-  };
-
-  const salvarAntesDeTrocarReceita = async (): Promise<number | null> => {
-    const atendimentoId = await saveAtendimento("autosave");
-    // A reconciliação do salvamento preenche os IDs dos itens após o render.
-    await new Promise<void>((resolve) => { window.requestAnimationFrame(() => resolve()); });
-    return atendimentoId;
-  };
-
-  const editorDeReceitaSincronizado = () =>
-    serializeAtendimentoSnapshot(formRef.current) === lastPersistedSnapshotRef.current;
-
-  const selecionarReceita = async (prescricaoId: number | null) => {
-    const alvoAtual = formRef.current.prescricao_alvo_id;
-    const alvo = prescricaoId
-      ? receitas.find((item) => item.id === prescricaoId)
-      : receitas.find((item) => item.sequencia === 1);
-    if (!alvo || alvoAtual === prescricaoId || trocaReceitaEmVooRef.current || pdfDownloadInFlightRef.current) return;
-    if (!podeTrocarReceita()) return;
-
-    trocaReceitaEmVooRef.current = true;
-    setSelecionandoReceita(true);
-    try {
-      if (salvamentoAtendimentoEmVooRef.current || !editorDeReceitaSincronizado()) {
-        const abertura = abrirAtendimentoRequestIdRef.current;
-        const atendimentoId = await salvarAntesDeTrocarReceita();
-        if (!atendimentoId || selecionadoRef.current !== atendimentoId ||
-            abertura !== abrirAtendimentoRequestIdRef.current || !podeTrocarReceita()) return;
-        if (!editorDeReceitaSincronizado()) {
-          setErro("Há alterações recentes. Aguarde o salvamento e selecione a receita novamente.");
-          return;
-        }
-      }
-      aplicarReceitaNoFormulario(alvo);
-      setErro("");
-    } finally {
-      trocaReceitaEmVooRef.current = false;
-      setSelecionandoReceita(false);
-    }
-  };
-
-  const criarReceitaComplementar = async (adendoId?: number | null) => {
-    if (!formRef.current.paciente_id || trocaReceitaEmVooRef.current || pdfDownloadInFlightRef.current) return;
-    if (!podeTrocarReceita()) return;
-
-    const iniciarPrimeira = !adendoId && !receitas.length &&
-      formRef.current.prescricao_itens.every(isPrescriptionItemEmpty) &&
-      !formRef.current.prescricao_orientacoes.trim() && !formRef.current.prescricao_retorno_dias;
-    const abertura = abrirAtendimentoRequestIdRef.current;
-    const pacienteId = formRef.current.paciente_id;
-    const alvoAtual = formRef.current.prescricao_alvo_id;
-    const contextoAtual = () =>
-      abertura === abrirAtendimentoRequestIdRef.current && pacienteId === formRef.current.paciente_id;
-
-    trocaReceitaEmVooRef.current = true;
-    setCriandoReceita(true);
-    try {
-      const atendimentoId = await salvarAntesDeTrocarReceita();
-      if (!atendimentoId || !contextoAtual() || selecionadoRef.current !== atendimentoId || !podeTrocarReceita()) return;
-      if (!editorDeReceitaSincronizado()) {
-        setErro("Há alterações recentes. Aguarde o salvamento e tente criar a receita novamente.");
-        return;
-      }
-
-      if (iniciarPrimeira) {
-        adicionarItemPrescricaoEmBranco();
-        setSucesso("Receita do dia criada.");
-        return;
-      }
-
-      const origemId = adendoId
-        ? alvoAtual || receitas.find((item) => item.sequencia === 1)?.id || null
-        : null;
-      const response = await api.post(`/atendimentos/${atendimentoId}/prescricoes`, {
-        adendo_id: adendoId || null,
-        copiar_de_prescricao_id: origemId,
-      });
-      if (!contextoAtual() || selecionadoRef.current !== atendimentoId) return;
-      const nova: ReceitaResumo = response.data.prescricao;
-
-      setReceitas((prev) => [...prev.filter((item) => item.id !== nova.id), nova]);
-      if (!editorDeReceitaSincronizado() || !podeTrocarReceita()) {
-        setSucesso(`Receita ${nova.sequencia} criada. Abra-a pelo seletor quando terminar a edição atual.`);
-        return;
-      }
-      aplicarReceitaNoFormulario(nova);
-      setErro("");
-      setWorkspacePainel("prescricao");
-      setSucesso(origemId ? `Receita ${nova.sequencia} criada a partir da anterior.` : `Receita ${nova.sequencia} criada.`);
-    } catch (e: any) {
-      if (contextoAtual()) setErro(extractApiErrorMessageSync(e, "Não foi possível criar a receita."));
-    } finally {
-      trocaReceitaEmVooRef.current = false;
-      setCriandoReceita(false);
-    }
-  };
 
   const cancelarUploadAnexo = (uploadKey: string) => {
     const controller = uploadAbortControllersRef.current[uploadKey];
@@ -5116,44 +4565,6 @@ export default function AtendimentoPage() {
     setPrescricaoValidationErrors(prescricaoValidacaoAtual.errors);
   }, [prescricaoErrosCount, prescricaoValidacaoAtual.errors]);
 
-  const expandirTodosExames = () => {
-    const next = examesVisiveis.reduce<Record<string, boolean>>((acc, item) => {
-      acc[getExameStateKey(item.exame)] = true;
-      return acc;
-    }, {});
-    setExamesExpandidos(next);
-  };
-
-  const colapsarTodosExames = () => {
-    const next = examesVisiveis.reduce<Record<string, boolean>>((acc, item) => {
-      acc[getExameStateKey(item.exame)] = false;
-      return acc;
-    }, {});
-    setExamesExpandidos(next);
-  };
-
-  const removerExamesVazios = () => {
-    const temConteudo = (item: ExameSolicitacao) => {
-      if ((item.tipo_exame || "").trim()) return true;
-      if ((item.observacoes || "").trim()) return true;
-      if ((item.resultado || "").trim()) return true;
-      if ((item.preparo || "").trim()) return true;
-      if (item.catalogo_exame_id || item.painel_exame_id) return true;
-      if ((item.anexos_resultado || []).length > 0) return true;
-      return false;
-    };
-    // Exame vazio ja persistido e marcado para exclusao; exame vazio que nunca
-    // foi salvo sai apenas do estado local.
-    const next = form.exames
-      .filter((item) => temConteudo(item) || Boolean(item.id))
-      .map((item) => (temConteudo(item) ? item : { ...item, _destroy: true }));
-    clearExamUploadDrafts();
-    const restantes = next.filter((item) => !item._destroy);
-    const proximosExames = restantes.length > 0 ? next : [...next, emptyExam()];
-    setField("exames", proximosExames);
-    expandirApenasPrimeiroExame(proximosExames.filter((item) => !item._destroy));
-  };
-
   const atendimentosVisiveis = filtered;
   const timelineGrupos = historicoPaciente?.timeline || [];
   const alertasAtivos = historicoPaciente?.alertas || [];
@@ -5209,44 +4620,6 @@ export default function AtendimentoPage() {
         ? "Consulta em consolidacao"
         : "Consulta em abertura";
   const mostrarResultadosBuscaPrescricao = Boolean(prescricaoEntradaModo || prescricaoBuscaRapida.trim());
-  const removerItemPrescricao = (idx: number) => {
-    if (form.prescricao_itens.length === 1) {
-      // Limpa o unico item em vez de remover
-      setPrescricaoEditorManualAberto(false);
-      setField("prescricao_itens", [emptyPrescriptionItem()]);
-      setMedicamentoBuscaPorItem({});
-      setMedicamentoFocoPorItem({});
-    } else {
-      setField(
-        "prescricao_itens",
-        form.prescricao_itens.filter((_, itemIndex) => itemIndex !== idx)
-      );
-      setMedicamentoBuscaPorItem((prev) => reindexarAposRemocaoDeItem(prev, idx));
-      setMedicamentoFocoPorItem((prev) => reindexarAposRemocaoDeItem(prev, idx));
-    }
-  };
-  const moverItemPrescricao = (idx: number, direcao: -1 | 1) => {
-    const destino = idx + direcao;
-    if (destino < 0 || destino >= form.prescricao_itens.length) return;
-    const itens = [...form.prescricao_itens];
-    [itens[idx], itens[destino]] = [itens[destino], itens[idx]];
-    setField("prescricao_itens", itens);
-    setMedicamentoBuscaPorItem((prev) => trocarIndicesAposMover(prev, idx, destino));
-    setMedicamentoFocoPorItem((prev) => trocarIndicesAposMover(prev, idx, destino));
-  };
-  const duplicarItemPrescricao = (idx: number) => {
-    const copia: PrescricaoItem = {
-      ...hydratePrescriptionItem(form.prescricao_itens[idx]),
-      id: undefined,
-      _localId: gerarItemLocalId(),
-      historico_ajustes: [],
-    };
-    const itens = [...form.prescricao_itens];
-    itens.splice(idx + 1, 0, copia);
-    setField("prescricao_itens", itens);
-    setMedicamentoBuscaPorItem((prev) => reindexarAposInsercaoDeItem(prev, idx + 1));
-    setMedicamentoFocoPorItem((prev) => reindexarAposInsercaoDeItem(prev, idx + 1));
-  };
   const prescricaoTemRascunhoInicial =
     !prescricaoEditorManualAberto &&
     form.prescricao_itens.length === 1 &&
@@ -6626,6 +5999,10 @@ export default function AtendimentoPage() {
                     sincronizarPesoCadastroNaTriagem={sincronizarPesoCadastroNaTriagem}
                     statusCepTutor={statusCepTutor}
                   />
+                ) : null}
+
+                {isConsultaWorkspace && form.agendamento_id ? (
+                  <EquipeAgendamento key={form.agendamento_id} id={Number(form.agendamento_id)} />
                 ) : null}
 
                 {isConsultaWorkspace ? (

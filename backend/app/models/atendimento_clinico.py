@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Float, Index, Integer, String, Text, text
+from sqlalchemy import Column, ForeignKey, DateTime, Float, Index, Integer, String, Text, text
 from sqlalchemy.sql import func
 
 from app.db.database import Base
@@ -24,6 +24,8 @@ class AtendimentoClinico(Base):
     paciente_id = Column(Integer, nullable=False, index=True)
     tutor_id = Column(Integer, nullable=True, index=True)
     clinica_id = Column(Integer, nullable=True, index=True)
+    cirurgiao_id = Column(Integer, ForeignKey("portal_partner_profiles.id"), nullable=True)
+    anestesista_id = Column(Integer, ForeignKey("portal_partner_profiles.id"), nullable=True)
     agendamento_id = Column(Integer, nullable=True, index=True)
     veterinario_id = Column(Integer, nullable=False, index=True)
     especie = Column(String)  # Canina, Felina, etc. - preenchido automaticamente a partir do paciente

@@ -31,6 +31,7 @@ type AgendamentoResumo = {
   clinica?: string | null;
   inicio?: string | null;
   data?: string | null;
+  origem_atendimento?: string | null;
 };
 
 type Clinica = {
@@ -199,6 +200,7 @@ export default function UploadEletrocardiogramaPage() {
   const [mostrarCadastroRapido, setMostrarCadastroRapido] = useState(false);
   const [mostrarCadastroParceiro, setMostrarCadastroParceiro] = useState(false);
   const [erro, setErro] = useState("");
+  const [atendimentoDomiciliar, setAtendimentoDomiciliar] = useState(false);
   const [gerarOrdemServico, setGerarOrdemServico] = useState(false);
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [servicosCarregados, setServicosCarregados] = useState(false);
@@ -378,6 +380,9 @@ export default function UploadEletrocardiogramaPage() {
         const item = response.data || {};
         setAgendamento(item);
         setDataExame((current) => current || toDateInput(item.data || item.inicio) || getTodayDateInput());
+        if (String(item.origem_atendimento || "").toLowerCase() === "domiciliar") {
+          setAtendimentoDomiciliar(true);
+        }
         setContexto((current) => ({
           ...current,
           paciente_id: current.paciente_id || (item.paciente_id ? String(item.paciente_id) : undefined),
@@ -667,7 +672,7 @@ export default function UploadEletrocardiogramaPage() {
       if (!veterinarioParceiroId && mostrarCadastroParceiro) {
         veterinarioParceiroId = String(await criarParceiroNoFluxo());
       }
-      if (!contexto.clinic_id && !veterinarioParceiroId) {
+      if (!atendimentoDomiciliar && !contexto.clinic_id && !veterinarioParceiroId) {
         throw new Error("Selecione a clinica parceira ou o veterinario parceiro antes de salvar o laudo.");
       }
 
@@ -690,6 +695,7 @@ export default function UploadEletrocardiogramaPage() {
       formData.append("paciente_id", pacienteId);
       if (contexto.clinic_id) formData.append("clinic_id", contexto.clinic_id);
       if (veterinarioParceiroId) formData.append("veterinario_parceiro_id", veterinarioParceiroId);
+      if (atendimentoDomiciliar) formData.append("origem_atendimento", "domiciliar");
       if (dataExame) formData.append("data_exame", dataExame);
       if (observacoes.trim()) formData.append("observacoes", observacoes.trim());
       if (criarOrdemServico) {
@@ -775,6 +781,24 @@ export default function UploadEletrocardiogramaPage() {
                     : "Revise a clinica e o paciente antes de anexar o PDF final."}
                 </p>
               </div>
+
+              <label className="mb-4 flex items-start gap-3 rounded-xl border border-teal-200 bg-white px-3 py-3">
+                <input
+                  id="atendimento-domiciliar"
+                  type="checkbox"
+                  checked={atendimentoDomiciliar}
+                  onChange={(event) => setAtendimentoDomiciliar(event.target.checked)}
+                  className="mt-1 h-4 w-4 accent-teal-700"
+                />
+                <span>
+                  <span className="block text-sm font-bold text-slate-900">
+                    Atendimento domiciliar (enviar direto ao tutor)
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-600">
+                    Use em visita domiciliar. O laudo pode ser salvo sem clinica ou veterinario parceiro e o PDF segue para o WhatsApp do tutor.
+                  </span>
+                </span>
+              </label>
 
               <div className="grid gap-4 md:grid-cols-3">
                 <div>

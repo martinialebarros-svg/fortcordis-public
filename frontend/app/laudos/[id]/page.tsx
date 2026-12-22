@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import DashboardLayout from "../../layout-dashboard";
@@ -79,6 +79,8 @@ interface Laudo {
   data_exame?: string;
   clinica?: string;
   clinic_id?: number | null;
+  atendimento_domiciliar?: boolean;
+  origem_atendimento?: string | null;
   veterinario_parceiro_id?: number | null;
   veterinario_parceiro_nome?: string | null;
   veterinario_parceiro_crmv?: string | null;
@@ -177,6 +179,7 @@ export default function VisualizarLaudoPage() {
   const { buscarReferencia, loading: carregandoReferencia } = useReferenciaEco();
   const [liberandoPortal, setLiberandoPortal] = useState(false);
   const [avisandoWhatsApp, setAvisandoWhatsApp] = useState(false);
+  const envioTutorKeyRef = useRef<string | null>(null);
   const [seletorAvisoAberto, setSeletorAvisoAberto] = useState(false);
   const [revogandoPartnerId, setRevogandoPartnerId] = useState<number | null>(null);
   const [arquivoSubstituicao, setArquivoSubstituicao] = useState<File | null>(null);
@@ -396,6 +399,38 @@ export default function VisualizarLaudoPage() {
     setSeletorAvisoAberto(true);
   };
 
+  const enviarLaudoDomiciliarPorWhatsApp = async () => {
+    if (!conferirEmissao()) return;
+    if (!laudo || !laudoId) return;
+    const tutorNome = paciente?.tutor || laudo.paciente?.tutor || "tutor";
+    const pacienteNome = paciente?.nome || laudo.paciente?.nome || `paciente ${laudo.paciente_id}`;
+    if (!confirm(`Enviar o PDF do laudo de ${pacienteNome} ao WhatsApp cadastrado do tutor ${tutorNome}? Confirme que o tutor autorizou este contato.`)) {
+      return;
+    }
+    const idempotencyKey = envioTutorKeyRef.current || (
+      typeof globalThis.crypto?.randomUUID === "function"
+        ? globalThis.crypto.randomUUID()
+        : `laudo-tutor-${laudo.id}-${Date.now()}`
+    );
+    envioTutorKeyRef.current = idempotencyKey;
+    setAvisandoWhatsApp(true);
+    try {
+      const response = await api.post<RespostaAvisoWhatsApp>(`/laudos/${laudo.id}/whatsapp-tutor`, {
+        idempotency_key: idempotencyKey,
+      });
+      envioTutorKeyRef.current = null;
+      setLaudo((atual) => atual
+        ? { ...atual, whatsapp_envios: { ...atual.whatsapp_envios, ...response.data.whatsapp_envios } }
+        : atual);
+      alert("PDF do laudo enviado ao tutor pelo WhatsApp oficial.");
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
+      alert(detail || "Erro ao enviar o PDF do laudo ao tutor.");
+    } finally {
+      setAvisandoWhatsApp(false);
+    }
+  };
+
   const avisarLaudoPorWhatsApp = async (destinos: string[]) => {
     if (!laudo || !laudoId || destinos.length === 0) return;
     const idempotencyKey = typeof globalThis.crypto?.randomUUID === "function"
@@ -510,7 +545,7 @@ export default function VisualizarLaudoPage() {
     <DashboardLayout>
       <div className="fc-report-view-page">
         {seletorAvisoAberto && (
-          <AvisoWhatsAppDialog
+          <AvisoWhatsAppDialog key={laudo.id} laudoId={laudo.id}
             laudo={laudo}
             enviando={avisandoWhatsApp}
             onCancelar={() => setSeletorAvisoAberto(false)}
@@ -537,6 +572,19 @@ export default function VisualizarLaudoPage() {
               >
                 {avisandoWhatsApp ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
                 {avisandoWhatsApp ? "Enviando..." : "Avisar WhatsApp"}
+              </button>
+            ) : null}
+            {laudo.atendimento_domiciliar && (laudo.status === "Finalizado" || isPortalReleased(laudo.status)) ? (
+              <button
+                type="button"
+                onClick={() => void enviarLaudoDomiciliarPorWhatsApp()}
+                disabled={avisandoWhatsApp}
+                className="fc-report-view-portal"
+                title="Enviar PDF do laudo ao tutor pelo WhatsApp oficial"
+                aria-label={`Enviar PDF do laudo de ${paciente?.nome || laudo.paciente?.nome || `paciente ${laudo.paciente_id}`} ao tutor pelo WhatsApp`}
+              >
+                {avisandoWhatsApp ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+                {laudo.whatsapp_envios?.tutor?.status === "enviado" ? "Reenviar PDF ao tutor" : "Enviar PDF ao tutor"}
               </button>
             ) : null}
             <div>

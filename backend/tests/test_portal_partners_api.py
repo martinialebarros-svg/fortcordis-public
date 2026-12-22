@@ -216,6 +216,7 @@ class PortalPartnersApiTest(unittest.TestCase):
                 json={
                     "tipo": "clinica",
                     "nome_exibicao": "Dra. Lia Ponte",
+                    "crmv": "CE-91234",
                     "email_login": "lia.ponte@example.com",
                     "whatsapp": "85999990008",
                     "cidade_base": "Fortaleza",
@@ -228,6 +229,8 @@ class PortalPartnersApiTest(unittest.TestCase):
             self.assertEqual(payload["tipo"], "veterinario")
             self.assertEqual(payload["nome_exibicao"], "Dra. Lia Ponte")
 
+            busca = client.get("/api/v1/portal/parceiros/veterinarios/opcoes?q=ce-91234&clinica_id=1")
+            self.assertEqual([v["id"] for v in busca.json()["items"]], [payload["id"]])
             list_response = client.get("/api/v1/portal/parceiros/veterinarios/opcoes?q=lia")
             self.assertEqual(list_response.status_code, 200)
             list_payload = list_response.json()

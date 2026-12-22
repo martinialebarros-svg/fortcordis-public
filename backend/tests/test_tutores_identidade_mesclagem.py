@@ -25,6 +25,7 @@ from app.api.v1.endpoints import pacientes, tutores
 from app.core.security import get_current_user
 from app.db.database import get_db
 from app.models.agendamento import Agendamento
+from app.models.portal_partner import PortalPartnerProfile
 from app.models.atendimento_clinico import AtendimentoClinico
 from app.models.financeiro import CreditoFinanceiro
 from app.models.paciente import Paciente
@@ -39,7 +40,7 @@ class TutoresIdentidadeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.engine = create_engine(f"sqlite:///{self.tmp.name}/identidade.db", connect_args={"check_same_thread": False})
-        for model in (Tutor, Paciente, Agendamento, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem):
+        for model in (Tutor, Paciente, Agendamento, PortalPartnerProfile, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem):
             model.__table__.create(self.engine)
         self.db = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)()
         self.user = SimpleNamespace(id=7, nome="Administrador de teste", tem_papel=lambda role: role == "admin")
@@ -255,7 +256,7 @@ class TutoresIdentidadePostgresTest(TutoresIdentidadeTest):
         with self.base_engine.begin() as conn:
             conn.execute(text(f'CREATE SCHEMA "{self.schema}"'))
         self.engine = create_engine(os.environ["TUTORES_TEST_POSTGRES_URL"], connect_args={"options": f"-csearch_path={self.schema}"})
-        for model in (Tutor, Paciente, Agendamento, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem):
+        for model in (Tutor, Paciente, Agendamento, PortalPartnerProfile, AtendimentoClinico, CreditoFinanceiro, TutorMesclagem):
             model.__table__.create(self.engine)
         self.db = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)()
         self.user = SimpleNamespace(id=7, nome="Administrador de teste", tem_papel=lambda role: role == "admin")
