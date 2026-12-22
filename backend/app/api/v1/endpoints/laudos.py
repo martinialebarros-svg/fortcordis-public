@@ -807,6 +807,72 @@ def _to_optional_int(value: Any) -> Optional[int]:
     return parsed if parsed > 0 else None
 
 
+ORIGEM_ATENDIMENTO_DOMICILIAR = "domiciliar"
+ORIGEM_ATENDIMENTO_CLINICA = "clinica_parceira"
+
+
+def _normalizar_origem_laudo(value: Any) -> Optional[str]:
+    if value is None or not isinstance(value, str):
+        return None
+    raw = value.strip().lower()
+    if not raw:
+        return None
+    aliases = {
+        "clinica": ORIGEM_ATENDIMENTO_CLINICA,
+        "clinica_parceira": ORIGEM_ATENDIMENTO_CLINICA,
+        "parceira": ORIGEM_ATENDIMENTO_CLINICA,
+        "domiciliar": ORIGEM_ATENDIMENTO_DOMICILIAR,
+    }
+    origem = aliases.get(raw)
+    if origem is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Origem de atendimento invalida. Use clinica_parceira ou domiciliar.",
+        )
+    return origem
+
+
+def _origem_agendamento(agendamento: Any) -> Optional[str]:
+    if agendamento is None:
+        return None
+    raw = str(getattr(agendamento, "origem_atendimento", None) or "").strip().lower()
+    if raw == ORIGEM_ATENDIMENTO_DOMICILIAR:
+        return ORIGEM_ATENDIMENTO_DOMICILIAR
+    if raw:
+        return ORIGEM_ATENDIMENTO_CLINICA
+    return None
+
+
+def _resolver_origem_laudo(*, origem_informada: Any = None, agendamento: Any = None) -> Optional[str]:
+    origem_form = _normalizar_origem_laudo(origem_informada)
+    origem_agenda = _origem_agendamento(agendamento)
+    if origem_form == ORIGEM_ATENDIMENTO_DOMICILIAR or origem_agenda == ORIGEM_ATENDIMENTO_DOMICILIAR:
+        return ORIGEM_ATENDIMENTO_DOMICILIAR
+    return origem_form or origem_agenda
+
+
+def _laudo_e_domiciliar(laudo: Any, agendamento: Any = None) -> bool:
+    if str(getattr(laudo, "origem_atendimento", None) or "").strip().lower() == ORIGEM_ATENDIMENTO_DOMICILIAR:
+        return True
+    return _origem_agendamento(agendamento) == ORIGEM_ATENDIMENTO_DOMICILIAR
+
+
+def _carregar_agendamento_laudo(db: Session, laudo: Any):
+    agendamento_id = _to_optional_int(getattr(laudo, "agendamento_id", None))
+    if agendamento_id is None:
+        return None
+    from app.models.agendamento import Agendamento
+    return db.query(Agendamento).filter(Agendamento.id == agendamento_id).first()
+
+
+def _carregar_agendamento_por_id(db: Session, agendamento_id: Any):
+    resolved = _to_optional_int(agendamento_id)
+    if resolved is None:
+        return None
+    from app.models.agendamento import Agendamento
+    return db.query(Agendamento).filter(Agendamento.id == resolved).first()
+
+
 def _load_veterinario_parceiro_or_422(
     db: Session,
     partner_id: Any,
@@ -2047,17 +2113,24 @@ def listar_laudos(
         ).all()
     } if agendamento_ids else set()
 
+    def _item_domiciliar(laudo: Laudo) -> bool:
+        if str(getattr(laudo, "origem_atendimento", None) or "").strip().lower() == ORIGEM_ATENDIMENTO_DOMICILIAR:
+            return True
+        return laudo.agendamento_id in domiciliar_ids
+
     envios_tutor = _load_envios_whatsapp_tutor(
-        db, [laudo for laudo in laudos_rows if laudo.agendamento_id in domiciliar_ids]
+        db, [laudo for laudo in laudos_rows if _item_domiciliar(laudo)]
     )
     resultado = []
     for laudo, paciente_nome, tutor_nome, clinica_nome, veterinario_parceiro_nome in rows:
+        atendimento_domiciliar = _item_domiciliar(laudo)
         resultado.append({
             "id": laudo.id,
             "pendencias_emissao": pendencias_emissao_laudo(laudo),
             "paciente_id": laudo.paciente_id,
             "agendamento_id": laudo.agendamento_id,
-            "atendimento_domiciliar": laudo.agendamento_id in domiciliar_ids,
+            "origem_atendimento": getattr(laudo, "origem_atendimento", None),
+            "atendimento_domiciliar": atendimento_domiciliar,
             "paciente_nome": paciente_nome or "Desconhecido",
             "paciente_tutor": tutor_nome or "",
             "clinica": clinica_nome or "",
@@ -2135,6 +2208,8 @@ def _resposta_upload_eletrocardiograma(db: Session, laudo: Laudo, anexo_id: int,
         "veterinario_parceiro_id": laudo.veterinario_parceiro_id,
         "veterinario_parceiro_nome": parceiro.nome_exibicao if parceiro else None,
         "agendamento_id": laudo.agendamento_id, "anexo_id": anexo_id,
+        "origem_atendimento": getattr(laudo, "origem_atendimento", None),
+        "atendimento_domiciliar": _laudo_e_domiciliar(laudo),
         "ordem_servico": resumo_ordem(ordem),
         "message": "Laudo de eletrocardiograma criado com PDF anexado.",
     }
@@ -2162,6 +2237,7 @@ async def criar_laudo_eletrocardiograma_por_pdf(
     servico_id: Optional[int] = Form(None),
     tipo_horario: str = Form("comercial"),
     responsavel_pagamento_tipo: str = Form("clinica"),
+    origem_atendimento: Optional[str] = Form(None),
     idempotency_key: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -2230,7 +2306,12 @@ async def criar_laudo_eletrocardiograma_por_pdf(
 
     if not paciente_id:
         raise HTTPException(status_code=422, detail="Informe o paciente antes de enviar o eletrocardiograma.")
-    if not clinic_id and not veterinario_parceiro_id:
+    origem_resolvida = _resolver_origem_laudo(
+        origem_informada=origem_atendimento,
+        agendamento=agendamento,
+    )
+    atendimento_domiciliar = origem_resolvida == ORIGEM_ATENDIMENTO_DOMICILIAR
+    if not clinic_id and not veterinario_parceiro_id and not atendimento_domiciliar:
         raise HTTPException(
             status_code=422,
             detail="Selecione a clinica parceira ou o veterinario parceiro antes de salvar o laudo.",
@@ -2309,6 +2390,7 @@ async def criar_laudo_eletrocardiograma_por_pdf(
             status="Finalizado",
             clinic_id=clinic_id,
             veterinario_parceiro_id=veterinario_parceiro_id,
+            origem_atendimento=origem_resolvida,
             data_exame=data_exame_final,
             medico_solicitante=veterinario_parceiro.nome_exibicao if veterinario_parceiro else None,
             criado_por_id=current_user.id,
@@ -2554,9 +2636,16 @@ def criar_laudo(
             return criar_laudo_ecocardiograma(laudo_data, db, current_user)
         
         # Laudo padrão
+        agendamento_id = laudo_data.get("agendamento_id")
+        if agendamento_id in ("", 0):
+            agendamento_id = None
+        origem_atendimento = _resolver_origem_laudo(
+            origem_informada=laudo_data.get("origem_atendimento"),
+            agendamento=_carregar_agendamento_por_id(db, agendamento_id),
+        )
         laudo = Laudo(
             paciente_id=laudo_data.get("paciente_id"),
-            agendamento_id=laudo_data.get("agendamento_id"),
+            agendamento_id=agendamento_id,
             veterinario_id=current_user.id,
             tipo=laudo_data.get("tipo", "exame"),
             titulo=laudo_data.get("titulo"),
@@ -2565,6 +2654,7 @@ def criar_laudo(
             observacoes=laudo_data.get("observacoes"),
             anexos=laudo_data.get("anexos"),
             status=laudo_data.get("status", "Rascunho"),
+            origem_atendimento=origem_atendimento,
             criado_por_id=current_user.id,
             criado_por_nome=current_user.nome
         )
@@ -2634,6 +2724,10 @@ def criar_laudo_ecocardiograma(laudo_data: dict, db: Session, current_user: User
                 agendamento_id = int(agendamento_id)
             except Exception:
                 agendamento_id = None
+        origem_atendimento = _resolver_origem_laudo(
+            origem_informada=laudo_data.get("origem_atendimento"),
+            agendamento=_carregar_agendamento_por_id(db, agendamento_id),
+        )
 
         laudo = Laudo(
             paciente_id=paciente_id,
@@ -2648,6 +2742,7 @@ def criar_laudo_ecocardiograma(laudo_data: dict, db: Session, current_user: User
             status=laudo_data.get("status", "Finalizado"),
             clinic_id=clinic_id,
             veterinario_parceiro_id=veterinario_parceiro_id,
+            origem_atendimento=origem_atendimento,
             data_exame=data_exame,
             medico_solicitante=(
                 (veterinario.get("nome") if isinstance(veterinario, dict) else None)
@@ -2664,6 +2759,7 @@ def criar_laudo_ecocardiograma(laudo_data: dict, db: Session, current_user: User
         return {
             "id": laudo.id,
             "agendamento_id": laudo.agendamento_id,
+            "origem_atendimento": laudo.origem_atendimento,
             "mensagem": "Laudo de ecocardiograma salvo com sucesso",
             "paciente": paciente.get("nome") if isinstance(paciente, dict) else None,
             "tipo": "ecocardiograma",
@@ -2737,6 +2833,10 @@ def criar_laudo_pressao_arterial(laudo_data: dict, db: Session, current_user: Us
                 agendamento_id = int(agendamento_id)
             except Exception:
                 agendamento_id = None
+        origem_atendimento = _resolver_origem_laudo(
+            origem_informada=laudo_data.get("origem_atendimento"),
+            agendamento=_carregar_agendamento_por_id(db, agendamento_id),
+        )
 
         laudo = Laudo(
             paciente_id=paciente_id,
@@ -2751,6 +2851,7 @@ def criar_laudo_pressao_arterial(laudo_data: dict, db: Session, current_user: Us
             status=laudo_data.get("status", "Finalizado"),
             clinic_id=clinic_id,
             veterinario_parceiro_id=veterinario_parceiro_id,
+            origem_atendimento=origem_atendimento,
             data_exame=data_exame,
             medico_solicitante=(
                 (veterinario.get("nome") if isinstance(veterinario, dict) else None)
@@ -2767,6 +2868,7 @@ def criar_laudo_pressao_arterial(laudo_data: dict, db: Session, current_user: Us
         return {
             "id": laudo.id,
             "agendamento_id": laudo.agendamento_id,
+            "origem_atendimento": laudo.origem_atendimento,
             "mensagem": "Laudo de pressao arterial salvo com sucesso",
             "paciente": paciente.get("nome") if isinstance(paciente, dict) else None,
             "tipo": "pressao_arterial",
@@ -2846,6 +2948,10 @@ def criar_laudo_ultrassonografia_abdominal(laudo_data: dict, db: Session, curren
                 agendamento_id = int(agendamento_id)
             except Exception:
                 agendamento_id = None
+        origem_atendimento = _resolver_origem_laudo(
+            origem_informada=laudo_data.get("origem_atendimento"),
+            agendamento=_carregar_agendamento_por_id(db, agendamento_id),
+        )
 
         laudo = Laudo(
             paciente_id=paciente_id,
@@ -2860,6 +2966,7 @@ def criar_laudo_ultrassonografia_abdominal(laudo_data: dict, db: Session, curren
             status=laudo_data.get("status", "Finalizado"),
             clinic_id=clinic_id,
             veterinario_parceiro_id=veterinario_parceiro_id,
+            origem_atendimento=origem_atendimento,
             data_exame=data_exame,
             medico_solicitante=(
                 (veterinario.get("nome") if isinstance(veterinario, dict) else None)
@@ -2876,6 +2983,7 @@ def criar_laudo_ultrassonografia_abdominal(laudo_data: dict, db: Session, curren
         return {
             "id": laudo.id,
             "agendamento_id": laudo.agendamento_id,
+            "origem_atendimento": laudo.origem_atendimento,
             "mensagem": "Laudo de ultrassonografia abdominal salvo com sucesso",
             "paciente": paciente.get("nome") if isinstance(paciente, dict) else None,
             "tipo": "ultrassonografia_abdominal",
@@ -3119,6 +3227,12 @@ def obter_laudo(
 
     ordem_servico = buscar_ordem_laudo(db, laudo.id) if laudo.tipo == TIPO_LAUDO_ELETROCARDIOGRAMA else None
     ordem_visivel = bool(ordem_servico) and pode_acessar_ordens(db, current_user, "visualizar")
+    atendimento_domiciliar = _laudo_e_domiciliar(laudo, _carregar_agendamento_laudo(db, laudo))
+    envio_tutor = (
+        _load_envios_whatsapp_tutor(db, [laudo]).get(laudo.id)
+        if atendimento_domiciliar
+        else None
+    )
     
     return {
         "id": laudo.id,
@@ -3139,6 +3253,9 @@ def obter_laudo(
         },
         "clinica": clinica_nome or "",
         "clinic_id": laudo.clinic_id,
+        "agendamento_id": laudo.agendamento_id,
+        "origem_atendimento": getattr(laudo, "origem_atendimento", None),
+        "atendimento_domiciliar": atendimento_domiciliar,
         "veterinario_parceiro_id": laudo.veterinario_parceiro_id,
         "veterinario_parceiro_nome": getattr(veterinario_parceiro, "nome_exibicao", None),
         "veterinario_parceiro_crmv": getattr(veterinario_parceiro, "crmv", None),
@@ -3164,7 +3281,10 @@ def obter_laudo(
         **({"editor_revision": editor_source.revision} if editor_source else {}),
         # O seletor de destino do aviso por WhatsApp abre nesta tela tambem, e
         # precisa saber quem ja recebeu.
-        "whatsapp_envios": laudo.whatsapp_envios or {},
+        "whatsapp_envios": {
+            **(laudo.whatsapp_envios or {}),
+            **({"tutor": envio_tutor} if envio_tutor else {}),
+        },
         "portal_pode_suspender_download": (
             is_portal_released_status(laudo.status, kind="laudo")
             or db.query(Exame.id).filter(
@@ -4500,10 +4620,11 @@ def enviar_laudo_domiciliar_ao_tutor(
     _exigir_laudo_apto_para_emissao(laudo)
 
     agendamento = db.query(Agendamento).filter(Agendamento.id == laudo.agendamento_id).first() if laudo.agendamento_id else None
-    if agendamento is None or agendamento.origem_atendimento != "domiciliar":
+    if not _laudo_e_domiciliar(laudo, agendamento):
         raise HTTPException(status_code=409, detail="Envio ao tutor disponivel apenas para atendimento domiciliar.")
     paciente = db.query(Paciente).filter(Paciente.id == laudo.paciente_id).first()
-    if paciente is None or not paciente.tutor_id or (agendamento.tutor_id and agendamento.tutor_id != paciente.tutor_id):
+    tutor_agendamento_id = getattr(agendamento, "tutor_id", None) if agendamento is not None else None
+    if paciente is None or not paciente.tutor_id or (tutor_agendamento_id and tutor_agendamento_id != paciente.tutor_id):
         raise HTTPException(status_code=409, detail="Tutor do paciente nao confirmado para este atendimento.")
     tutor = db.query(Tutor).filter(Tutor.id == paciente.tutor_id).first()
     destination = normalize_whatsapp_number(tutor.whatsapp) if tutor and tutor.whatsapp else None

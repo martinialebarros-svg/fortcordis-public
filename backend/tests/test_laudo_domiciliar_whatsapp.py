@@ -41,6 +41,35 @@ def _send(db):
     )
 
 
+def test_envia_pdf_de_laudo_domiciliar_avulso_sem_agendamento():
+    db = MagicMock()
+    laudo = SimpleNamespace(
+        id=7, status="Finalizado", agendamento_id=None, paciente_id=2, anexos=None,
+        origem_atendimento="domiciliar", whatsapp_envios=None,
+    )
+    db.query.return_value.filter.return_value.first.side_effect = [
+        laudo,
+        SimpleNamespace(tutor_id=5, nome="Pet teste"),
+        SimpleNamespace(whatsapp="85999991234", nome="Tutor teste"),
+    ]
+    with patch.object(laudos, "render_laudo_pdf", return_value=SimpleNamespace(content=b"%PDF-test", filename="laudo.pdf")), \
+         patch.object(laudos, "send_report_pdf_in_customer_window", return_value={"message_id": "wamid.avulso"}) as send, \
+         patch.object(laudos, "registrar_auditoria"):
+        result = _send(db)
+    assert result["message_id"] == "wamid.avulso"
+    assert send.call_args.kwargs["destination"] == "5585999991234"
+
+
+def test_recusa_laudo_avulso_que_nao_e_domiciliar():
+    db = MagicMock()
+    db.query.return_value.filter.return_value.first.side_effect = [
+        SimpleNamespace(id=7, status="Finalizado", agendamento_id=None, origem_atendimento=None),
+    ]
+    with pytest.raises(HTTPException) as error:
+        _send(db)
+    assert error.value.status_code == 409
+
+
 def test_recusa_agendamento_nao_domiciliar():
     db = _db_with(
         SimpleNamespace(id=7, status="Finalizado", agendamento_id=3),
@@ -140,11 +169,14 @@ def test_lista_identifica_apenas_laudo_com_agendamento_domiciliar():
                     tipo="ecocardiograma", titulo="Domiciliar", status="Finalizado"),
                 Laudo(paciente_id=paciente.id, veterinario_id=4, agendamento_id=clinica.id,
                     tipo="ecocardiograma", titulo="Clinica", status="Finalizado"),
+                Laudo(paciente_id=paciente.id, veterinario_id=4, agendamento_id=None,
+                    tipo="eletrocardiograma", titulo="Avulso", status="Finalizado",
+                    origem_atendimento="domiciliar"),
             ])
             db.commit()
             items = laudos.listar_laudos(db=db, current_user=SimpleNamespace(id=4))["items"]
             assert {item["titulo"]: item["atendimento_domiciliar"] for item in items} == {
-                "Domiciliar": True, "Clinica": False,
+                "Domiciliar": True, "Clinica": False, "Avulso": True,
             }
             assert all("tutor" not in item["whatsapp_envios"] for item in items)
             db.add_all([AuditoriaEvento(modulo="laudos", entidade="laudo", entidade_id=str(item["id"]),

@@ -176,7 +176,7 @@ describe("upload de eletro com ordem de serviço opcional", () => {
 
   it("mantém upload comum sem OS e não carrega serviços até optar pela geração", async () => {
     await prepararUpload();
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Gerar ordem de serviço" })).not.toBeChecked();
     expect(mocks.get.mock.calls.some(([url]) => url === "/servicos" || url === PREVIEW_URL)).toBe(false);
     submeter();
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/laudos/90"));
@@ -198,7 +198,7 @@ describe("upload de eletro com ordem de serviço opcional", () => {
   it("exige clínica quando ela é a responsável e valida antes de criar cadastros rápidos", async () => {
     await prepararUpload("veterinario_parceiro_id=5");
     fireEvent.click(screen.getByRole("button", { name: "Cadastrar tutor e pet" }));
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gerar ordem de serviço" }));
     submeter();
     expect(await screen.findByText("Selecione a clínica parceira para gerar a ordem de serviço.")).toBeInTheDocument();
     expect(mocks.post).not.toHaveBeenCalled();
@@ -207,7 +207,7 @@ describe("upload de eletro com ordem de serviço opcional", () => {
 
   it("exige seleção explícita de serviço e usa o preço autoritativo", async () => {
     await prepararUpload();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gerar ordem de serviço" }));
     await waitFor(() => expect(screen.getByLabelText("Serviço da ordem")).toBeEnabled());
     expect(screen.getByLabelText("Serviço da ordem")).toHaveValue("");
     submeter();
@@ -366,7 +366,7 @@ describe("upload de eletro com ordem de serviço opcional", () => {
     await prepararUpload();
     await ativarOrdem();
     await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gerar ordem de serviço" }));
     expect(screen.queryByLabelText("Serviço da ordem")).not.toBeInTheDocument();
     submeter();
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/laudos/90"));
@@ -379,12 +379,73 @@ describe("upload de eletro com ordem de serviço opcional", () => {
       ? Promise.reject({ response: { data: { detail: "Catálogo indisponível." } } })
       : mockGetPadrao(url));
     await prepararUpload();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gerar ordem de serviço" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Catálogo indisponível.");
     expect(screen.getByLabelText("Serviço da ordem")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Tentar carregar serviços novamente" }));
     await waitFor(() => expect(screen.getByLabelText("Serviço da ordem")).toBeEnabled());
     expect(screen.getByLabelText("Serviço da ordem")).toHaveValue("");
     expect(mocks.get.mock.calls.some(([url]) => url === PREVIEW_URL)).toBe(false);
+  });
+});
+
+describe("upload de eletro em atendimento domiciliar", () => {
+  beforeEach(() => {
+    mocks.get.mockReset().mockImplementation(mockGetPadrao);
+    mocks.post.mockReset().mockResolvedValue({ data: { id: 91 } });
+    mocks.push.mockReset();
+    mocks.listarTodasClinicas.mockReset().mockResolvedValue([{ id: 3, nome: "Clínica A" }]);
+    window.localStorage.setItem("token", "test-token");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("salva laudo domiciliar avulso sem clinica e sem veterinario parceiro", async () => {
+    await prepararUpload("paciente_id=7");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Atendimento domiciliar/ }));
+    submeter();
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/laudos/91"));
+    const payload = mocks.post.mock.calls[0][1] as FormData;
+    expect(payload.get("origem_atendimento")).toBe("domiciliar");
+    expect(payload.get("paciente_id")).toBe("7");
+    expect(payload.has("clinic_id")).toBe(false);
+    expect(payload.has("veterinario_parceiro_id")).toBe(false);
+  });
+
+  it("continua exigindo parceiro quando o upload nao e domiciliar", async () => {
+    await prepararUpload("paciente_id=7");
+    submeter();
+    expect(await screen.findByText("Selecione a clinica parceira ou o veterinario parceiro antes de salvar o laudo.")).toBeInTheDocument();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("marca atendimento domiciliar automaticamente quando o agendamento e domiciliar", async () => {
+    mocks.get.mockImplementation((url: string) => {
+      if (url === "/agenda/42") {
+        return Promise.resolve({
+          data: {
+            id: 42,
+            paciente_id: 7,
+            origem_atendimento: "domiciliar",
+            paciente: "Bidu",
+            tutor: "Ana",
+            data: "2026-09-04",
+          },
+        });
+      }
+      return mockGetPadrao(url);
+    });
+    await prepararUpload("agendamento_id=42");
+    expect(await screen.findByRole("checkbox", { name: /Atendimento domiciliar/ })).toBeChecked();
+    submeter();
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/laudos/91"));
+    const payload = mocks.post.mock.calls[0][1] as FormData;
+    expect(payload.get("origem_atendimento")).toBe("domiciliar");
+    expect(payload.get("agendamento_id")).toBe("42");
+    expect(payload.has("clinic_id")).toBe(false);
   });
 });

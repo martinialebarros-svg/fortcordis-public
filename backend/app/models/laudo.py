@@ -41,6 +41,9 @@ class Laudo(Base):
     # Clínica
     clinic_id = Column(Integer, nullable=True)  # ID da clínica vinculada
     veterinario_parceiro_id = Column(Integer, nullable=True, index=True)  # Parceiro externo que encaminhou o caso
+    # clinica_parceira | domiciliar. Nulo em laudos antigos; a origem efetiva
+    # tambem considera o agendamento vinculado.
+    origem_atendimento = Column(String(32), nullable=True)
     portal_download_suspenso = Column(Boolean, nullable=False, server_default=false())
 
     # Resultado da ultima tentativa de aviso de liberacao pelo WhatsApp
