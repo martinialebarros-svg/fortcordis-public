@@ -78,6 +78,7 @@ from app.services.whatsapp_template_delivery_service import (
     WhatsAppCustomerWindowClosed,
     WhatsAppTemplatePendingApproval,
     WhatsAppTemplateDeliveryError,
+    WhatsAppTemplateDeliveryUncertain,
     send_approved_document_template,
     send_approved_utility_template,
     send_report_pdf_in_customer_window,
@@ -317,6 +318,15 @@ def _partner_whatsapp_idempotency_key(base_key: str) -> str:
     limite de 128 caracteres que o servico aceita.
     """
     return f"{str(base_key)[:124]}-vet"
+
+
+def _erro_aviso_whatsapp(exc: WhatsAppTemplateDeliveryError) -> str:
+    if isinstance(exc, WhatsAppTemplateDeliveryUncertain):
+        return (
+            "Não foi possível confirmar o envio pelo WhatsApp. "
+            "Confira a conversa antes de reenviar: a mensagem pode ter chegado."
+        )
+    return str(exc)
 
 
 def _link_fallback_idempotency_key(base_key: str) -> str:
@@ -4309,6 +4319,9 @@ def avisar_laudo_liberado_por_whatsapp(
                     idempotency_key=idempotency_key,
                 )
                 return resultado, True
+            except WhatsAppTemplateDeliveryUncertain:
+                # O aviso com link pode ter chegado; mandar o outro duplicaria.
+                raise
             except WhatsAppTemplateDeliveryError as exc:
                 logger.warning(
                     "Modelo com link indisponivel para o laudo %s; degradando para o aviso sem link: %s",
@@ -4364,7 +4377,7 @@ def avisar_laudo_liberado_por_whatsapp(
                 link_url=clinic_link_url,
             )
         except WhatsAppTemplateDeliveryError as exc:
-            clinic_error = str(exc)
+            clinic_error = _erro_aviso_whatsapp(exc)
         laudo.whatsapp_liberacao_status = "enviado" if clinic_error is None else "falhou"
         laudo.whatsapp_liberacao_em = datetime.utcnow()
         laudo.whatsapp_liberacao_erro = clinic_error[:500] if clinic_error else None
@@ -4386,7 +4399,7 @@ def avisar_laudo_liberado_por_whatsapp(
                 idempotency_key=chave,
             )
         except WhatsAppTemplateDeliveryError as exc:
-            destino["erro"] = str(exc)
+            destino["erro"] = _erro_aviso_whatsapp(exc)
         _registrar_envio(_chave_destino_veterinario(partner.id), erro=destino.get("erro"))
 
     # As colunas de status do laudo sao unicas e viram resumo da ultima tentativa:

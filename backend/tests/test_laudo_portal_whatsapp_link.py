@@ -214,6 +214,22 @@ class LaudoPortalWhatsappLinkTest(unittest.TestCase):
             engine.dispose()
             tmpdir.cleanup()
 
+    def test_envio_incerto_nao_dispara_segundo_aviso(self) -> None:
+        tmpdir, db, engine = self._build_session()
+        try:
+            laudo = self._build_laudo_liberado(db)
+            send_mock = Mock(side_effect=laudos.WhatsAppTemplateDeliveryUncertain("sem resposta"))
+            with patch.object(settings, "PORTAL_CLINIC_EXAM_LINK_ENABLED", True):
+                with self.assertRaises(laudos.HTTPException) as erro:
+                    self._enviar(db, laudo, "idem-link-incerto", send_mock)
+            self.assertEqual(erro.exception.status_code, 502)
+            self.assertIn("Confira a conversa", erro.exception.detail)
+            send_mock.assert_called_once()
+        finally:
+            db.close()
+            engine.dispose()
+            tmpdir.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()
