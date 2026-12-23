@@ -82,7 +82,7 @@ export default function AvisoWhatsAppDialog({
     !destinos.some(d => d.id === chaveDestinoVeterinario(vet.partner_id))
   );
   const liberar = adicionais.some(vet => !vet.liberado && selecionados.includes(vet.chave));
-  enviando = enviando || revogando;
+  const ocupado = enviando || revogando;
 
   const alternar = (id: string) => {
     setSelecionados((atual) =>
@@ -93,7 +93,7 @@ export default function AvisoWhatsAppDialog({
   return (
     <div
       className="fc-appointment-submodal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4"
-      onClick={enviando ? undefined : onCancelar}
+      onClick={ocupado ? undefined : onCancelar}
     >
       <div
         className="fc-appointment-submodal w-full max-w-md"
@@ -110,7 +110,7 @@ export default function AvisoWhatsAppDialog({
           <button
             type="button"
             onClick={onCancelar}
-            disabled={enviando}
+            disabled={revogando}
             className="fc-appointment-submodal-close"
             aria-label="Fechar"
             title="Fechar"
@@ -136,7 +136,7 @@ export default function AvisoWhatsAppDialog({
                       className="mt-1"
                       checked={selecionados.includes(destino.id)}
                       onChange={() => alternar(destino.id)}
-                      disabled={enviando}
+                      disabled={ocupado}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium text-gray-900">{destino.nome}</span>
@@ -164,6 +164,9 @@ export default function AvisoWhatsAppDialog({
               );
             })}
           </ul>
+          {enviando && <p role="status" className="text-sm text-gray-600">
+            Você pode fechar esta janela: o envio continua e o resultado aparece na página.
+          </p>}
           {carregando && <p className="text-sm">Consultando equipe…</p>}
           {erro && <p role="alert" className="text-sm text-red-700">{erro}</p>}
           {adicionais.length > 0 && <fieldset className="space-y-2">
@@ -175,7 +178,7 @@ export default function AvisoWhatsAppDialog({
                 <label className="flex items-start gap-3">
                   {!vet.anterior && <input type="checkbox" className="mt-1"
                     checked={selecionados.includes(vet.chave)}
-                    disabled={enviando || !vet.tem_whatsapp}
+                    disabled={ocupado || !vet.tem_whatsapp}
                     onChange={() => alternar(vet.chave)} />}
                   <span>{vet.nome}{vet.crmv && " · " + vet.crmv}
                     <span className="block text-xs">{vet.anterior ? "Equipe anterior" : vet.papeis.join(" e ")}
@@ -186,7 +189,7 @@ export default function AvisoWhatsAppDialog({
                     </span>
                   </span>
                 </label>
-                {vet.liberado && <button type="button" disabled={enviando}
+                {vet.liberado && <button type="button" disabled={ocupado}
                   className="mt-1 text-xs text-red-700" onClick={() => revogar(vet)}>Revogar acesso</button>}
               </div>;
             })}
@@ -197,15 +200,15 @@ export default function AvisoWhatsAppDialog({
           <button
             type="button"
             onClick={onCancelar}
-            disabled={enviando}
+            disabled={revogando}
             className="fc-appointment-button-secondary"
           >
-            Cancelar
+            {enviando ? "Fechar" : "Cancelar"}
           </button>
           <button
             type="button"
             onClick={() => onEnviar(selecionados)}
-            disabled={carregando || enviando || selecionados.length === 0}
+            disabled={carregando || ocupado || selecionados.length === 0}
             className="fc-appointment-button-primary flex items-center gap-2"
           >
             {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
