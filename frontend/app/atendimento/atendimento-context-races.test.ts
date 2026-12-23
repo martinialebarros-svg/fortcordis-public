@@ -9,23 +9,29 @@ import { mergeAutoSavedFormState } from "../../lib/atendimento-form-merge";
 // Executa os callbacks reais da pagina com rede controlada. O harness isola
 // somente React/browser: nao reimplementa a decisao de aceitar respostas e
 // nao acessa prontuarios, armazenamento ou provedores reais.
-const pageSource = ts.createSourceFile(
-  "page.tsx",
-  readFileSync(fileURLToPath(new URL("./page.tsx", import.meta.url)), "utf8"),
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX
+// Os callbacks de salvamento ficam em hooks/useSalvamentoAtendimento.ts; os
+// demais, na pagina. O harness procura cada nome nos dois arquivos.
+const sourceFiles = ["./page.tsx", "./hooks/useSalvamentoAtendimento.ts"].map((path) =>
+  ts.createSourceFile(
+    path,
+    readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  )
 );
 
 function callbackSource(name: string): string {
   let result = "";
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && node.name.getText(pageSource) === name && node.initializer) {
-      result = node.initializer.getText(pageSource);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(pageSource);
+  for (const sourceFile of sourceFiles) {
+    const visit = (node: ts.Node) => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(sourceFile) === name && node.initializer) {
+        result = node.initializer.getText(sourceFile);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
   if (!result) throw new Error(`Callback nao encontrado: ${name}`);
   return result;
 }

@@ -32,15 +32,9 @@ import { extractApiErrorMessage, extractApiErrorMessageSync } from "@/lib/api-er
 import {
   buildExamMergeKey,
   mergeAtendimentoFinalizado,
-  mergeAutoSavedFormState,
-  reconcileExamsDuringSave,
   restorePersistedAtendimentoDraft,
 } from "@/lib/atendimento-form-merge";
-import {
-  ordenarCatalogoExames,
-  removeCatalogoExame,
-  upsertCatalogoExame,
-} from "@/lib/catalogo-exames";
+import { ordenarCatalogoExames } from "@/lib/catalogo-exames";
 import { extrairIdadePaciente, normalizarSexoPaciente } from "@/lib/paciente";
 import {
   PRESCRICAO_PRESETS_STORAGE_KEY,
@@ -121,6 +115,9 @@ import { useAdendosAtendimento } from "./hooks/useAdendosAtendimento";
 import { useReceitasAtendimento } from "./hooks/useReceitasAtendimento";
 import { useItensPrescricaoAtendimento } from "./hooks/useItensPrescricaoAtendimento";
 import { useExamesFormularioAtendimento } from "./hooks/useExamesFormularioAtendimento";
+import { useAnexosAtendimento } from "./hooks/useAnexosAtendimento";
+import { useCatalogoPaineisAtendimento } from "./hooks/useCatalogoPaineisAtendimento";
+import { useSalvamentoAtendimento } from "./hooks/useSalvamentoAtendimento";
 import { useListaAtendimentos } from "./hooks/useListaAtendimentos";
 import { usePresetsPrescricaoAtendimento } from "./hooks/usePresetsPrescricaoAtendimento";
 import {
@@ -148,7 +145,6 @@ import type {
   AttachmentPreview,
   CadastroComplementar,
   CatalogoExame,
-  CatalogoExameCustomPayload,
   ClinicaResumo,
   ConfirmDialogOptions,
   ConfirmDialogState,
@@ -172,7 +168,6 @@ import type {
   WorkspacePainel,
 } from "./tipos";
 import {
-  buildAtendimentoPayload,
   buildPrescricaoPayload,
   calcularDosePrescricaoItem,
   classificarAlertaPrescricao,
@@ -2639,249 +2634,6 @@ export default function AtendimentoPage() {
     valor: item.valor_padrao || 0,
   });
 
-  const carregarCustomPaineis = async () => {
-    try {
-      const response = await api.get<PainelExame[]>("/atendimentos/paineis");
-      setCustomPaineis(response.data || []);
-    } catch {
-      setErro("Erro ao carregar paineis customizados.");
-    }
-  };
-
-  const atualizarExameCatalogoNosPaineis = (
-    paineis: PainelExame[],
-    exame: CatalogoExame
-  ): PainelExame[] =>
-    paineis.map((painel) => ({
-      ...painel,
-      itens: painel.itens.map((item) =>
-        item.catalogo_exame_id === exame.id
-          ? {
-              ...item,
-              codigo: exame.codigo,
-              nome: exame.nome,
-              categoria: exame.categoria,
-              subcategoria: exame.subcategoria,
-              prioridade_padrao: exame.prioridade_padrao,
-              valor_padrao: exame.valor_padrao,
-              preparo: exame.preparo,
-              observacoes_padrao: exame.observacoes_padrao,
-            }
-          : item
-      ),
-    }));
-
-  const salvarCatalogoExameCustomizado = async (
-    payload: CatalogoExameCustomPayload,
-    exameId?: number
-  ): Promise<{ ok: true; item: CatalogoExame } | { ok: false; error: string }> => {
-    try {
-      const response = exameId
-        ? await api.put<CatalogoExame>(`/atendimentos/exames/catalogo/${exameId}`, payload)
-        : await api.post<CatalogoExame>("/atendimentos/exames/catalogo", payload);
-      const item = response.data;
-      setCatalogoExames((current) => upsertCatalogoExame(current, item));
-      setPaineisExames((current) => atualizarExameCatalogoNosPaineis(current, item));
-      setCustomPaineis((current) => atualizarExameCatalogoNosPaineis(current, item));
-      setSucesso(
-        exameId
-          ? `Exame "${item.nome}" atualizado no catalogo.`
-          : `Exame "${item.nome}" adicionado ao catalogo.`
-      );
-      setErro("");
-      return { ok: true, item };
-    } catch (error: any) {
-      return {
-        ok: false,
-        error: await extractApiErrorMessage(error, "Nao foi possivel salvar o exame no catalogo."),
-      };
-    }
-  };
-
-  const excluirCatalogoExameCustomizado = async (
-    exame: CatalogoExame
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (
-      !(await confirmarAcao({
-        titulo: "Remover exame do catalogo?",
-        descricao: `Remover "${exame.nome}" do catalogo e dos paineis que o utilizam? Solicitacoes clinicas ja registradas serao preservadas.`,
-        variante: "destructive",
-        confirmLabel: "Remover",
-      }))
-    ) {
-      return { ok: false };
-    }
-
-    try {
-      await api.delete(`/atendimentos/exames/catalogo/${exame.id}`);
-      setCatalogoExames((current) => removeCatalogoExame(current, exame.id));
-      const removerDosPaineis = (paineis: PainelExame[]) =>
-        paineis.map((painel) => ({
-          ...painel,
-          itens: painel.itens.filter((item) => item.catalogo_exame_id !== exame.id),
-        }));
-      setPaineisExames(removerDosPaineis);
-      setCustomPaineis(removerDosPaineis);
-      setPainelFormItens((current) => current.filter((id) => id !== exame.id));
-      setSucesso(`Exame "${exame.nome}" removido do catalogo.`);
-      setErro("");
-      return { ok: true };
-    } catch (error: any) {
-      return {
-        ok: false,
-        error: await extractApiErrorMessage(error, "Nao foi possivel remover o exame do catalogo."),
-      };
-    }
-  };
-
-  const salvarPainelExame = async (formMode: "create" | "edit" = "create") => {
-    const nome = painelFormNome.trim();
-    if (!nome) {
-      setPainelFormErro("Informe um nome para o painel.");
-      return;
-    }
-
-    const examesSelecionados = painelFormItens
-      .map((exameId) => {
-        const found = catalogoExames.find((e) => e.id === exameId);
-        return found || null;
-      })
-      .filter((e): e is NonNullable<typeof e> => e !== null);
-
-    if (formMode === "create") {
-      try {
-        const payload = {
-          nome,
-          categoria: painelFormCategoria,
-          especie_alvo: "",
-          observacoes: "",
-          itens: examesSelecionados.map((e) => ({ catalogo_exame_id: e.id, ordem: 0 })),
-        };
-        await api.post("/atendimentos/paineis", payload);
-        setSucesso(`Painel "${nome}" criado com sucesso.`);
-        await carregarCustomPaineis();
-        setPainelModalMode("list");
-        setPainelFormNome("");
-        setPainelFormCategoria("");
-        setPainelFormItens([]);
-        setPainelFormErro("");
-      } catch (error: any) {
-        setPainelFormErro(await extractApiErrorMessage(error, "Erro ao criar painel. Tente novamente."));
-      }
-    } else if (formMode === "edit" && painelEmEdicao) {
-      try {
-        const payload = {
-          nome,
-          categoria: painelFormCategoria,
-          especie_alvo: "",
-          observacoes: "",
-          ativo: 1,
-          itens: examesSelecionados.map((e) => ({ catalogo_exame_id: e.id, ordem: 0 })),
-        };
-        await api.put(`/atendimentos/paineis/${painelEmEdicao.id}`, payload);
-        setSucesso(`Painel "${nome}" atualizado com sucesso.`);
-        await carregarCustomPaineis();
-        setPainelModalMode("list");
-        setPainelFormNome("");
-        setPainelFormCategoria("");
-        setPainelFormItens([]);
-        setPainelFormErro("");
-        setPainelEmEdicao(null);
-      } catch (error: any) {
-        setPainelFormErro(await extractApiErrorMessage(error, "Erro ao atualizar painel. Tente novamente."));
-      }
-    }
-  };
-
-  const excluirPainelExame = async (painelId: number) => {
-    if (
-      !(await confirmarAcao({
-        titulo: "Excluir painel de exames?",
-        descricao: "Tem certeza que deseja excluir este painel? Esta acao nao pode ser desfeita.",
-        variante: "destructive",
-        confirmLabel: "Excluir",
-      }))
-    ) {
-      return;
-    }
-    try {
-      await api.delete(`/atendimentos/paineis/${painelId}`);
-      setSucesso("Painel removido com sucesso.");
-      await carregarCustomPaineis();
-    } catch {
-      setErro("Erro ao excluir painel. Tente novamente.");
-    }
-  };
-
-  const editarPainelExame = (painel: PainelExame) => {
-    setPainelEmEdicao(painel);
-    setPainelFormNome(painel.nome);
-    setPainelFormCategoria(painel.categoria || "");
-    setPainelFormItens(painel.itens.map((i: any) => i.catalogo_exame_id));
-    setPainelFormSearch("");
-    setPainelFormErro("");
-    setPainelModalMode("edit");
-  };
-
-  const aplicarPainel = (painel: PainelExame) => {
-    if (!painel.itens?.length) {
-      setErro(`O painel "${painel.nome}" nao tem exames definidos.`);
-      return;
-    }
-    const existentes = new Set(
-      form.exames
-        .filter((item) => (item.tipo_exame || "").trim())
-        .map((item) =>
-          [
-            item.catalogo_exame_id || "",
-            (item.tipo_exame || "").trim().toLowerCase(),
-            item.painel_exame_id || "",
-            item.prioridade || "",
-          ].join("|")
-        )
-    );
-
-    const novosExames = painel.itens
-      .map((item: any) =>
-        buildExamFromCatalog(
-          {
-            id: item.catalogo_exame_id,
-            codigo: item.codigo || "",
-            nome: item.nome || "",
-            categoria: item.categoria || "",
-            subcategoria: item.subcategoria || "",
-            especie_alvo: "",
-            prioridade_padrao: item.prioridade_padrao || "Rotina",
-            valor_padrao: item.valor_padrao || 0,
-            preparo: item.preparo || "",
-            observacoes_padrao: item.observacoes_padrao || "",
-            sinonimos: [],
-            ativo: 1,
-          },
-          painel
-        )
-      )
-      .filter((item) => {
-        const identity = [
-          item.catalogo_exame_id || "",
-          (item.tipo_exame || "").trim().toLowerCase(),
-          item.painel_exame_id || "",
-          item.prioridade || "",
-        ].join("|");
-        return !existentes.has(identity);
-      });
-
-    if (!novosExames.length) {
-      setSucesso(`Todos os exames do painel "${painel.nome}" ja estao na solicitacao.`);
-      setErro("");
-      return;
-    }
-
-    mergeExamesNoFormulario(novosExames);
-    setSucesso(`Painel "${painel.nome}" aplicado com ${novosExames.length} item(ns).`);
-    setErro("");
-  };
-
   const alternarLiberacaoExameNoPortal = async (
     exame: ExameSolicitacao,
     acao: "liberar" | "revogar"
@@ -2922,240 +2674,45 @@ export default function AtendimentoPage() {
     }
   };
 
-  const mesclarFormularioAposSalvar = (
-    hydrated: AtendimentoForm,
-    examesEnviados: ExameSolicitacao[],
-    idsExclusaoEnviados: ReadonlySet<number>,
-    prescricoesEnviadas: PrescricaoItem[]
-  ) => {
-    setForm((current) => {
-      const examesReconciliados = reconcileExamsDuringSave(
-        current.exames,
-        examesEnviados,
-        hydrated.exames,
-        idsExclusaoEnviados
-      );
-      return mergeAutoSavedFormState(
-        {
-          ...current,
-          exames: examesReconciliados.length > 0 ? examesReconciliados : [emptyExam()],
-        },
-        hydrated,
-        prescricoesEnviadas
-      );
-    });
-  };
-
-  const executarSaveAtendimento = async (mode: "manual" | "autosave" = "manual") => {
-    let criandoAutomaticamente = false;
-    let atendimentoDoSave = selecionadoRef.current;
-    const pacienteDoSave = formRef.current.paciente_id;
-    const aberturaDoSave = abrirAtendimentoRequestIdRef.current;
-    const contextoAplicadoDoSave = atendimentoContextoAplicadoRef.current;
-    const contextoDoSaveAtual = () =>
-      contextoAplicadoDoSave === atendimentoContextoAplicadoRef.current &&
-      atendimentoDoSave === selecionadoRef.current &&
-      pacienteDoSave === formRef.current.paciente_id;
-    try {
-      const currentForm = formRef.current;
-      const isAutosave = mode === "autosave";
-      if (!isAutosave) {
-        const validacaoPrescricao = validarItensPrescricao(currentForm.prescricao_itens);
-        setPrescricaoValidationErrors(validacaoPrescricao.errors);
-        if (validacaoPrescricao.total > 0) {
-          setWorkspacePainel("prescricao");
-          setErro("Prescrição incompleta. Revise os campos obrigatórios dos medicamentos.");
-          return null;
-        }
-      }
-      if (!currentForm.paciente_id) {
-        if (isAutosave) return;
-        setErro("Selecione um paciente.");
-        return null;
-      }
-      if (!isAutosave && !selecionadoRef.current && criandoAtendimentoAutomaticoRef.current) {
-        // Um autosave ja esta criando este atendimento automaticamente (POST
-        // em voo). Um clique manual em "Salvar" nesse intervalo nao pode
-        // disparar um segundo POST e duplicar o atendimento.
-        setErro("Aguarde a sincronizacao automatica terminar antes de salvar manualmente.");
-        return null;
-      }
-
-      // Criacao automatica em modo autosave: guarda de idempotencia para nao
-      // duplicar o atendimento se o debounce disparar de novo (ex.: usuario
-      // continua digitando) enquanto o primeiro POST ainda esta em voo.
-      // `criandoAutomaticamente` so vira true se ESTA chamada especifica
-      // adquirir a trava - uma chamada bloqueada pelo guard abaixo nunca deve
-      // liberar a trava de quem esta com o POST em voo.
-      if (isAutosave && !selecionadoRef.current) {
-        if (criandoAtendimentoAutomaticoRef.current) return;
-        criandoAtendimentoAutomaticoRef.current = true;
-        criandoAutomaticamente = true;
-      }
-
-      if (!isAutosave) {
-        setSalvando(true);
-      } else {
-        setAutosaveState("saving");
-      }
-
-      const payload = buildAtendimentoPayload(currentForm);
-      const idsExclusaoEnviados = new Set(
-        payload.exames
-          .filter((item) => item._destroy && item.id != null)
-          .map((item) => Number(item.id))
-      );
-      const examesEnviados = currentForm.exames;
-      let response;
-
-      if (atendimentoDoSave) {
-        response = await api.put(`/atendimentos/${atendimentoDoSave}`, payload);
-      } else {
-        response = await api.post("/atendimentos", payload);
-      }
-      const detalheSalvo: Record<string, any> = response.data || {};
-      const atendimentoIdSalvo = detalheSalvo.id || atendimentoDoSave;
-
-      // A receita complementar nao viaja no payload do atendimento; salva
-      // aqui, pelo endpoint dela, e o resultado entra na hidratacao para o
-      // editor nao voltar ao estado anterior ao PUT.
-      if (currentForm.prescricao_alvo_id && atendimentoIdSalvo) {
-        const corpoReceita: Record<string, any> = buildPrescricaoPayload(currentForm);
-        const respostaReceita = await api.put(
-          `/atendimentos/${atendimentoIdSalvo}/prescricoes/${currentForm.prescricao_alvo_id}`,
-          corpoReceita
-        );
-        const receitaAtualizada = respostaReceita.data?.prescricao;
-        if (receitaAtualizada) {
-          detalheSalvo.prescricoes = (detalheSalvo.prescricoes || []).map((item: any) =>
-            Number(item?.id) === Number(receitaAtualizada.id) ? receitaAtualizada : item
-          );
-        }
-      }
-
-      // O servidor pode ter salvo o registro anterior, mas sua resposta nao
-      // pode hidratar outro paciente nem autorizar a continuacao de uma acao
-      // (como finalizar/imprimir) depois que o contexto da tela mudou.
-      if (!contextoDoSaveAtual()) return null;
-      const hydrated = hydrateFormFromDetail(detalheSalvo, currentForm.prescricao_alvo_id);
-      setAdendos(Array.isArray(detalheSalvo.adendos) ? detalheSalvo.adendos : []);
-      setReceitas(Array.isArray(detalheSalvo.prescricoes) ? detalheSalvo.prescricoes : []);
-      setHistoricoEdicoesRevision((value) => value + 1);
-      if (atendimentoIdSalvo) limparBackupConfirmado(Number(atendimentoIdSalvo), currentForm);
-      lastPersistedSnapshotRef.current = serializeAtendimentoSnapshot(hydrated);
-
-      if (mode === "manual") {
-        if (response.data?.id) {
-          atendimentoDoSave = response.data.id;
-          selecionadoRef.current = response.data.id;
-          setSelecionado(response.data.id);
-        }
-        hydratingFormRef.current = true;
-        // Mesmo merge do autosave, nao uma substituicao incondicional: o
-        // payload enviado reflete o form de ANTES do await, entao uma edicao
-        // feita pelo usuario durante o round-trip (o PUT/POST manual pode
-        // levar segundos numa rede lenta, e nenhum campo de texto fica
-        // desabilitado enquanto isso) nao pode ser apagada pela resposta do
-        // servidor.
-        mesclarFormularioAposSalvar(hydrated, examesEnviados, idsExclusaoEnviados, currentForm.prescricao_itens);
-        clearDraftStorage();
-        draftRestoreRef.current = true;
-        setAutosaveState("saved");
-        setAutosaveAt(response.data?.updated_at || response.data?.created_at || new Date().toISOString());
-        setPrescricaoOrigem(null);
-        setDadosClinicosOrigem(null);
-        if (typeof window !== "undefined") {
-          window.requestAnimationFrame(() => {
-            hydratingFormRef.current = false;
-            gravarBackupLocalAtendimento(formRef.current);
-          });
-        }
-        if (aberturaDoSave !== abrirAtendimentoRequestIdRef.current) return null;
-        setSucesso(selecionadoRef.current ? "Atendimento atualizado com sucesso." : "Atendimento criado com sucesso.");
-        await carregarLista(paginaLista);
-        if (!contextoDoSaveAtual() || aberturaDoSave !== abrirAtendimentoRequestIdRef.current) return null;
-        if (hydrated.paciente_id) {
-          await carregarHistoricoPaciente(hydrated.paciente_id);
-        }
-      } else {
-        mesclarFormularioAposSalvar(hydrated, examesEnviados, idsExclusaoEnviados, currentForm.prescricao_itens);
-        if (criandoAutomaticamente && response.data?.id) {
-          // Primeiro POST automatico bem-sucedido: o atendimento passa a
-          // existir no servidor, entao os saves seguintes viram PUT.
-          atendimentoDoSave = response.data.id;
-          selecionadoRef.current = response.data.id;
-          setSelecionado(response.data.id);
-          clearDraftStorage(response.data.id);
-          draftRestoreRef.current = true;
-        }
-        setAutosaveState("saved");
-        setAutosaveAt(response.data?.updated_at || response.data?.created_at || new Date().toISOString());
-      }
-      // Uma tentativa de abrir outro registro cancela a acao encadeada, mas
-      // nao invalida o save do formulario ainda exibido se a abertura falhar.
-      // Isto tambem preserva o id criado pelo primeiro POST, evitando duplicar
-      // esse atendimento em um proximo autosave.
-      if (!contextoDoSaveAtual() || aberturaDoSave !== abrirAtendimentoRequestIdRef.current) return null;
-      setErro("");
-      return response.data?.id || selecionadoRef.current || null;
-    } catch (e: any) {
-      if (!contextoDoSaveAtual()) return null;
-      // Nada foi aplicado: devolver os exames marcados para exclusao a lista,
-      // para nao deixar exame invisivel que continua existindo no prontuario.
-      setForm((current) =>
-        current.exames.some((item) => item._destroy)
-          ? {
-              ...current,
-              exames: current.exames.map((item) =>
-                item._destroy ? { ...item, _destroy: false } : item
-              ),
-            }
-          : current
-      );
-      if (mode === "autosave") {
-        setAutosaveState("error");
-        setErro(extractApiErrorMessageSync(e, "Nao foi possivel sincronizar o atendimento."));
-      } else {
-        setErro(extractApiErrorMessageSync(e, "Erro ao salvar atendimento."));
-      }
-      return null;
-    } finally {
-      if (mode === "manual") {
-        setSalvando(false);
-      }
-      if (criandoAutomaticamente) {
-        criandoAtendimentoAutomaticoRef.current = false;
-      }
-    }
-  };
-
-  const saveAtendimento = async (mode: "manual" | "autosave" = "manual"): Promise<number | null> => {
-    const emVoo = salvamentoAtendimentoEmVooRef.current;
-    if (emVoo) {
-      const aberturaAntesDaEspera = abrirAtendimentoRequestIdRef.current;
-      const pacienteAntesDaEspera = formRef.current.paciente_id;
-      // Nao dispara um segundo PUT/POST concorrente: espera o save em voo
-      // terminar (ignorando seu erro, se houver) e entao refaz com o estado
-      // mais atual do form, garantindo que a edicao mais recente sempre
-      // acabe persistida, sem nunca ter duas requisicoes simultaneas.
-      await emVoo.catch(() => null);
-      if (
-        aberturaAntesDaEspera !== abrirAtendimentoRequestIdRef.current ||
-        pacienteAntesDaEspera !== formRef.current.paciente_id
-      ) return null;
-      return saveAtendimento(mode);
-    }
-
-    const promise = executarSaveAtendimento(mode);
-    salvamentoAtendimentoEmVooRef.current = promise;
-    try {
-      return await promise;
-    } finally {
-      if (salvamentoAtendimentoEmVooRef.current === promise) {
-        salvamentoAtendimentoEmVooRef.current = null;
-      }
-    }
-  };
+  // Salvamento do atendimento (manual e automatico). Chamado antes de
+  // useReceitasAtendimento, que recebe saveAtendimento. Os usos anteriores de
+  // saveAtendimento ficam dentro de funcoes que so rodam depois da renderizacao.
+  // setReceitas e setAdendos vem de hooks chamados depois deste (que dependem
+  // de saveAtendimento); por isso entram embrulhados em funcoes, que so os leem
+  // quando um salvamento termina.
+  const {
+    saveAtendimento,
+  } = useSalvamentoAtendimento({
+    formRef,
+    selecionadoRef,
+    abrirAtendimentoRequestIdRef,
+    atendimentoContextoAplicadoRef,
+    salvamentoAtendimentoEmVooRef,
+    criandoAtendimentoAutomaticoRef,
+    hydratingFormRef,
+    draftRestoreRef,
+    lastPersistedSnapshotRef,
+    setForm,
+    setSelecionado,
+    setSalvando,
+    setErro,
+    setSucesso,
+    setAutosaveState,
+    setAutosaveAt,
+    setWorkspacePainel,
+    setPrescricaoValidationErrors,
+    setPrescricaoOrigem,
+    setDadosClinicosOrigem,
+    setHistoricoEdicoesRevision,
+    setReceitas: (valor) => setReceitas(valor),
+    setAdendos: (valor) => setAdendos(valor),
+    paginaLista,
+    carregarLista,
+    carregarHistoricoPaciente,
+    clearDraftStorage,
+    gravarBackupLocalAtendimento,
+    limparBackupConfirmado,
+  });
 
   const {
     receitas,
@@ -3377,148 +2934,58 @@ export default function AtendimentoPage() {
     router.push(`/laudos/novo?${params.toString()}`);
   };
 
-  const mergeUploadedAnexo = (anexo: Anexo) => {
-    setForm((current) => ({
-      ...current,
-      anexos: [anexo, ...current.anexos.filter((item) => item.id !== anexo.id)],
-      exames: current.exames.map((item) => {
-        if (!anexo.exame_id || item.id !== anexo.exame_id) return item;
-        return {
-          ...item,
-          status: item.status === "Solicitado" ? "Em andamento" : item.status,
-          data_resultado: item.data_resultado || nowLocalInput(),
-        };
-      }),
-    }));
-  };
-
-  const removerAnexoDoFormulario = (anexoId: number) => {
-    setForm((current) => ({
-      ...current,
-      anexos: current.anexos.filter((item) => item.id !== anexoId),
-    }));
-  };
-
-  const normalizeApiPath = (url: string) => (url.startsWith("/api/v1") ? url.slice("/api/v1".length) : url);
-
-  const resolvePreviewKind = (anexo: Anexo): "image" | "pdf" | null => {
-    const mime = (anexo.mime_type || "").toLowerCase();
-    const url = (anexo.url || "").toLowerCase();
-    if (mime.startsWith("image/") || /\.(png|jpe?g|gif|bmp|webp|svg)(\?|#|$)/i.test(url)) {
-      return "image";
-    }
-    if (mime === "application/pdf" || /\.pdf(\?|#|$)/i.test(url)) {
-      return "pdf";
-    }
-    return null;
-  };
-
-  const closeAttachmentPreview = () => {
-    if (attachmentPreview?.objectUrl) {
-      window.URL.revokeObjectURL(attachmentPreview.objectUrl);
-    }
-    setAttachmentImageOffset({ x: 0, y: 0 });
-    setAttachmentImageDragging(false);
-    attachmentImagePanRef.current.pointerId = null;
-    setAttachmentPreview(null);
-  };
-
-  const resetAttachmentImageView = () => {
-    setAttachmentImageZoom(1);
-    setAttachmentImageOffset({ x: 0, y: 0 });
-    setAttachmentImageDragging(false);
-    attachmentImagePanRef.current.pointerId = null;
-  };
-
-  const zoomInAttachmentImage = () => {
-    setAttachmentImageZoom((current) => Math.min(4, Number((current + 0.25).toFixed(2))));
-  };
-
-  const zoomOutAttachmentImage = () => {
-    setAttachmentImageZoom((current) => Math.max(0.5, Number((current - 0.25).toFixed(2))));
-  };
-
-  const handleAttachmentImagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (attachmentImageZoom <= 1) return;
-    attachmentImagePanRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: attachmentImageOffset.x,
-      originY: attachmentImageOffset.y,
-    };
-    setAttachmentImageDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const handleAttachmentImagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (attachmentImagePanRef.current.pointerId !== event.pointerId) return;
-    const deltaX = event.clientX - attachmentImagePanRef.current.startX;
-    const deltaY = event.clientY - attachmentImagePanRef.current.startY;
-    setAttachmentImageOffset({
-      x: attachmentImagePanRef.current.originX + deltaX,
-      y: attachmentImagePanRef.current.originY + deltaY,
-    });
-  };
-
-  const handleAttachmentImagePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (attachmentImagePanRef.current.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    attachmentImagePanRef.current.pointerId = null;
-    setAttachmentImageDragging(false);
-  };
-
-  const buildPdfPreviewUrl = (preview: AttachmentPreview | null) => {
-    if (!preview) return "";
-    const baseUrl = preview.url.split("#")[0];
-    return `${baseUrl}#toolbar=0&navpanes=0&scrollbar=1&page=${attachmentPdfPage}`;
-  };
-
-  const buildPendingExamUpload = (file: File): PendingExamUpload => {
-    const isImage = file.type.startsWith("image/");
-    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-    return {
-      file,
-      previewUrl: isImage ? window.URL.createObjectURL(file) : null,
-      kind: isImage ? "image" : isPdf ? "pdf" : "other",
-    };
-  };
-
-  const clearExamUploadDraft = (key: string) => {
-    setExamUploadDrafts((prev) => {
-      const current = prev[key];
-      if (current?.previewUrl) {
-        window.URL.revokeObjectURL(current.previewUrl);
-      }
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  };
-
-  const setExamUploadDraftFile = (key: string, file: File) => {
-    setExamUploadDrafts((prev) => {
-      const current = prev[key];
-      if (current?.previewUrl) {
-        window.URL.revokeObjectURL(current.previewUrl);
-      }
-      return {
-        ...prev,
-        [key]: buildPendingExamUpload(file),
-      };
-    });
-  };
-
-  const clearExamDropState = (key: string) => {
-    setExamDropActive((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  };
+  const {
+    resolvePreviewKind,
+    closeAttachmentPreview,
+    resetAttachmentImageView,
+    zoomInAttachmentImage,
+    zoomOutAttachmentImage,
+    handleAttachmentImagePointerDown,
+    handleAttachmentImagePointerMove,
+    handleAttachmentImagePointerUp,
+    buildPdfPreviewUrl,
+    clearExamUploadDraft,
+    setExamUploadDraftFile,
+    clearExamDropState,
+    uploadArquivoResultadoExame,
+    uploadArquivosResultadoExame,
+    cancelarUploadAnexo,
+    uploadAnexoArquivo,
+    uploadArquivosAnexoGeral,
+    adicionarLinkAnexo,
+    abrirAnexo,
+    excluirAnexo,
+  } = useAnexosAtendimento({
+    form,
+    setForm,
+    formRef,
+    selecionado,
+    selecionadoRef,
+    setErro,
+    setSucesso,
+    confirmarAcao,
+    saveAtendimento,
+    abrirAtendimento,
+    anexoForm,
+    setAnexoForm,
+    setAnexoArquivos,
+    setUploadingAttachmentKey,
+    setUploadProgressByKey,
+    setOpeningAttachmentId,
+    attachmentPreview,
+    setAttachmentPreview,
+    attachmentImageZoom,
+    setAttachmentImageZoom,
+    attachmentImageOffset,
+    setAttachmentImageOffset,
+    setAttachmentImageDragging,
+    attachmentImagePanRef,
+    attachmentPdfPage,
+    setExamUploadDrafts,
+    setExamDropActive,
+    uploadAbortControllersRef,
+    activeUploadSignaturesRef,
+  });
 
   const {
     removerExame,
@@ -3550,230 +3017,43 @@ export default function AtendimentoPage() {
     clearExamDropState,
   });
 
-  const resolveExamIdForUpload = async (index: number) => {
-    const examAtual = formRef.current.exames[index];
-    if (!examAtual) return null;
-    if (examAtual.id) return examAtual.id;
-
-    const lookupKey = buildExamMergeKey(examAtual);
-    const atendimentoId = await saveAtendimento("manual");
-    if (!atendimentoId) return null;
-
-    if (typeof window !== "undefined") {
-      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-    }
-
-    const isMatch = (item: ExameSolicitacao) => {
-      const sameCatalogo = Number(item.catalogo_exame_id || 0) === Number(examAtual.catalogo_exame_id || 0);
-      const sameNome = (item.tipo_exame || "").trim().toLowerCase() === (examAtual.tipo_exame || "").trim().toLowerCase();
-      return buildExamMergeKey(item) === lookupKey || (sameCatalogo && sameNome);
-    };
-
-    let synced = formRef.current.exames.find((item) => item.id && isMatch(item));
-    if (!synced?.id) {
-      await abrirAtendimento(Number(atendimentoId));
-      synced = formRef.current.exames.find((item) => item.id && isMatch(item));
-    }
-    return synced?.id || null;
-  };
-
-  const uploadArquivoResultadoExame = async (index: number, file: File) => {
-    const examAtual = formRef.current.exames[index];
-    if (!examAtual) return;
-    if (!(examAtual.tipo_exame || "").trim()) {
-      setErro("Informe o nome do exame antes de anexar o arquivo.");
-      return;
-    }
-    const uploadKey = `exame-${index}`;
-    const exameId = await resolveExamIdForUpload(index);
-    if (!exameId) {
-      setErro("Nao foi possivel salvar o exame para anexar o arquivo.");
-      return;
-    }
-
-    const uploadConcluido = await uploadAnexoArquivo(file, {
-      exameId,
-      tipo: "resultado_exame",
-      descricao: `Arquivo de resultado: ${examAtual.tipo_exame || "Exame"}`,
-      uploadKey,
-    });
-    if (uploadConcluido) {
-      clearExamUploadDraft(getExameStateKey(examAtual));
-      clearExamDropState(getExameStateKey(examAtual));
-    }
-  };
-
-  const uploadArquivosResultadoExame = async (index: number, files: File[]) => {
-    const arquivosValidos = files.filter(Boolean);
-    if (arquivosValidos.length === 0) return;
-    const examAtual = formRef.current.exames[index];
-    if (!examAtual) return;
-    if (!(examAtual.tipo_exame || "").trim()) {
-      setErro("Informe o nome do exame antes de anexar os arquivos.");
-      return;
-    }
-
-    const exameId = await resolveExamIdForUpload(index);
-    if (!exameId) {
-      setErro("Nao foi possivel salvar o exame para anexar os arquivos.");
-      return;
-    }
-
-    let enviados = 0;
-    for (const file of arquivosValidos) {
-      const uploadConcluido = await uploadAnexoArquivo(file, {
-        exameId,
-        tipo: "resultado_exame",
-        descricao: `Arquivo de resultado: ${examAtual.tipo_exame || "Exame"}`,
-        uploadKey: `exame-${index}`,
-      });
-      if (!uploadConcluido) {
-        break;
-      }
-      enviados += 1;
-    }
-    clearExamUploadDraft(getExameStateKey(examAtual));
-    clearExamDropState(getExameStateKey(examAtual));
-
-    // uploadAnexoArquivo ja mostrou o motivo especifico do arquivo que
-    // interrompeu o lote (tamanho, extensao, rede) - sem isto, o vet ve so
-    // essa mensagem pontual e presume que apenas aquele arquivo ficou de
-    // fora, quando na verdade o lote parou ali e os demais nunca chegaram a
-    // ser tentados.
-    const naoTentados = arquivosValidos.length - enviados - 1;
-    if (naoTentados > 0) {
-      setErro(
-        (atual) =>
-          `${atual} (${naoTentados} de ${arquivosValidos.length} arquivo(s) do lote nao chegaram a ser enviados.)`
-      );
-    }
-  };
+  // Chamado depois de useExamesFormularioAtendimento, que entrega
+  // mergeExamesNoFormulario. carregarCustomPaineis so e usado dentro de efeitos
+  // e funcoes, que rodam depois da renderizacao.
+  const {
+    carregarCustomPaineis,
+    salvarCatalogoExameCustomizado,
+    excluirCatalogoExameCustomizado,
+    salvarPainelExame,
+    excluirPainelExame,
+    editarPainelExame,
+    aplicarPainel,
+  } = useCatalogoPaineisAtendimento({
+    form,
+    catalogoExames,
+    setCatalogoExames,
+    setPaineisExames,
+    setCustomPaineis,
+    setErro,
+    setSucesso,
+    confirmarAcao,
+    painelFormNome,
+    setPainelFormNome,
+    painelFormCategoria,
+    setPainelFormCategoria,
+    painelFormItens,
+    setPainelFormItens,
+    setPainelFormSearch,
+    setPainelFormErro,
+    setPainelModalMode,
+    painelEmEdicao,
+    setPainelEmEdicao,
+    buildExamFromCatalog,
+    mergeExamesNoFormulario,
+  });
 
   // === CONTINUIDADE POS-ALTA ===
 
-
-  const cancelarUploadAnexo = (uploadKey: string) => {
-    const controller = uploadAbortControllersRef.current[uploadKey];
-    if (!controller) return;
-    controller.abort();
-  };
-
-  const buildUploadSignature = (atendimentoId: number, uploadKey: string, file: File) =>
-    `${atendimentoId}|${uploadKey}|${file.name}|${file.size}|${file.lastModified}`;
-
-  const uploadAnexoArquivo = async (
-    file: File,
-    options?: {
-      exameId?: number | null;
-      evolucaoId?: number | null;
-      tipo?: string;
-      descricao?: string;
-      uploadKey?: string;
-      skipReset?: boolean;
-    }
-  ): Promise<boolean> => {
-    if (!selecionado) {
-      setErro("Salve o atendimento antes de enviar arquivos.");
-      return false;
-    }
-    if (!isAllowedAttachmentFilename(file.name)) {
-      setErro("Tipo de arquivo nao permitido. Use: .jpeg, .jpg, .pdf, .png, .webp");
-      return false;
-    }
-    if (file.size > ATENDIMENTO_ATTACHMENT_MAX_SIZE_BYTES) {
-      setErro("Arquivo excede o limite de 25MB");
-      return false;
-    }
-
-    const uploadKey =
-      options?.uploadKey ||
-      (options?.exameId
-        ? `exame-${options.exameId}`
-        : options?.evolucaoId
-          ? `adendo-${options.evolucaoId}`
-          : "geral");
-    const uploadSignature = buildUploadSignature(selecionado, uploadKey, file);
-    if (activeUploadSignaturesRef.current.has(uploadSignature)) {
-      setSucesso("Upload ja esta em andamento para este arquivo.");
-      setErro("");
-      return false;
-    }
-
-    activeUploadSignaturesRef.current.add(uploadSignature);
-    const formData = new FormData();
-    formData.append("arquivo", file);
-    formData.append("tipo", options?.tipo || anexoForm.tipo || "documento");
-    formData.append("descricao", options?.descricao || anexoForm.descricao || "");
-    if (options?.exameId) {
-      formData.append("exame_id", String(options.exameId));
-    }
-    if (options?.evolucaoId) {
-      formData.append("evolucao_id", String(options.evolucaoId));
-    }
-
-    try {
-      setUploadingAttachmentKey(uploadKey);
-      setUploadProgressByKey((prev) => ({ ...prev, [uploadKey]: null }));
-      const uploadAbortController = new AbortController();
-      uploadAbortControllersRef.current[uploadKey] = uploadAbortController;
-      const response = await api.post(`/atendimentos/${selecionado}/anexos/upload`, formData, {
-        signal: uploadAbortController.signal,
-        onUploadProgress: (progressEvent) => {
-          const total = progressEvent.total;
-          const nextValue =
-            typeof total === "number" && total > 0
-              ? Math.max(0, Math.min(100, Math.round((progressEvent.loaded * 100) / total)))
-              : null;
-          setUploadProgressByKey((prev) => {
-            if (prev[uploadKey] === nextValue) return prev;
-            return { ...prev, [uploadKey]: nextValue };
-          });
-        },
-      });
-      if (selecionadoRef.current !== selecionado || formRef.current.paciente_id !== form.paciente_id) return false;
-      mergeUploadedAnexo(response.data);
-      const deduplicado = response?.data?.deduplicado === true;
-      if (deduplicado) {
-        setSucesso(
-          options?.exameId
-            ? "Arquivo ja estava vinculado a este exame."
-            : "Arquivo ja estava anexado neste atendimento."
-        );
-      } else {
-        setSucesso(options?.exameId ? "Arquivo vinculado ao exame com sucesso." : "Arquivo anexado com sucesso.");
-      }
-      if (!options?.exameId && !options?.skipReset) {
-        setAnexoArquivos([]);
-        setAnexoForm((current) => ({ ...current, descricao: "", url: "" }));
-      }
-      setErro("");
-      return true;
-    } catch (e: any) {
-      const isCanceled =
-        e?.code === "ERR_CANCELED" ||
-        e?.name === "CanceledError" ||
-        (typeof e?.message === "string" && /cancel/i.test(e.message));
-      if (isCanceled) {
-        setSucesso("Upload cancelado.");
-        setErro("");
-        return false;
-      }
-      setErro(extractApiErrorMessageSync(e, "Erro ao enviar arquivo."));
-      return false;
-    } finally {
-      setUploadingAttachmentKey(null);
-      setUploadProgressByKey((prev) => {
-        if (!(uploadKey in prev)) return prev;
-        const next = { ...prev };
-        delete next[uploadKey];
-        return next;
-      });
-      if (uploadAbortControllersRef.current[uploadKey]) {
-        delete uploadAbortControllersRef.current[uploadKey];
-      }
-      activeUploadSignaturesRef.current.delete(uploadSignature);
-    }
-  };
 
   // Chamado depois de uploadAnexoArquivo, que ele recebe. Os usos anteriores
   // de adendos ficam dentro de funcoes que so rodam depois da renderizacao.
@@ -3800,138 +3080,6 @@ export default function AtendimentoPage() {
     uploadAnexoArquivo,
     abrirAtendimento,
   });
-
-  const uploadArquivosAnexoGeral = async (files: File[]) => {
-    const arquivosValidos = files.filter(Boolean);
-    if (arquivosValidos.length === 0) return;
-
-    let enviados = 0;
-    for (const file of arquivosValidos) {
-      const uploadConcluido = await uploadAnexoArquivo(file, {
-        tipo: anexoForm.tipo,
-        descricao: anexoForm.descricao,
-        skipReset: true,
-      });
-      if (!uploadConcluido) {
-        break;
-      }
-      enviados += 1;
-    }
-    setAnexoArquivos([]);
-    setAnexoForm((current) => ({ ...current, descricao: "", url: "" }));
-
-    // uploadAnexoArquivo ja mostrou o motivo especifico do arquivo que
-    // interrompeu o lote (tamanho, extensao, rede, cancelamento) - sem isto, o
-    // vet ve so essa mensagem pontual e presume que apenas aquele arquivo
-    // ficou de fora, quando na verdade o lote parou ali e os demais nunca
-    // chegaram a ser tentados.
-    const naoTentados = arquivosValidos.length - enviados - 1;
-    if (naoTentados > 0) {
-      setErro(
-        (atual) =>
-          `${atual} (${naoTentados} de ${arquivosValidos.length} arquivo(s) do lote nao chegaram a ser enviados.)`
-      );
-    }
-  };
-
-  const adicionarLinkAnexo = async () => {
-    if (!selecionado || !anexoForm.url.trim()) return;
-    try {
-      const response = await api.post(`/atendimentos/${selecionado}/anexos`, {
-        ...anexoForm,
-        nome_original: anexoForm.url.split("/").pop() || "",
-      });
-      mergeUploadedAnexo(response.data);
-      setAnexoForm({ tipo: "imagem", descricao: "", url: "" });
-      setSucesso("Link anexado com sucesso.");
-      setErro("");
-    } catch (e: any) {
-      setErro(extractApiErrorMessageSync(e, "Erro ao adicionar link do anexo."));
-    }
-  };
-
-  const abrirAnexo = async (anexo: Anexo, mode: "preview" | "download" = "preview") => {
-    if (!anexo) return;
-    const previewKind = resolvePreviewKind(anexo);
-
-    if (anexo.download_url) {
-      try {
-        setOpeningAttachmentId(anexo.id);
-        const response = await api.get(normalizeApiPath(anexo.download_url), {
-          responseType: "blob",
-        });
-        const blob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: anexo.mime_type || "application/octet-stream" });
-        const blobUrl = window.URL.createObjectURL(blob);
-        if (mode === "preview" && previewKind) {
-          setAttachmentPreview({
-            anexo,
-            url: blobUrl,
-            title: anexo.nome_original || anexo.tipo,
-            kind: previewKind,
-            objectUrl: blobUrl,
-          });
-        } else {
-          const link = document.createElement("a");
-          link.href = blobUrl;
-          link.download = anexo.nome_original || `anexo_${anexo.id}`;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
-        }
-      } catch (e: any) {
-        // Versao async: numa resposta blob, error.response.data e um Blob (nao
-        // tem detail/message), e a versao sincrona nao sabe ler isso - cai
-        // para error.message, o texto tecnico generico do axios, perdendo o
-        // motivo real que o backend devolveu (ex.: "Arquivo nao encontrado no
-        // armazenamento."). Mesma versao ja usada nas outras chamadas blob
-        // deste arquivo (PDF de documento/receita/exames).
-        setErro(await extractApiErrorMessage(e, "Erro ao abrir anexo."));
-      } finally {
-        setOpeningAttachmentId(null);
-      }
-      return;
-    }
-
-    if (anexo.url) {
-      if (mode === "preview" && previewKind) {
-        setAttachmentPreview({
-          anexo,
-          url: anexo.url,
-          title: anexo.nome_original || anexo.tipo,
-          kind: previewKind,
-          objectUrl: null,
-        });
-        return;
-      }
-      window.open(anexo.url, "_blank", "noopener,noreferrer");
-    }
-  };
-
-  const excluirAnexo = async (anexo: Anexo) => {
-    if (
-      typeof window !== "undefined" &&
-      !(await confirmarAcao({
-        titulo: "Excluir anexo?",
-        descricao: "Excluir este anexo definitivamente? O arquivo original nao podera ser recuperado.",
-        variante: "destructive",
-        confirmLabel: "Excluir",
-      }))
-    ) {
-      return;
-    }
-    try {
-      await api.delete(`/atendimentos/anexos/${anexo.id}`);
-      if (attachmentPreview?.anexo.id === anexo.id) {
-        closeAttachmentPreview();
-      }
-      removerAnexoDoFormulario(anexo.id);
-      setSucesso("Anexo removido com sucesso.");
-      setErro("");
-    } catch (e: any) {
-      setErro(extractApiErrorMessageSync(e, "Erro ao excluir anexo."));
-    }
-  };
 
   // Chamado aqui porque recebe saveAtendimento e confirmarAcao. Os usos
   // anteriores destes nomes ficam dentro de funcoes e efeitos que so rodam
