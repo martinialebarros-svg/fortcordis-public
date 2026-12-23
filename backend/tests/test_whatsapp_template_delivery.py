@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx
 from fastapi import HTTPException
 from pypdf import PdfReader
 
@@ -26,6 +27,7 @@ from app.api.v1.endpoints.ordens_servico import (
 from app.core.config import settings
 from app.services.whatsapp_template_delivery_service import (
     WhatsAppTemplateDeliveryError,
+    WhatsAppTemplateDeliveryUncertain,
     send_approved_document_template,
     send_approved_utility_template,
 )
@@ -58,6 +60,37 @@ class WhatsAppTemplateDeliveryTest(unittest.TestCase):
         self.assertEqual(kwargs["json"]["template_key"], "receiptAvailable")
         self.assertEqual(kwargs["json"]["subject_type"], "ordem_servico")
         self.assertEqual(kwargs["json"]["parameters"][3], "R$ 350,00")
+
+    def test_generic_delivery_separates_uncertain_from_rejected(self):
+        def resposta(status_code, error):
+            return SimpleNamespace(status_code=status_code, json=lambda: {"error": error})
+
+        casos = [
+            (httpx.ReadTimeout("lento"), True),
+            (httpx.ConnectError("fora do ar"), False),
+            (resposta(503, "did not complete"), True),
+            (resposta(409, "delivery is pending or ambiguous and requires operational review"), True),
+            (resposta(409, "template aguarda aprovacao"), False),
+            (resposta(502, "provider rejected"), False),
+        ]
+        for efeito, incerto in casos:
+            with (
+                self.subTest(efeito=efeito),
+                patch.object(settings, "WHATSAPP_AGENDA_ENABLED", True),
+                patch.object(settings, "WHATSAPP_AGENDA_SERVICE_URL", "http://127.0.0.1:3010"),
+                patch.object(settings, "WHATSAPP_AGENDA_INTERNAL_TOKEN", "internal-secret"),
+                patch("app.services.whatsapp_template_delivery_service.httpx.post", side_effect=[efeito]),
+                self.assertRaises(WhatsAppTemplateDeliveryError) as erro,
+            ):
+                send_approved_utility_template(
+                    template_key="portalReportAvailable",
+                    subject_type="exame",
+                    subject_id=1,
+                    destination="5585988881111",
+                    parameters=["Clinica", "Eletrocardiograma", "Luna"],
+                    idempotency_key="aviso-1",
+                )
+            self.assertEqual(isinstance(erro.exception, WhatsAppTemplateDeliveryUncertain), incerto)
 
     def test_generic_delivery_fails_closed_without_message_id(self):
         response = SimpleNamespace(status_code=201, json=lambda: {"idempotent": False})
