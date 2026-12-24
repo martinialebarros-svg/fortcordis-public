@@ -44,6 +44,10 @@ class WhatsAppTemplatePendingApproval(WhatsAppTemplateDeliveryError):
     pass
 
 
+class WhatsAppTemplateDeliveryUncertain(WhatsAppTemplateDeliveryError):
+    """A mensagem pode ter saido: quem chama nao deve disparar outra no lugar."""
+
+
 def send_approved_utility_template(
     *,
     template_key: ApprovedUtilityTemplateKey,
@@ -78,6 +82,9 @@ def send_approved_utility_template(
             headers={"X-WhatsApp-Internal-Token": token},
             timeout=max(1, int(settings.WHATSAPP_AGENDA_TIMEOUT_SECONDS or 15)),
         )
+    except (httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError) as exc:
+        # O pedido foi entregue ao servico, que segue tentando sem nos.
+        raise WhatsAppTemplateDeliveryUncertain("Servico do WhatsApp indisponivel.") from exc
     except httpx.HTTPError as exc:
         raise WhatsAppTemplateDeliveryError("Servico do WhatsApp indisponivel.") from exc
 
@@ -93,6 +100,14 @@ def send_approved_utility_template(
                 and provider_payload.get("code") == "WHATSAPP_TEMPLATE_APPROVAL_PENDING"):
             raise WhatsAppTemplatePendingApproval(
                 str(provider_detail or "O lembrete com serviço aguarda aprovação da Meta.")
+            )
+        # Contrato do servico: 503 e entrega sem resposta conclusiva da Meta; 409
+        # "pending or ambiguous" e a mesma chave ainda em aberto.
+        if response.status_code == 503 or (
+            response.status_code == 409 and "pending or ambiguous" in str(provider_detail or "")
+        ):
+            raise WhatsAppTemplateDeliveryUncertain(
+                str(provider_detail or "Falha ao enviar o modelo pelo WhatsApp.")
             )
         raise WhatsAppTemplateDeliveryError(str(provider_detail or "Falha ao enviar o modelo pelo WhatsApp."))
 

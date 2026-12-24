@@ -319,3 +319,31 @@ function rotuloVeterinarios(veterinarios: ResumoVeterinarioAvisoWhatsApp[]): str
   }
   return veterinarios.length > 1 ? "os veterinários parceiros" : "o veterinário parceiro";
 }
+
+/** Limite da espera na tela; o servidor pode continuar o envio depois disso. */
+export const TIMEOUT_AVISO_WHATSAPP_MS = 60_000;
+
+/**
+ * Sem resposta, ou com erro do servidor, a mensagem pode ter saido. Nesses casos
+ * a proxima tentativa precisa repetir a chave, para nao virar um segundo aviso.
+ */
+export function envioAvisoIncerto(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } } | undefined)?.response?.status;
+  return status === undefined || status >= 500;
+}
+
+export function mensagemErroAvisoWhatsApp(error: unknown): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } } | undefined)?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail.trim();
+  }
+  return envioAvisoIncerto(error)
+    ? "Não foi possível confirmar o envio. Confira a conversa no WhatsApp antes de reenviar: a mensagem pode ter chegado."
+    : "Erro ao enviar o aviso por WhatsApp.";
+}
+
+export function novaChaveAvisoWhatsApp(laudoId: number): string {
+  return typeof globalThis.crypto?.randomUUID === "function"
+    ? globalThis.crypto.randomUUID()
+    : `laudo-portal-${laudoId}-${Date.now()}`;
+}

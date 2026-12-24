@@ -18,6 +18,10 @@ import {
   getTituloBotaoAvisoWhatsApp,
   podeAvisarWhatsApp,
   resumirRespostaAvisoWhatsApp,
+  envioAvisoIncerto,
+  mensagemErroAvisoWhatsApp,
+  novaChaveAvisoWhatsApp,
+  TIMEOUT_AVISO_WHATSAPP_MS,
   type EnvioDestinoWhatsApp,
   type RespostaAvisoWhatsApp,
 } from "@/lib/laudo-whatsapp-aviso";
@@ -213,6 +217,7 @@ export default function LaudosPage() {
   useRoutePerformanceReady(loadingPendentes || loadingAgilidade || loadingLaudos || loadingExames);
   const [liberandoLaudoId, setLiberandoLaudoId] = useState<number | null>(null);
   const [avisandoLaudoId, setAvisandoLaudoId] = useState<number | null>(null);
+  const avisoKeysRef = useRef<Record<number, string>>({});
   const [laudoParaAvisar, setLaudoParaAvisar] = useState<Laudo | null>(null);
   const [toastWhatsapp, setToastWhatsapp] = useState<{ texto: string; classe: string } | null>(null);
   const toastWhatsappTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -503,7 +508,7 @@ export default function LaudosPage() {
     }
   };
 
-  const mostrarToastWhatsapp = (texto: string, classe: string) => {
+  const mostrarToastWhatsapp = (texto: string, classe: string, duracaoMs = 4000) => {
     setToastWhatsapp({ texto, classe });
     if (toastWhatsappTimeoutRef.current) {
       clearTimeout(toastWhatsappTimeoutRef.current);
@@ -511,7 +516,7 @@ export default function LaudosPage() {
     toastWhatsappTimeoutRef.current = setTimeout(() => {
       setToastWhatsapp(null);
       toastWhatsappTimeoutRef.current = null;
-    }, 4000);
+    }, duracaoMs);
   };
 
   const abrirSeletorAvisoWhatsApp = (laudo: Laudo) => {
@@ -526,18 +531,18 @@ export default function LaudosPage() {
     if (destinos.length === 0) {
       return;
     }
-    const idempotencyKey = typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `laudo-portal-${laudo.id}-${Date.now()}`;
+    const idempotencyKey = avisoKeysRef.current[laudo.id] ?? novaChaveAvisoWhatsApp(laudo.id);
+    avisoKeysRef.current[laudo.id] = idempotencyKey;
     setAvisandoLaudoId(laudo.id);
     try {
       const response = await api.post<RespostaAvisoWhatsApp>(`/laudos/${laudo.id}/portal/whatsapp`, {
         idempotency_key: idempotencyKey,
         destinos,
-      });
+      }, { timeout: TIMEOUT_AVISO_WHATSAPP_MS });
       const dados = response.data;
+      delete avisoKeysRef.current[laudo.id];
       const agora = new Date().toISOString();
-      setLaudoParaAvisar(null);
+      setLaudoParaAvisar((atual) => (atual?.id === laudo.id ? null : atual));
       setLaudos((prev) =>
         prev.map((item) =>
           item.id === laudo.id
@@ -562,7 +567,8 @@ export default function LaudosPage() {
           : "border-teal-200 bg-teal-50 text-teal-900"
       );
     } catch (error) {
-      const detail = extractApiErrorMessageSync(error, "Erro ao enviar o aviso por WhatsApp.");
+      if (!envioAvisoIncerto(error)) delete avisoKeysRef.current[laudo.id];
+      const detail = mensagemErroAvisoWhatsApp(error);
       const agora = new Date().toISOString();
       // A janela fica aberta: o erro pode ser de um destino so, e reabrir a
       // selecao do zero perderia a escolha que acabou de ser feita.
@@ -575,9 +581,9 @@ export default function LaudosPage() {
           )
         );
       }
-      mostrarToastWhatsapp(detail, "border-rose-200 bg-rose-50 text-rose-900");
+      mostrarToastWhatsapp(detail, "border-rose-200 bg-rose-50 text-rose-900", 12_000);
     } finally {
-      setAvisandoLaudoId(null);
+      setAvisandoLaudoId((atual) => (atual === laudo.id ? null : atual));
     }
   };
 
@@ -709,7 +715,7 @@ export default function LaudosPage() {
     <DashboardLayout>
       <div className="fc-clinical-page">
         {toastWhatsapp && (
-          <div className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[70] lg:top-4">
+          <div className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[130] lg:top-4">
             <div className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-xs shadow-lg ${toastWhatsapp.classe}`}>
               <span className="font-medium">{toastWhatsapp.texto}</span>
             </div>

@@ -23,8 +23,12 @@ import { resolveEchoReferenceForMeasurements } from "@/lib/echo-reference-policy
 import type { ReferenciaEco } from "../types/referencia-eco";
 import {
   getTituloBotaoAvisoWhatsApp,
+  mensagemErroAvisoWhatsApp,
+  envioAvisoIncerto,
+  novaChaveAvisoWhatsApp,
   podeAvisarWhatsApp,
   resumirRespostaAvisoWhatsApp,
+  TIMEOUT_AVISO_WHATSAPP_MS,
   type DestinoVeterinarioLaudo,
   type EnvioDestinoWhatsApp,
   type RespostaAvisoWhatsApp,
@@ -180,6 +184,8 @@ export default function VisualizarLaudoPage() {
   const [liberandoPortal, setLiberandoPortal] = useState(false);
   const [avisandoWhatsApp, setAvisandoWhatsApp] = useState(false);
   const envioTutorKeyRef = useRef<string | null>(null);
+  const avisoKeyRef = useRef<string | null>(null);
+  const [resultadoAviso, setResultadoAviso] = useState<{ texto: string; tom: "sucesso" | "alerta" | "erro" } | null>(null);
   const [seletorAvisoAberto, setSeletorAvisoAberto] = useState(false);
   const [revogandoPartnerId, setRevogandoPartnerId] = useState<number | null>(null);
   const [arquivoSubstituicao, setArquivoSubstituicao] = useState<File | null>(null);
@@ -433,24 +439,25 @@ export default function VisualizarLaudoPage() {
 
   const avisarLaudoPorWhatsApp = async (destinos: string[]) => {
     if (!laudo || !laudoId || destinos.length === 0) return;
-    const idempotencyKey = typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `laudo-portal-${laudo.id}-${Date.now()}`;
+    const idempotencyKey = avisoKeyRef.current ?? novaChaveAvisoWhatsApp(laudo.id);
+    avisoKeyRef.current = idempotencyKey;
+    setResultadoAviso(null);
     setAvisandoWhatsApp(true);
     try {
       const response = await api.post<RespostaAvisoWhatsApp>(`/laudos/${laudo.id}/portal/whatsapp`, {
         idempotency_key: idempotencyKey,
         destinos,
-      });
+      }, { timeout: TIMEOUT_AVISO_WHATSAPP_MS });
       const dados = response.data;
+      avisoKeyRef.current = null;
       setSeletorAvisoAberto(false);
       // O resultado por destino volta na resposta: guarda para o seletor abrir
       // ja sabendo quem acabou de receber.
       setLaudo((atual) => (atual ? { ...atual, whatsapp_envios: dados?.whatsapp_envios ?? atual.whatsapp_envios } : atual));
-      alert(resumirRespostaAvisoWhatsApp(dados).texto);
+      setResultadoAviso(resumirRespostaAvisoWhatsApp(dados));
     } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-      alert(detail || "Erro ao enviar o aviso por WhatsApp.");
+      if (!envioAvisoIncerto(error)) avisoKeyRef.current = null;
+      setResultadoAviso({ texto: mensagemErroAvisoWhatsApp(error), tom: "erro" });
     } finally {
       setAvisandoWhatsApp(false);
     }
@@ -544,8 +551,27 @@ export default function VisualizarLaudoPage() {
   return (
     <DashboardLayout>
       <div className="fc-report-view-page">
+        {resultadoAviso && (
+          // Acima da janela de envio (z-index 120): ela segue aberta quando ha erro.
+          <div className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[130] max-w-sm lg:top-4">
+            <div
+              role={resultadoAviso.tom === "erro" ? "alert" : "status"}
+              className={`flex items-start gap-3 rounded-lg border px-3 py-2 text-sm shadow-lg ${
+                resultadoAviso.tom === "erro"
+                  ? "border-rose-200 bg-rose-50 text-rose-900"
+                  : resultadoAviso.tom === "alerta"
+                  ? "border-amber-200 bg-amber-50 text-amber-900"
+                  : "border-teal-200 bg-teal-50 text-teal-900"
+              }`}
+            >
+              <span className="font-medium">{resultadoAviso.texto}</span>
+              <button type="button" className="underline" onClick={() => setResultadoAviso(null)}>Dispensar</button>
+            </div>
+          </div>
+        )}
         {seletorAvisoAberto && (
-          <AvisoWhatsAppDialog key={laudo.id} laudoId={laudo.id}
+          // Chave propria: repetir a do PortalDownloadControl deixa uma copia presa na tela.
+          <AvisoWhatsAppDialog key={`aviso-${laudo.id}`} laudoId={laudo.id}
             laudo={laudo}
             enviando={avisandoWhatsApp}
             onCancelar={() => setSeletorAvisoAberto(false)}
@@ -659,7 +685,7 @@ export default function VisualizarLaudoPage() {
         ) : null}
 
         <PortalDownloadControl
-          key={laudo.id}
+          key={`download-${laudo.id}`}
           laudo={laudo}
           onChange={(suspenso) => setLaudo((atual) => atual && { ...atual, portal_download_suspenso: suspenso })}
         />
