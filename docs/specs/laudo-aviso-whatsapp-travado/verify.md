@@ -7,7 +7,7 @@
 | CA-003 | verificado | Testes do detalhe e da lista: limite de 60 s e mesma chave na nova tentativa. |
 | CA-004 | verificado | Teste do detalhe: recusa 409 renova a chave. |
 | CA-005 | verificado | `test_laudo_portal_whatsapp_link.py` e `test_whatsapp_template_delivery.py`. |
-| CA-006 | pendente | Conferência manual em Stage após a publicação. |
+| CA-006 | verificado | Chromium local em 24/12/2026, API simulada: antes da correção (`f1c4ce8`) a janela seguia em "Enviando..." após o sucesso; com a correção ela some e o resultado aparece na página. |
 
 Validação local em 23/12/2026:
 
@@ -20,3 +20,6 @@ Validação local em 23/12/2026:
 
 Testes com dados fictícios, sem mensagens reais. O envio relatado em produção não
 foi consultado: não havia acesso ao banco de produção.
+
+Envio real pelo WhatsApp: não conferido. Stage não tem token; fica para a conferência
+após a publicação em produção.

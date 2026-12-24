@@ -19,7 +19,10 @@
 | CA-003 | Tempo esgotado encerra a espera e a nova tentativa usa a mesma chave. |
 | CA-004 | Recusa definitiva seguida de nova tentativa usa chave nova. |
 | CA-005 | Envio incerto no modelo com link gera uma única chamada ao serviço. |
-| CA-006 | Conferência em Stage: avisar pelo detalhe do laudo fecha a janela e mostra o resultado. |
+| CA-006 | Em navegador real, com resposta de sucesso simulada, avisar pelo detalhe do laudo fecha a janela e mostra o resultado. |
+
+O CA-006 previa conferência em Stage, mas o WhatsApp de Stage não tem token e não
+produz o caso de sucesso. O envio real só pode ser conferido em produção.
 
 Limite conhecido: uma entrega que o serviço marcou como ambígua recusa a mesma
 chave. Depois de conferir a conversa, recarregar a página gera uma chave nova.
