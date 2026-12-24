@@ -22,13 +22,13 @@ export interface UseOrdensServicoFinanceiroParams {
   setOsSelecionadasBaixa: Dispatch<SetStateAction<number[]>>;
   setOsHighlightId: Dispatch<SetStateAction<number | null>>;
   setOsHighlightUntil: Dispatch<SetStateAction<number>>;
-  modalEditarOS: import("/home/user/wt-financeiro/frontend/app/financeiro/tipos").OrdemServico | null;
-  setModalEditarOS: Dispatch<SetStateAction<import("/home/user/wt-financeiro/frontend/app/financeiro/tipos").OrdemServico | null>>;
+  modalEditarOS: OrdemServico | null;
+  setModalEditarOS: Dispatch<SetStateAction<OrdemServico | null>>;
   formEditarOS: FormEditarOS;
   setFormEditarOS: Dispatch<SetStateAction<FormEditarOS>>;
   setSalvandoOS: Dispatch<SetStateAction<boolean>>;
-  modalAjustarValorOS: import("/home/user/wt-financeiro/frontend/app/financeiro/tipos").OrdemServico | null;
-  setModalAjustarValorOS: Dispatch<SetStateAction<import("/home/user/wt-financeiro/frontend/app/financeiro/tipos").OrdemServico | null>>;
+  modalAjustarValorOS: OrdemServico | null;
+  setModalAjustarValorOS: Dispatch<SetStateAction<OrdemServico | null>>;
   novoValorFinalOS: string;
   setNovoValorFinalOS: Dispatch<SetStateAction<string>>;
   motivoAjusteOS: string;
