@@ -25,6 +25,8 @@ import EcocardiogramaEstruturadoEditor from "../components/EcocardiogramaEstrutu
 import EchoQualitativePanel from "../components/EchoQualitativePanel";
 import EcocardiogramaEstruturadoBiblioteca from "../components/EcocardiogramaEstruturadoBiblioteca";
 import EchoVoiceAssistant from "../components/EchoVoiceAssistant";
+import EchoClinicalCopilot from "../components/EchoClinicalCopilot";
+import { createClinicalReviewSnapshot, type ClinicalEchoField } from "@/lib/echo-clinical-review";
 import EchoUnitReview from "../components/EchoUnitReview";
 import EchoNarrativeConsistencyNotice from "../components/EchoNarrativeConsistencyNotice";
 import EchoOutflowMeasurements from "../components/EchoOutflowMeasurements";
@@ -1086,6 +1088,17 @@ export default function NovoLaudoPage() {
     );
   };
 
+  const handleClinicalCopilotApply = (field: ClinicalEchoField, text: string) => {
+    if (emissionInProgress.current || navigationInProgress.current || submission) return;
+    if (ecocardiogramaEstruturado.usar_no_laudo) {
+      handleEchoAssistantApply({ fields: { [field]: text }, measurements: {}, skipped: [] });
+    } else if (field === "conclusao") {
+      setConteudo((previous) => ({ ...previous, conclusao: text }));
+      setAba("qualitativa");
+      setMensagemSucesso("Conclusão aplicada ao rascunho. Revise antes de salvar.");
+    }
+  };
+
   const handleSalvar = async () => {
     if (!ensureDraftOwner() || navigationInProgress.current || emissionInProgress.current || submission || !contextReady || (draftApplies && !editorDraft.canEmit)) return;
     emissionInProgress.current = true;
@@ -1488,6 +1501,21 @@ export default function NovoLaudoPage() {
               </div>
             ) : (
               <>
+                <EchoClinicalCopilot
+                  contextKey={`novo:${paciente.id || ""}:${paciente.nome}`}
+                  snapshot={createClinicalReviewSnapshot({
+                    patient: paciente,
+                    weightKg: parsePesoKg(paciente.peso),
+                    measurements: medidas,
+                    structured: ecocardiogramaEstruturado,
+                    qualitative: qualitativaParaConferencia,
+                    conclusion: conclusaoParaConferencia,
+                    clinicalHistory: conteudo.descricao,
+                    observations: conteudo.observacoes,
+                    header: ecocardiogramaCabecalho,
+                  })}
+                  onApply={handleClinicalCopilotApply}
+                />
                 <EchoVoiceAssistant
                   laudoId={draftLaudoId ?? undefined}
                   resolveLaudoId={garantirRascunhoParaDitado}

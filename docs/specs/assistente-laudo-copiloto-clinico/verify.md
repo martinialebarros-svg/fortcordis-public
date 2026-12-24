@@ -1,0 +1,33 @@
+# Verify — Copiloto clínico do laudo
+
+Data: 2026-12-23. Validação local, com provedor de IA simulado e dados sintéticos.
+
+| Critério | Status | Evidência |
+|---|---|---|
+| CA-001 | aprovado | `test_ai_echo_clinical_review.py`: acesso admin, flag e validação antes do provedor |
+| CA-002 | aprovado | Mesmo arquivo: unidades, vistas, séries paralelas e estruturado inativo |
+| CA-003 | aprovado | Mesmo arquivo: origem inventada, fonte inexistente, espécie e tema incompatíveis |
+| CA-004 | aprovado | `test_ai_echo_evidence.py` e busca opcional com falha recuperável |
+| CA-005 | aprovado | `EchoClinicalCopilot.test.tsx`: aplicação individual e revisão obsoleta bloqueada |
+| CA-006 | aprovado | Limite diário, intervalo, auditoria sem conteúdo clínico e erros seguros, em SQLite |
+| CA-007 | aprovado | Regressão, tipos, lint e build descritos abaixo |
+| CA-008 | aprovado | `test_feature_is_disabled_by_default`, rota recusada e painel oculto sem a flag |
+| CA-009 | aprovado | Testes de idade/método na busca de referência, faixas não publicadas e medidas não confirmadas |
+| CA-010 | aprovado | `echo-clinical-copilot-page.test.tsx`: páginas reais novo/editar, legado e divergência |
+
+## Execuções
+
+- Backend completo (`unittest discover`): 2.958 testes, 155 pulados, 3 falhas em
+  `test_whatsapp_bot_worker_service.py`. As mesmas 3 ocorrem na `stage` de origem, sem
+  esta mudança, no mesmo ambiente local; a causa não foi investigada aqui.
+- Frontend: 192 arquivos e 3.294 testes Vitest, mais 23 testes Node, aprovados.
+- `tsc --noEmit`, ESLint global e `next build` aprovados.
+
+## Não verificado
+
+- Nenhuma chamada ao provedor real, nem conferência clínica das respostas.
+- Painel ligado em navegador, em desktop ou celular.
+- Limite de chamadas com vários workers no PostgreSQL.
+
+Esses itens são condição para ligar `AI_ECHO_COPILOT_ENABLED`; ver `plan.md`. Os
+workflows de deploy não definem essa variável, então integrar o código não o ativa.

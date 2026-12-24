@@ -173,6 +173,10 @@ class Settings(BaseSettings):
     ATENDIMENTO_IA_TRANSCRIPTION_MODEL: str = "gpt-transcribe"
     ATENDIMENTO_IA_TIMEOUT_SECONDS: int = 180
     AI_ECHO_ASSISTANT_ENABLED: bool = False
+    # Copiloto de revisao do rascunho: piloto admin, independente do ditado.
+    AI_ECHO_COPILOT_ENABLED: bool = False
+    AI_ECHO_COPILOT_MIN_INTERVAL_SECONDS: int = 45
+    AI_ECHO_COPILOT_DAILY_LIMIT: int = 100
     AI_PROVIDER: str = "openai"
     AI_TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe"
     AI_STRUCTURING_MODEL: str = "gpt-5.6-sol"
