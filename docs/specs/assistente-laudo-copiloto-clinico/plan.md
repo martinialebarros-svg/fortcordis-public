@@ -9,9 +9,10 @@ Data: 2026-12-23
    andamento e descrição oficial divergente do estruturado.
 4. Testes de contrato, de página, regressão completa, tipos, lint e build.
 
-## Antes de ligar a flag
+## Antes de ligar a flag em produção
 
-Em Stage, com `AI_ECHO_COPILOT_ENABLED=true` apenas nesse ambiente e pacientes fictícios:
+Homologar em Stage, onde `deploy-stage.yml` define `AI_ECHO_COPILOT_ENABLED=true`, com
+pacientes fictícios:
 
 - exame normal incompleto (não pode completar estruturas vazias com normalidade);
 - doença mitral canina sem sinais de congestão;
@@ -23,5 +24,6 @@ O médico-veterinário confere cada afirmação e cada referência citada, não 
 do DOI. Conferir também custo por revisão, tela em desktop e celular, e o limite de
 chamadas com mais de um worker no PostgreSQL.
 
-Rollback: `AI_ECHO_COPILOT_ENABLED=false` e reinício do backend. Não há migração, gravação
+Rollback: `AI_ECHO_COPILOT_ENABLED=false` e reinício do backend. Em Stage, mudar o valor em
+`deploy-stage.yml`, pois cada deploy regrava a variável. Não há migração, gravação
 automática de laudo nem alteração de dados de referência.

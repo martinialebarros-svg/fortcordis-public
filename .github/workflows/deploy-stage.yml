@@ -473,6 +473,7 @@ jobs:
             upsert_env AI_ECHO_AUDIO_MAX_SECONDS 600
             upsert_env AI_ECHO_MAX_ATTEMPTS 3
             upsert_env AI_ECHO_MONTHLY_SESSION_LIMIT 100
+            upsert_env AI_ECHO_COPILOT_ENABLED true
             echo "Stage echo voice assistant configuration updated."
           EOF
 

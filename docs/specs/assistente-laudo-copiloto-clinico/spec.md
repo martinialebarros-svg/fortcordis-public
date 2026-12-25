@@ -22,6 +22,7 @@ Espécie desconhecida, retrato vazio, propriedade extra ou medida desconhecida s
 rejeitados antes de uma chamada paga.
 
 RF-004. Flag `AI_ECHO_COPILOT_ENABLED=false` por padrão, independente do ditado.
+O deploy de Stage a define como `true` para homologação; o de produção não a define.
 Somente admin pode revisar. Requer provedor/modelo/chave já configurados no servidor,
 sem precisar de modelo de transcrição. Chaves nunca chegam ao frontend/logs.
 

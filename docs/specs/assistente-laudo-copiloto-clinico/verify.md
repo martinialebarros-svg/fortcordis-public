@@ -29,5 +29,6 @@ Data: 2026-12-23. Validação local, com provedor de IA simulado e dados sintét
 - Painel ligado em navegador, em desktop ou celular.
 - Limite de chamadas com vários workers no PostgreSQL.
 
-Esses itens são condição para ligar `AI_ECHO_COPILOT_ENABLED`; ver `plan.md`. Os
-workflows de deploy não definem essa variável, então integrar o código não o ativa.
+Esses itens são condição para ligar `AI_ECHO_COPILOT_ENABLED` em produção; ver `plan.md`.
+Desde 2026-12-25, `deploy-stage.yml` liga a flag somente em Stage, para homologá-los. O
+workflow de produção não define a variável, então promover o código não ativa o copiloto.
