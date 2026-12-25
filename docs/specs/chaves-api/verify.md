@@ -11,7 +11,7 @@ Base: `stage` em `6875b9d`.
 | CA-05 | aprovado localmente | Rotas em `backend/app/api/v1/endpoints/chaves_api.py`, protegidas por `require_papel("admin")`; a resposta da criação é a única que leva `chave`. A conferência ponta a ponta fica em CA-08. |
 | CA-06 | aprovado localmente | `ChavesApiPanel.test.tsx` (4 testes): lista sem segredo, cria e mostra o segredo uma vez, desabilita a escrita quando o servidor não permite, recusa validade acima do limite sem chamar o servidor e revoga após confirmação. |
 | CA-07 | aprovado localmente | `INTERVALO_REGISTRO_USO` de 10 minutos em `carregar_chave`; o primeiro uso grava `ultimo_uso_em` (`test_carrega_usuario_e_registra_uso`). |
-| CA-08 | pendente | Conferência em Stage depois do merge e do deploy: o administrador cria a chave na tela e a salva no formulário seguro do ambiente. |
+| CA-08 | aprovado | Merge em `stage` (`5426b45`); deploy concluído (run 51793050908, canary `release=5426b459` PASSED). Em 25/12 o administrador criou uma chave de leitura e escrita na tela do Stage e a salvou no formulário seguro do ambiente. Com ela: `GET /servicos` 200; serviço de teste criado (201), editado (200) e excluído (200, exclusão lógica); `GET /admin/chaves-api` 403 "Esta rota nao aceita chave de API."; `GET /auth/session` 403. Depois que o administrador revogou a chave na tela, `GET /servicos` com a mesma chave passou a 401. |
 
 ## Regressão
 
