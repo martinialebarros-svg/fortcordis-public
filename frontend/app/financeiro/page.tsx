@@ -34,6 +34,11 @@ import PainelMeiosPagamento from "./componentes/PainelMeiosPagamento";
 import BarraAbasFinanceiro from "./componentes/BarraAbasFinanceiro";
 import FiltrosFinanceiro from "./componentes/FiltrosFinanceiro";
 import LinksRelatoriosFinanceiro from "./componentes/LinksRelatoriosFinanceiro";
+import { useCompartilhamentoRecibo } from "./hooks/useCompartilhamentoRecibo";
+import { useCobrancasFinanceiro } from "./hooks/useCobrancasFinanceiro";
+import { useRecebimentoOS } from "./hooks/useRecebimentoOS";
+import { useOrdensServicoFinanceiro } from "./hooks/useOrdensServicoFinanceiro";
+import { useFormasPagamentoFinanceiro } from "./hooks/useFormasPagamentoFinanceiro";
 import {
   MODELO_MENSAGEM_COBRANCA_PADRAO,
   MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO,
@@ -53,27 +58,15 @@ import type {
   Transacao,
 } from "./tipos";
 import {
-  abrirDownloadBlob,
-  abrirMailtoComMensagem,
-  abrirWhatsAppComMensagem,
-  compartilharArquivoSeDisponivel,
   criarIdempotencyKeyWhatsApp,
-  extrairDetalheErroDownload,
-  formatarData,
   formatarValor,
-  gerarPagamentoId,
-  gerarRecebimentoId,
-  hojeLocalISO,
   montarQueryString,
   normalizarDataISO,
   parseMoneyValue,
   parseNovoValorFinalOS,
-  toMoneyInput,
   valorEmAbertoOS,
 } from "./utilitarios";
 import DesfazerRecebimentoModal from "./DesfazerRecebimentoModal";
-import { extractApiErrorMessageSync } from "@/lib/api-error";
-import { formatCalendarDate, operationalTodayDateInput } from "@/lib/calendar-date";
 import {
   FORMA_PAGAMENTO_FALLBACK,
   FORMA_PAGAMENTO_PADRAO,
@@ -847,146 +840,16 @@ export default function FinanceiroPage() {
     };
   }, [formasPagamentoDisponiveis, ordensRecebimentoLote, pagamentosRecebimentoOS]);
 
-  const atualizarLinhaPagamentoOS = (id: string, campo: "forma_codigo" | "valor", valor: string) => {
-    setPagamentosRecebimentoOS((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, [campo]: valor } : item))
-    );
-  };
-
-  const adicionarLinhaPagamentoOS = () => {
-    const codigo = obterFormaPagamentoPadraoCodigo();
-    setPagamentosRecebimentoOS((prev) => [
-      ...prev,
-      {
-        id: gerarPagamentoId(),
-        forma_codigo: codigo,
-        valor: "0.00",
-      },
-    ]);
-  };
-
-  const removerLinhaPagamentoOS = (id: string) => {
-    setPagamentosRecebimentoOS((prev) => {
-      if (prev.length <= 1) return prev;
-      return prev.filter((item) => item.id !== id);
-    });
-  };
-
-  const cadastrarBandeiraRapido = async () => {
-    const nome = window.prompt("Nome da bandeira (ex.: Visa):");
-    if (!nome) return;
-    const codigoSugerido = normalizarCodigoFormaPagamento(nome);
-    const codigo = window.prompt("Codigo da bandeira:", codigoSugerido);
-    if (!codigo) return;
-    try {
-      await api.post("/financeiro/bandeiras-cartao", {
-        nome: nome.trim(),
-        codigo: normalizarCodigoFormaPagamento(codigo),
-        ativo: true,
-      });
-      alert("Bandeira cadastrada com sucesso.");
-      await carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao cadastrar bandeira:", error);
-      alert("Nao foi possivel cadastrar bandeira: " + (error.response?.data?.detail || error.message));
-    }
-  };
-
-  const cadastrarFormaPagamentoRapido = async () => {
-    const nome = window.prompt("Nome da forma de pagamento (ex.: Cartao credito - TON):");
-    if (!nome) return;
-    const codigoSugerido = normalizarCodigoFormaPagamento(nome);
-    const codigo = window.prompt("Codigo unico da forma de pagamento:", codigoSugerido);
-    if (!codigo) return;
-    const tipo = window
-      .prompt("Tipo (dinheiro, pix, cartao_credito, cartao_debito, boleto, transferencia, credito, outro):", "pix")
-      ?.trim();
-    if (!tipo) return;
-    const adquirente = window.prompt("Adquirente/maquininha (opcional):", "") || "";
-    const taxaPercentualStr = window.prompt("Taxa percentual (ex.: 4.99):", "0") || "0";
-    const taxaFixaStr = window.prompt("Taxa fixa em R$ (ex.: 0.40):", "0") || "0";
-    const ordemStr = window.prompt("Ordem de exibicao (numero):", "0") || "0";
-
-    const bandeirasTexto = bandeirasCartao.map((b) => `${b.id}=${b.nome}`).join(" | ");
-    const bandeiraIdStr = window.prompt(
-      bandeirasTexto
-        ? `ID da bandeira (opcional). Disponiveis: ${bandeirasTexto}`
-        : "ID da bandeira (opcional):",
-      ""
-    );
-    const bandeiraId = bandeiraIdStr ? Number(bandeiraIdStr) : null;
-
-    try {
-      await api.post("/financeiro/formas-pagamento", {
-        nome: nome.trim(),
-        codigo: normalizarCodigoFormaPagamento(codigo),
-        tipo: normalizarCodigoFormaPagamento(tipo),
-        adquirente: adquirente.trim() || null,
-        bandeira_id: Number.isFinite(bandeiraId as number) && (bandeiraId as number) > 0 ? Number(bandeiraId) : null,
-        taxa_percentual: Number.parseFloat(taxaPercentualStr.replace(",", ".")) || 0,
-        taxa_fixa: Number.parseFloat(taxaFixaStr.replace(",", ".")) || 0,
-        ordem_exibicao: Number.parseInt(ordemStr, 10) || 0,
-        ativo: true,
-      });
-      alert("Forma de pagamento cadastrada com sucesso.");
-      await carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao cadastrar forma de pagamento:", error);
-      alert("Nao foi possivel cadastrar forma: " + (error.response?.data?.detail || error.message));
-    }
-  };
-
-  const desativarFormaPagamento = async (formaId?: number) => {
-    if (!formaId) return;
-    if (!confirm("Desativar esta forma de pagamento?")) return;
-    try {
-      await api.delete(`/financeiro/formas-pagamento/${formaId}`);
-      await carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao desativar forma de pagamento:", error);
-      alert("Nao foi possivel desativar: " + (error.response?.data?.detail || error.message));
-    }
-  };
-
-  const editarTaxasFormaPagamento = async (forma: FormaPagamentoConfig) => {
-    if (!forma.id) return;
-    const taxaPercentualAtual = Number(forma.taxa_percentual || 0).toFixed(2);
-    const taxaPercentualStr = window.prompt(
-      `Taxa percentual (%) para "${forma.nome}":`,
-      taxaPercentualAtual
-    );
-    if (taxaPercentualStr === null) return;
-
-    const taxaFixaAtual = Number(forma.taxa_fixa || 0).toFixed(2);
-    const taxaFixaStr = window.prompt(
-      `Taxa fixa (R$) para "${forma.nome}":`,
-      taxaFixaAtual
-    );
-    if (taxaFixaStr === null) return;
-
-    const taxaPercentual = Number.parseFloat(String(taxaPercentualStr).replace(",", "."));
-    const taxaFixa = Number.parseFloat(String(taxaFixaStr).replace(",", "."));
-    if (!Number.isFinite(taxaPercentual) || taxaPercentual < 0) {
-      alert("Taxa percentual invalida.");
-      return;
-    }
-    if (!Number.isFinite(taxaFixa) || taxaFixa < 0) {
-      alert("Taxa fixa invalida.");
-      return;
-    }
-
-    try {
-      await api.put(`/financeiro/formas-pagamento/${forma.id}`, {
-        taxa_percentual: Number(taxaPercentual.toFixed(4)),
-        taxa_fixa: Number(taxaFixa.toFixed(2)),
-      });
-      await carregarDados();
-      alert("Taxas atualizadas com sucesso.");
-    } catch (error: any) {
-      console.error("Erro ao atualizar taxas da forma de pagamento:", error);
-      alert("Nao foi possivel atualizar as taxas: " + (error.response?.data?.detail || error.message));
-    }
-  };
+  // Meios de pagamento: cadastrar bandeira e forma, desativar e editar taxas.
+  const {
+    cadastrarBandeiraRapido,
+    cadastrarFormaPagamentoRapido,
+    desativarFormaPagamento,
+    editarTaxasFormaPagamento,
+  } = useFormasPagamentoFinanceiro({
+    carregarDados,
+    bandeirasCartao,
+  });
 
   const handleEditar = (transacao: Transacao) => {
     setTransacaoEditando(transacao);
@@ -1018,26 +881,6 @@ export default function FinanceiroPage() {
       console.error("Erro ao pagar:", error);
       alert("Erro ao atualizar status");
     }
-  };
-
-  const handlePagarOS = (os: OrdemServico) => {
-    setModalReceberOS(os);
-    const codigo = obterFormaPagamentoPadraoCodigo();
-    setPagamentosRecebimentoOS([
-      {
-        id: gerarPagamentoId(),
-        forma_codigo: codigo,
-        valor: toMoneyInput(valorEmAbertoOS(os)),
-      },
-    ]);
-    setDataRecebimentoOS(hojeLocalISO());
-    setDestinoCreditoExcedenteOS("cliente");
-    setSaldoCreditoClienteOS(0);
-    setCarregandoSaldoCreditoClienteOS(false);
-    setErroSaldoCreditoClienteOS("");
-    setUsarCreditoClienteOS(false);
-    setValorCreditoUtilizadoOS("0.00");
-    setEnviarReciboPdfWhatsAppAposRecebimento(false);
   };
 
   const validarSelecao = async (
@@ -1077,85 +920,6 @@ export default function FinanceiroPage() {
     }
   };
 
-  const abrirRecebimentoLoteOS = async (ids: number[]) => {
-    const idsPendentes = Array.from(new Set(ids));
-    if (idsPendentes.length === 0) {
-      alert("Selecione ao menos uma OS pendente para receber em lote.");
-      return;
-    }
-    if (idsPendentes.length > 200) {
-      setErroSelecao("Selecione no maximo 200 OS por recebimento em lote.");
-      return;
-    }
-    if (!(await validarSelecao(idsPendentes, "Pendente", { emLote: true }))) return;
-
-    const total = idsPendentes.reduce((acc, id) => {
-      const os = ordensServico.find((item) => item.id === id);
-      return acc + (os ? valorEmAbertoOS(os) : 0);
-    }, 0);
-
-    setModalReceberLoteOS(idsPendentes.map((id) => ({ ...ordensServico.find((os) => os.id === id)! })));
-    setErroRecebimentoLoteOS("");
-    setLoteExigeRevisao(false);
-    setPagamentosRecebimentoOS([
-      {
-        id: gerarPagamentoId(),
-        forma_codigo: obterFormaPagamentoPadraoCodigo(),
-        valor: toMoneyInput(total),
-      },
-    ]);
-    setDataRecebimentoOS(hojeLocalISO());
-    setDestinoCreditoExcedenteOS("cliente");
-    setUsarCreditoClienteOS(false);
-    setValorCreditoUtilizadoOS("0.00");
-    setEnviarReciboPdfWhatsAppAposRecebimento(false);
-  };
-
-  const handleEditarOS = (os: OrdemServico) => {
-    setModalEditarOS(os);
-    setFormEditarOS({
-      clinica_id: os.clinica_id ? String(os.clinica_id) : "",
-      servico_id: os.servico_id ? String(os.servico_id) : "",
-      tipo_horario: os.tipo_horario || "comercial",
-      desconto: Number(os.desconto || 0),
-      observacoes: os.observacoes || "",
-    });
-  };
-
-  const fecharAjusteValorOS = () => {
-    if (salvandoAjusteOS) return;
-    ajusteRequestIdRef.current += 1;
-    setModalAjustarValorOS(null);
-    setErroAjusteOS("");
-  };
-
-  const abrirAjusteValorOS = async (os: OrdemServico) => {
-    const requestId = ++ajusteRequestIdRef.current;
-    setModalAjustarValorOS(os);
-    setNovoValorFinalOS("");
-    setMotivoAjusteOS("");
-    setErroAjusteOS("");
-    setMensagemAjusteOS("");
-    setCarregandoAjusteOS(true);
-    setAjusteOSConferido(false);
-    try {
-      const atual = (await api.get<OrdemServico>(`/ordens-servico/${os.id}`)).data;
-      if (requestId !== ajusteRequestIdRef.current) return;
-      setModalAjustarValorOS(atual);
-      if (atual.status !== "Pendente") {
-        setErroAjusteOS("Esta OS nao esta mais pendente. Atualize a lista antes de ajustar o valor.");
-        return;
-      }
-      setNovoValorFinalOS(toMoneyInput(Number(atual.valor_final || 0)));
-      setAjusteOSConferido(true);
-    } catch (error: any) {
-      if (requestId !== ajusteRequestIdRef.current) return;
-      setErroAjusteOS(error?.userMessage || "Nao foi possivel conferir a OS. Feche o ajuste e tente novamente.");
-    } finally {
-      if (requestId === ajusteRequestIdRef.current) setCarregandoAjusteOS(false);
-    }
-  };
-
   const recarregarOSComGrupoAberto = async () => {
     if (abaAtiva === "cobrancas") {
       const grupoAnterior = grupoAberto;
@@ -1167,384 +931,94 @@ export default function FinanceiroPage() {
     }
   };
 
-  const confirmarAjusteValorOS = async () => {
-    const os = modalAjustarValorOS;
-    if (!os || !ajusteOSConferido || carregandoAjusteOS || salvandoAjusteOS) return;
-    if (os.status !== "Pendente") {
-      setErroAjusteOS("Esta OS nao esta mais pendente. Atualize a lista antes de ajustar o valor.");
-      return;
-    }
-    const novoValor = parseNovoValorFinalOS(novoValorFinalOS);
-    if (novoValor === null) {
-      setErroAjusteOS("Informe um valor final maior que zero, com ate duas casas decimais.");
-      return;
-    }
-    const valorAtual = Math.round(Number(os.valor_final || 0) * 100) / 100;
-    const descontoCentavos = Math.round(Number(os.desconto || 0) * 100);
-    if (Math.round(novoValor * 100) + descontoCentavos > 9_999_999_999) {
-      setErroAjusteOS("O valor final somado ao desconto excede o limite permitido para a OS.");
-      return;
-    }
-    if (novoValor === valorAtual) {
-      setErroAjusteOS("O novo valor deve ser diferente do valor atual da OS.");
-      return;
-    }
-    const motivo = motivoAjusteOS.trim();
-    if (!motivo) {
-      setErroAjusteOS("Informe o motivo do ajuste para registrar a alteracao.");
-      return;
-    }
-    if (motivo.length > 500) {
-      setErroAjusteOS("O motivo deve ter no maximo 500 caracteres.");
-      return;
-    }
+  // Recebimento de OS: janelas de recebimento, linhas de pagamento e desfazer.
+  const {
+    atualizarLinhaPagamentoOS,
+    adicionarLinhaPagamentoOS,
+    removerLinhaPagamentoOS,
+    handlePagarOS,
+    abrirRecebimentoLoteOS,
+    confirmarRecebimentoOS,
+    confirmarRecebimentoLoteOS,
+    abrirDesfazerRecebimentoOS,
+    fecharDesfazerRecebimentoOS,
+    confirmarDesfazerRecebimentoOS,
+  } = useRecebimentoOS({
+    ordensServico,
+    validarSelecao,
+    setErroSelecao,
+    carregarDados,
+    recarregarOSComGrupoAberto,
+    obterFormaPagamentoPadraoCodigo,
+    modalReceberOS,
+    setModalReceberOS,
+    setPagamentosRecebimentoOS,
+    dataRecebimentoOS,
+    setDataRecebimentoOS,
+    destinoCreditoExcedenteOS,
+    setDestinoCreditoExcedenteOS,
+    setSaldoCreditoClienteOS,
+    setCarregandoSaldoCreditoClienteOS,
+    setErroSaldoCreditoClienteOS,
+    setUsarCreditoClienteOS,
+    setValorCreditoUtilizadoOS,
+    enviarReciboPdfWhatsAppAposRecebimento,
+    setEnviarReciboPdfWhatsAppAposRecebimento,
+    resumoPagamentoOS,
+    setModalReceberLoteOS,
+    ordensRecebimentoLote,
+    resumoPagamentoLoteOS,
+    permiteReciboWhatsAppLote,
+    setErroRecebimentoLoteOS,
+    loteExigeRevisao,
+    setLoteExigeRevisao,
+    setOsSelecionadasBaixa,
+    setRecebendoLoteOS,
+    recebendoLoteOSRef,
+    modalDesfazerRecebimentoOS,
+    setModalDesfazerRecebimentoOS,
+    setDesfazendoRecebimentoOS,
+    desfazendoRecebimentoOSRef,
+    setErroDesfazerRecebimentoOS,
+    setMensagemDesfazerRecebimentoOS,
+  });
 
-    setErroAjusteOS("");
-    setSalvandoAjusteOS(true);
-    try {
-      await api.patch(`/ordens-servico/${os.id}/ajustar-valor`, {
-        valor_final_esperado: valorAtual,
-        novo_valor_final: novoValor,
-        motivo,
-      });
-      ajusteRequestIdRef.current += 1;
-      setModalAjustarValorOS(null);
-      setOsSelecionadasBaixa([]);
-      selecaoEpochRef.current += 1;
-      setMensagemAjusteOS(`Valor da OS ${os.numero_os} ajustado para ${formatarValor(novoValor)}.`);
-
-      await recarregarOSComGrupoAberto();
-      setOsHighlightId(os.id);
-      setOsHighlightUntil(Date.now() + 25000);
-    } catch (error: any) {
-      if (error?.response?.status === 409) {
-        setErroAjusteOS("Esta OS mudou desde a conferencia. Recarregue a OS e confira o valor antes de tentar novamente.");
-      } else {
-        const detalhe = error?.response?.data?.detail;
-        const mensagem = typeof detalhe === "string" ? detalhe :
-          Array.isArray(detalhe) ? detalhe.map((item: { msg?: string }) => item.msg).filter(Boolean).join("; ") : "";
-        setErroAjusteOS(error?.userMessage || mensagem || "Nao foi possivel ajustar o valor da OS.");
-      }
-    } finally {
-      setSalvandoAjusteOS(false);
-    }
-  };
-
-  const confirmarRecebimentoOS = async () => {
-    if (modalReceberOS && !(await validarSelecao([modalReceberOS.id], "Pendente", { snapshots: [modalReceberOS] }))) return;
-    if (!modalReceberOS) return;
-
-    try {
-      const pagamentosPayload = resumoPagamentoOS.linhas
-        .filter((item) => item.valor > 0)
-        .map((item) => ({
-          forma_pagamento: normalizarCodigoFormaPagamento(item.forma_codigo),
-          forma_pagamento_config_id: item.forma?.id ?? undefined,
-          valor: Number(item.valor.toFixed(2)),
-        }));
-      const creditoUtilizado = Number(resumoPagamentoOS.creditoUtilizado || 0);
-      if (pagamentosPayload.length === 0 && creditoUtilizado <= 0) {
-        alert("Informe ao menos um pagamento com valor maior que zero ou utilize credito disponivel.");
-        return;
-      }
-      const response = await api.patch(`/ordens-servico/${modalReceberOS.id}/receber`, {
-        pagamentos: pagamentosPayload,
-        data_recebimento: dataRecebimentoOS || null,
-        valor_final_esperado: Number(Number(modalReceberOS.valor_final || 0).toFixed(2)),
-        saldo_em_aberto_esperado: valorEmAbertoOS(modalReceberOS).toFixed(2),
-        idempotency_key: gerarRecebimentoId(),
-        valor_credito_utilizado: Number(creditoUtilizado.toFixed(2)),
-        destino_credito_excedente: destinoCreditoExcedenteOS,
-      });
-      const baixaParcial = Boolean(response.data?.baixa_parcial);
-
-      let avisoRecibo = "";
-      if (enviarReciboPdfWhatsAppAposRecebimento && !baixaParcial) {
-        try {
-          await api.post(`/ordens-servico/${modalReceberOS.id}/whatsapp/recibo-pdf`, {
-            idempotency_key: criarIdempotencyKeyWhatsApp("recibo-pdf", modalReceberOS.id),
-          });
-        } catch (error: any) {
-          avisoRecibo =
-            error.response?.data?.detail ||
-            "O recebimento foi registrado, mas nao foi possivel enviar o recibo PDF pelo WhatsApp.";
-        }
-      }
-
-      setModalReceberOS(null);
-      setPagamentosRecebimentoOS([]);
-      setSaldoCreditoClienteOS(0);
-      setCarregandoSaldoCreditoClienteOS(false);
-      setErroSaldoCreditoClienteOS("");
-      setUsarCreditoClienteOS(false);
-      setValorCreditoUtilizadoOS("0.00");
-      setEnviarReciboPdfWhatsAppAposRecebimento(false);
-      alert(
-        baixaParcial
-          ? `Baixa parcial registrada. Saldo em aberto: ${formatarValor(Number(response.data?.saldo_em_aberto || 0))}.`
-          : avisoRecibo
-          ? `Recebimento registrado com sucesso.\n\nAviso do WhatsApp: ${avisoRecibo}`
-          : enviarReciboPdfWhatsAppAposRecebimento
-            ? "Recebimento registrado e recibo PDF enviado pelo WhatsApp!"
-            : "Recebimento registrado com sucesso!"
-      );
-      carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao pagar OS:", error);
-      if (error?.response?.status === 409) {
-        setModalReceberOS(null);
-        setPagamentosRecebimentoOS([]);
-        setOsSelecionadasBaixa([]);
-        setUsarCreditoClienteOS(false);
-        setValorCreditoUtilizadoOS("0.00");
-        setEnviarReciboPdfWhatsAppAposRecebimento(false);
-        await recarregarOSComGrupoAberto();
-        alert("O valor ou o estado da OS mudou. Nenhum recebimento foi registrado. Reabra a OS e confira o valor antes de tentar novamente.");
-        return;
-      }
-      alert("Erro ao processar pagamento: " + (error.response?.data?.detail || error.message));
-    }
-  };
-
-  const confirmarRecebimentoLoteOS = async () => {
-    if (recebendoLoteOSRef.current || loteExigeRevisao || ordensRecebimentoLote.length === 0) return;
-
-    const pagamentosPayload = resumoPagamentoLoteOS.linhas
-      .filter((item) => item.valor > 0)
-      .map((item) => ({
-        forma_pagamento: normalizarCodigoFormaPagamento(item.forma_codigo),
-        forma_pagamento_config_id: item.forma?.id ?? undefined,
-        valor: Number(item.valor.toFixed(2)),
-      }));
-    if (pagamentosPayload.length === 0) {
-      setErroRecebimentoLoteOS("Informe ao menos um pagamento com valor maior que zero.");
-      return;
-    }
-    if (pagamentosPayload.length > 20) {
-      setErroRecebimentoLoteOS("Informe no maximo 20 pagamentos por recebimento em lote.");
-      return;
-    }
-    if (resumoPagamentoLoteOS.excedente > 0) {
-      setErroRecebimentoLoteOS("O valor informado nao pode exceder o saldo das OS selecionadas.");
-      return;
-    }
-
-    const idsSelecionadas = ordensRecebimentoLote.map((os) => os.id);
-    const orientarRevisao = "Confira a lista atualizada, feche este painel e selecione novamente as OS antes de outra tentativa.";
-    const enviarReciboLote = enviarReciboPdfWhatsAppAposRecebimento && permiteReciboWhatsAppLote;
-    const atualizarListaAposLote = async () => {
-      try {
-        await recarregarOSComGrupoAberto();
-      } catch {
-        const mensagem = "Nao foi possivel atualizar a lista. Recarregue as ordens antes de continuar.";
-        setErroSelecao(mensagem);
-        setErroRecebimentoLoteOS((atual) => atual ? `${atual} ${mensagem}` : atual);
-      }
-    };
-    recebendoLoteOSRef.current = true;
-    setRecebendoLoteOS(true);
-    setErroRecebimentoLoteOS("");
-    try {
-      let idsRecebidas: number[];
-      let baixaParcial = false;
-      let saldoEmAberto = 0;
-      try {
-        const response = await api.patch<{
-          os_ids: number[];
-          os_ids_pagas: number[];
-          os_ids_parciais: number[];
-          baixa_parcial: boolean;
-          valor_recebido: number;
-          saldo_em_aberto: number;
-          mensagem: string;
-        }>("/ordens-servico/receber-lote", {
-          ordens: ordensRecebimentoLote.map((os) => ({
-            os_id: os.id,
-            valor_final_esperado: Number(os.valor_final).toFixed(2),
-            saldo_em_aberto_esperado: valorEmAbertoOS(os).toFixed(2),
-          })),
-          pagamentos: pagamentosPayload,
-          data_recebimento: dataRecebimentoOS || null,
-          idempotency_key: gerarRecebimentoId(),
-        });
-        idsRecebidas = response.data?.os_ids;
-        baixaParcial = Boolean(response.data?.baixa_parcial);
-        saldoEmAberto = Number(response.data?.saldo_em_aberto || 0);
-        const respostaCoerente = Array.isArray(idsRecebidas)
-          && idsRecebidas.length > 0
-          && new Set(idsRecebidas).size === idsRecebidas.length
-          && idsRecebidas.every((id) => idsSelecionadas.includes(id))
-          && (baixaParcial || idsRecebidas.length === idsSelecionadas.length);
-        if (!respostaCoerente) {
-          setLoteExigeRevisao(true);
-          setErroRecebimentoLoteOS(`Nao foi possivel confirmar o recebimento de todas as OS ou o rateio parcial. O recibo nao foi solicitado. ${orientarRevisao}`);
-          await atualizarListaAposLote();
-          return;
-        }
-      } catch (error: any) {
-        const status = error?.response?.status;
-        const detalhe = error?.response?.data?.detail;
-        setLoteExigeRevisao(true);
-        if (status === 409) {
-          setErroRecebimentoLoteOS(`Uma OS mudou desde a conferencia. Nenhuma baixa deste lote foi registrada por esta operacao. ${orientarRevisao}`);
-        } else if (status >= 400 && status < 500) {
-          setErroRecebimentoLoteOS(`${typeof detalhe === "string" ? detalhe : "O recebimento do lote foi recusado."} ${orientarRevisao}`);
-        } else {
-          setErroRecebimentoLoteOS(`Nao foi possivel confirmar o resultado do recebimento. O lote pode ter sido registrado. O recibo nao foi solicitado. ${orientarRevisao}`);
-        }
-        await atualizarListaAposLote();
-        return;
-      }
-
-      let avisoRecibo = "";
-      if (enviarReciboLote && !baixaParcial) {
-        try {
-          if (idsRecebidas.length === 1) {
-            await api.post(`/ordens-servico/${idsRecebidas[0]}/whatsapp/recibo-pdf`, {
-              idempotency_key: criarIdempotencyKeyWhatsApp("recibo-pdf", idsRecebidas[0]),
-            });
-          } else {
-            await api.post("/ordens-servico/whatsapp/recibos-pdf", {
-              os_ids: idsRecebidas,
-              idempotency_key: criarIdempotencyKeyWhatsApp("recibo-pdf-lote", idsRecebidas[0]),
-            });
-          }
-        } catch (error: any) {
-          avisoRecibo =
-            error.response?.data?.detail ||
-            "As baixas foram registradas, mas nao foi possivel confirmar o envio do recibo PDF pelo WhatsApp.";
-        }
-      }
-
-      setModalReceberLoteOS(null);
-      setPagamentosRecebimentoOS([]);
-      setOsSelecionadasBaixa([]);
-      setEnviarReciboPdfWhatsAppAposRecebimento(false);
-      await atualizarListaAposLote();
-      alert(baixaParcial
-        ? `Baixa parcial de ${formatarValor(resumoPagamentoLoteOS.totalBruto)} registrada. Saldo restante: ${formatarValor(saldoEmAberto)}.`
-        : avisoRecibo
-        ? `Baixa em lote registrada com sucesso.\n\nAviso do WhatsApp: ${avisoRecibo}`
-        : enviarReciboLote
-          ? "Baixa em lote registrada e recibo PDF consolidado enviado pelo WhatsApp!"
-          : "Baixa em lote registrada com sucesso!");
-    } finally {
-      recebendoLoteOSRef.current = false;
-      setRecebendoLoteOS(false);
-    }
-  };
-
-  const abrirDesfazerRecebimentoOS = (os: OrdemServico) => {
-    if (desfazendoRecebimentoOSRef.current) return;
-    setErroDesfazerRecebimentoOS("");
-    setMensagemDesfazerRecebimentoOS("");
-    setModalDesfazerRecebimentoOS(os);
-  };
-
-  const fecharDesfazerRecebimentoOS = () => {
-    if (desfazendoRecebimentoOSRef.current) return;
-    setModalDesfazerRecebimentoOS(null);
-    setErroDesfazerRecebimentoOS("");
-  };
-
-  const confirmarDesfazerRecebimentoOS = async () => {
-    const os = modalDesfazerRecebimentoOS;
-    if (!os || desfazendoRecebimentoOSRef.current) return;
-    desfazendoRecebimentoOSRef.current = true;
-    setDesfazendoRecebimentoOS(true);
-    setErroDesfazerRecebimentoOS("");
-    try {
-      await api.patch(`/ordens-servico/${os.id}/desfazer-recebimento`);
-    } catch (error: unknown) {
-      console.error("Erro ao desfazer recebimento:", error);
-      const detalhe = extractApiErrorMessageSync(error, "Não foi possível confirmar a reversão.");
-      setErroDesfazerRecebimentoOS(`${detalhe} Confira o estado da OS antes de tentar novamente.`);
-      return;
-    } finally {
-      desfazendoRecebimentoOSRef.current = false;
-      setDesfazendoRecebimentoOS(false);
-    }
-    setModalDesfazerRecebimentoOS(null);
-    setMensagemDesfazerRecebimentoOS(`Recebimento da OS ${os.numero_os} desfeito com sucesso.`);
-    void carregarDados();
-  };
-
-  const salvarEdicaoOS = async () => {
-    if (!modalEditarOS) return;
-    const osDomiciliar = modalEditarOS.origem_atendimento === "domiciliar";
-    const clinicaAlterada = !osDomiciliar && formEditarOS.clinica_id !== String(modalEditarOS.clinica_id || "");
-    const servicoAlterado = formEditarOS.servico_id !== String(modalEditarOS.servico_id || "");
-    if ((clinicaAlterada && !formEditarOS.clinica_id) || (servicoAlterado && !formEditarOS.servico_id)) {
-      alert(
-        osDomiciliar
-          ? "Selecione o servico para atualizar a OS domiciliar."
-          : "Selecione clinica e servico para atualizar a OS."
-      );
-      return;
-    }
-
-    try {
-      setSalvandoOS(true);
-      const payload: Record<string, unknown> = {};
-      if (clinicaAlterada) {
-        payload.clinica_id = Number(formEditarOS.clinica_id);
-      }
-      if (servicoAlterado) payload.servico_id = Number(formEditarOS.servico_id);
-      if (formEditarOS.tipo_horario !== (modalEditarOS.tipo_horario || "comercial")) {
-        payload.tipo_horario = formEditarOS.tipo_horario;
-      }
-      if (Math.round(Number(formEditarOS.desconto || 0) * 100) !== Math.round(Number(modalEditarOS.desconto || 0) * 100)) {
-        payload.desconto = Number(formEditarOS.desconto || 0);
-      }
-      if (formEditarOS.observacoes !== (modalEditarOS.observacoes || "")) {
-        payload.observacoes = formEditarOS.observacoes;
-      }
-      if (Object.keys(payload).length === 0) {
-        setModalEditarOS(null);
-        return;
-      }
-      await api.put(`/ordens-servico/${modalEditarOS.id}`, payload);
-      setModalEditarOS(null);
-      alert("OS atualizada com sucesso!");
-      carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao atualizar OS:", error);
-      alert("Erro ao atualizar OS: " + (error.response?.data?.detail || error.message));
-    } finally {
-      setSalvandoOS(false);
-    }
-  };
-
-  const handleExcluirOS = async (os: OrdemServico) => {
-    if (os.laudo_id) {
-      if (os.status !== "Pendente") {
-        alert(os.status === "Pago"
-          ? "Desfaca o recebimento antes de cancelar a OS vinculada ao laudo."
-          : "Esta OS vinculada ao laudo ja esta cancelada.");
-        return;
-      }
-      if (!confirm(`Cancelar a OS ${os.numero_os}? O laudo e o historico do envio serao preservados.`)) return;
-      try {
-        await api.put(`/ordens-servico/${os.id}`, { status: "Cancelado" });
-        alert("OS cancelada com sucesso!");
-        carregarDados();
-      } catch (error: any) {
-        console.error("Erro ao cancelar OS:", error);
-        alert("Erro ao cancelar OS: " + (error.response?.data?.detail || error.message));
-      }
-      return;
-    }
-    if (!confirm(`Tem certeza que deseja excluir a OS ${os.numero_os}?`)) return;
-    
-    try {
-      await api.delete(`/ordens-servico/${os.id}`);
-      alert("OS excluida com sucesso!");
-      carregarDados();
-    } catch (error: any) {
-      console.error("Erro ao excluir OS:", error);
-      alert("Erro ao excluir OS: " + (error.response?.data?.detail || error.message));
-    }
-  };
+  // Ordens de servico: editar, ajustar valor e cancelar ou excluir.
+  const {
+    handleEditarOS,
+    fecharAjusteValorOS,
+    abrirAjusteValorOS,
+    confirmarAjusteValorOS,
+    salvarEdicaoOS,
+    handleExcluirOS,
+  } = useOrdensServicoFinanceiro({
+    carregarDados,
+    recarregarOSComGrupoAberto,
+    selecaoEpochRef,
+    setOsSelecionadasBaixa,
+    setOsHighlightId,
+    setOsHighlightUntil,
+    modalEditarOS,
+    setModalEditarOS,
+    formEditarOS,
+    setFormEditarOS,
+    setSalvandoOS,
+    modalAjustarValorOS,
+    setModalAjustarValorOS,
+    novoValorFinalOS,
+    setNovoValorFinalOS,
+    motivoAjusteOS,
+    setMotivoAjusteOS,
+    setErroAjusteOS,
+    setMensagemAjusteOS,
+    carregandoAjusteOS,
+    setCarregandoAjusteOS,
+    ajusteOSConferido,
+    setAjusteOSConferido,
+    salvandoAjusteOS,
+    setSalvandoAjusteOS,
+    ajusteRequestIdRef,
+  });
 
   // All transaction filters and counts are authoritative on the server.
   const transacoesFiltradas = transacoes;
@@ -1703,260 +1177,60 @@ export default function FinanceiroPage() {
 
   const totalPendenteAgrupado = resumoOrdens.valor_pendente;
 
-  const obterContatoCompartilhamento = (ids: number[]) => {
-    const selecionadas = ordensServico.filter((os) => ids.includes(os.id));
-    const contatosUnicos = Array.from(
-      new Map(selecionadas.map((os) => {
-        const contato = obterContatoDestinatarioDaOS(os);
-        return [contato.chave, contato] as const;
-      })).values()
-    );
-    if (contatosUnicos.length === 1) {
-      return contatosUnicos[0];
-    }
-    return null;
-  };
+  // Recibo: previa, download e compartilhamento por e-mail/WhatsApp.
+  const {
+    inserirPlaceholderModeloRecibo,
+    restaurarModeloMensagemRecibo,
+    fecharPreviewRecibo,
+    abrirComposerCompartilhamentoRecibo,
+    baixarReciboOSPDF,
+    abrirPreviewRecibo,
+    abrirPreviewReciboNovaAba,
+    confirmarCompartilhamentoRecibo,
+  } = useCompartilhamentoRecibo({
+    ordensServico,
+    obterContatoDestinatarioDaOS,
+    validarSelecao,
+    mensagemReciboIndividualModelo,
+    setMensagemReciboIndividualModelo,
+    mensagemReciboAgrupadoModelo,
+    setMensagemReciboAgrupadoModelo,
+    textareaMensagemReciboIndividualRef,
+    textareaMensagemReciboAgrupadoRef,
+    modalCompartilharRecibo,
+    setModalCompartilharRecibo,
+    setEnviandoCompartilhamentoRecibo,
+    previewRecibo,
+    setPreviewRecibo,
+    setCarregandoPreviewRecibo,
+  });
 
-  const montarMensagemCompartilhamentoRecibo = (ids: number[], agrupar: boolean) => {
-    const selecionadas = ordensServico.filter((os) => ids.includes(os.id));
-    const total = selecionadas.reduce((acc, item) => acc + Number(item.valor_recebido ?? item.valor_final ?? 0), 0);
-    const primeiraOS = selecionadas[0];
-    const destinatarios = Array.from(
-      new Map(selecionadas.map((os) => {
-        const contato = obterContatoDestinatarioDaOS(os);
-        return [contato.chave, contato] as const;
-      })).values()
-    );
-    const destinatarioTexto =
-      destinatarios.length === 1
-        ? destinatarios[0].nome_destinatario
-        : destinatarios.length > 1
-          ? "Multiplos destinatarios"
-          : "Nao informado";
-    const dataHoje = formatCalendarDate(operationalTodayDateInput());
-    const listaOS = selecionadas
-      .map(
-        (os, index) =>
-          `${index + 1}. OS ${os.numero_os} | ${os.paciente || "Paciente"} | ${formatarValor(Number(os.valor_recebido ?? os.valor_final ?? 0))}`
-      )
-      .join("\n");
-
-    let modelo =
-      agrupar || selecionadas.length > 1
-        ? mensagemReciboAgrupadoModelo || MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO
-        : mensagemReciboIndividualModelo || MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO;
-
-    modelo = modelo
-      .replace(/{{\s*destinatario\s*}}/gi, destinatarioTexto)
-      .replace(/{{\s*clinica\s*}}/gi, destinatarioTexto)
-      .replace(/{{\s*data\s*}}/gi, dataHoje)
-      .replace(/{{\s*os_numero\s*}}/gi, primeiraOS?.numero_os || "-")
-      .replace(/{{\s*paciente\s*}}/gi, primeiraOS?.paciente || "Nao informado")
-      .replace(/{{\s*valor_recebido\s*}}/gi, formatarValor(Number(primeiraOS?.valor_recebido ?? primeiraOS?.valor_final ?? 0)))
-      .replace(/{{\s*total_recebido\s*}}/gi, formatarValor(total))
-      .replace(/{{\s*quantidade_os\s*}}/gi, String(selecionadas.length))
-      .replace(/{{\s*lista_os\s*}}/gi, listaOS || "1. Nenhuma OS selecionada.");
-
-    return modelo;
-  };
-
-  const montarAssuntoCompartilhamentoRecibo = (ids: number[], agrupar: boolean) => {
-    if (ids.length === 1) {
-      const ordem = ordensServico.find((os) => os.id === ids[0]);
-      return `Recibo da OS ${ordem?.numero_os || ids[0]}`;
-    }
-    return agrupar
-      ? "Recibo agrupado de ordens de servico recebidas"
-      : "Recibos de ordens de servico recebidas";
-  };
-
-  const inserirPlaceholderModeloRecibo = (
-    placeholder: string,
-    tipo: "individual" | "agrupado"
-  ) => {
-    const textarea =
-      tipo === "individual" ? textareaMensagemReciboIndividualRef.current : textareaMensagemReciboAgrupadoRef.current;
-    const textoAtual =
-      tipo === "individual" ? mensagemReciboIndividualModelo || "" : mensagemReciboAgrupadoModelo || "";
-
-    if (!textarea) {
-      if (tipo === "individual") {
-        setMensagemReciboIndividualModelo(`${textoAtual}${placeholder}`);
-      } else {
-        setMensagemReciboAgrupadoModelo(`${textoAtual}${placeholder}`);
-      }
-      return;
-    }
-
-    const inicio = textarea.selectionStart ?? textoAtual.length;
-    const fim = textarea.selectionEnd ?? inicio;
-    const novoTexto = `${textoAtual.slice(0, inicio)}${placeholder}${textoAtual.slice(fim)}`;
-    const novaPosicao = inicio + placeholder.length;
-
-    if (tipo === "individual") {
-      setMensagemReciboIndividualModelo(novoTexto);
-    } else {
-      setMensagemReciboAgrupadoModelo(novoTexto);
-    }
-
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(novaPosicao, novaPosicao);
-    });
-  };
-
-  const restaurarModeloMensagemRecibo = (tipo: "individual" | "agrupado") => {
-    if (tipo === "individual") {
-      setMensagemReciboIndividualModelo(MODELO_MENSAGEM_RECIBO_INDIVIDUAL_PADRAO);
-    } else {
-      setMensagemReciboAgrupadoModelo(MODELO_MENSAGEM_RECIBO_AGRUPADO_PADRAO);
-    }
-  };
-
-  const fecharPreviewRecibo = () => {
-    setPreviewRecibo((prev) => {
-      if (prev?.url) {
-        window.URL.revokeObjectURL(prev.url);
-      }
-      return null;
-    });
-  };
-
-  const abrirComposerCompartilhamentoRecibo = async (
-    canal: "whatsapp" | "email",
-    ids: number[],
-    agrupar: boolean
-  ) => {
-    if (ids.length === 0) {
-      alert("Selecione ao menos uma OS recebida para compartilhar o recibo.");
-      return;
-    }
-
-    if (!(await validarSelecao(ids, "Pago"))) return;
-
-    const contato = obterContatoCompartilhamento(ids);
-    setModalCompartilharRecibo({
-      canal,
-      ids,
-      agrupar,
-      mensagem: montarMensagemCompartilhamentoRecibo(ids, agrupar),
-      assunto: montarAssuntoCompartilhamentoRecibo(ids, agrupar),
-      telefone: String(contato?.telefone_destinatario || ""),
-      email: String(contato?.email_destinatario || ""),
-    });
-  };
-
-  const montarLinhasPendentes = (grupo: GrupoCobrancaDestinatario) => {
-    const ordensPendentes = grupo.ordens.filter((os) => os.status === "Pendente");
-    return ordensPendentes.map(
-      (os, index) =>
-        `${index + 1}. OS ${os.numero_os} | ${formatarData(os.data_atendimento)} | ${os.servico || "Servico"} | ` +
-        `Tutor: ${os.tutor || "Nao informado"} | Pet: ${os.paciente || "Nao informado"} | ${formatarValor(valorEmAbertoOS(os))}`
-    );
-  };
-
-  const preencherMensagemCobranca = (grupo: GrupoCobrancaDestinatario) => {
-    const hoje = formatCalendarDate(operationalTodayDateInput());
-    const linhasOS = montarLinhasPendentes(grupo);
-    const listaOS = linhasOS.length > 0 ? linhasOS.join("\n") : "1. Nenhuma OS pendente.";
-
-    let mensagem = (mensagemCobrancaModelo || "").trim() || MODELO_MENSAGEM_COBRANCA_PADRAO;
-
-    mensagem = mensagem
-      .replace(/{{\s*destinatario\s*}}/gi, grupo.nome_destinatario)
-      .replace(/{{\s*clinica\s*}}/gi, grupo.nome_destinatario)
-      .replace(/{{\s*data\s*}}/gi, hoje)
-      .replace(/{{\s*lista_os\s*}}/gi, listaOS)
-      .replace(/{{\s*total_pendente\s*}}/gi, formatarValor(grupo.total_pendente));
-
-    if (mensagem.includes("________")) {
-      mensagem = mensagem.replace(/________/g, grupo.nome_destinatario);
-    }
-    if (mensagem.includes("___/___/___")) {
-      mensagem = mensagem.replace(/___\/___\/___/g, hoje);
-    }
-
-    if (/R\$\s*valor total das OS pendentes/gi.test(mensagem)) {
-      mensagem = mensagem.replace(/R\$\s*valor total das OS pendentes/gi, formatarValor(grupo.total_pendente));
-    }
-
-    if (/OS numero da os/gi.test(mensagem)) {
-      mensagem = mensagem.replace(/^.*OS numero da os.*$/gim, listaOS);
-    } else if (!/{{\s*lista_os\s*}}/gi.test(mensagem) && !mensagem.includes(listaOS)) {
-      mensagem = `${mensagem}\n\n${listaOS}`;
-    }
-
-    return mensagem;
-  };
-
-  const restaurarModeloMensagem = () => {
-    setMensagemCobrancaModelo(MODELO_MENSAGEM_COBRANCA_PADRAO);
-  };
-
-  const inserirPlaceholderNoModelo = (placeholder: string) => {
-    const textarea = textareaMensagemRef.current;
-    const textoAtual = mensagemCobrancaModelo || "";
-
-    if (!textarea) {
-      setMensagemCobrancaModelo(`${textoAtual}${placeholder}`);
-      return;
-    }
-
-    const inicio = textarea.selectionStart ?? textoAtual.length;
-    const fim = textarea.selectionEnd ?? inicio;
-    const novoTexto = `${textoAtual.slice(0, inicio)}${placeholder}${textoAtual.slice(fim)}`;
-    const novaPosicao = inicio + placeholder.length;
-
-    setMensagemCobrancaModelo(novoTexto);
-
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(novaPosicao, novaPosicao);
-    });
-  };
-
-  const enviarCobrancaWhatsApp = async (grupo: GrupoCobrancaDestinatario) => {
-    const ordensPendentes = grupo.ordens.filter((os) => os.status === "Pendente");
-    if (ordensPendentes.length === 0) {
-      alert("Nao ha OS pendente neste grupo para enviar.");
-      return;
-    }
-    if (ordensPendentes.length === 1) {
-      const ordem = ordensPendentes[0];
-      if (!confirm(`Enviar pelo WhatsApp oficial a cobrança da OS ${ordem.numero_os}?`)) return;
-
-      setEnviandoWhatsAppOficialOsId(ordem.id);
-      try {
-        await api.post(`/ordens-servico/${ordem.id}/whatsapp/cobranca`, {
-          idempotency_key: criarIdempotencyKeyWhatsApp("cobranca", ordem.id),
-        });
-        alert("Cobrança enviada pelo WhatsApp oficial da Fort Cordis.");
-      } catch (error) {
-        const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-        alert(detail || "Erro ao enviar a cobrança pelo WhatsApp oficial.");
-      } finally {
-        setEnviandoWhatsAppOficialOsId(null);
-      }
-      return;
-    }
-
-    if (!confirm(`Enviar uma unica cobranca oficial com ${ordensPendentes.length} OS para ${grupo.nome_destinatario}?`)) {
-      return;
-    }
-    setEnviandoWhatsAppOficialGrupoKey(grupo.chave);
-    try {
-      await api.post("/ordens-servico/whatsapp/cobranca-agrupada", {
-        os_ids: ordensPendentes.map((os) => os.id),
-        idempotency_key: criarIdempotencyKeyWhatsApp("cobranca-agrupada", ordensPendentes[0].id),
-      });
-      alert("Cobranca consolidada enviada pelo WhatsApp oficial da Fort Cordis.");
-    } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-      alert(detail || "Erro ao enviar a cobranca consolidada pelo WhatsApp oficial.");
-    } finally {
-      setEnviandoWhatsAppOficialGrupoKey(null);
-    }
-  };
+  // Cobrancas: mensagem, WhatsApp oficial e relatorio de pendencias.
+  const {
+    restaurarModeloMensagem,
+    inserirPlaceholderNoModelo,
+    enviarCobrancaWhatsApp,
+    copiarMensagemCobranca,
+    baixarRelatorioPendenciasPDF,
+  } = useCobrancasFinanceiro({
+    mensagemCobrancaModelo,
+    setMensagemCobrancaModelo,
+    textareaMensagemRef,
+    setEnviandoWhatsAppOficialOsId,
+    setEnviandoWhatsAppOficialGrupoKey,
+    loadingOrdens,
+    cobrancasDesatualizadas,
+    falhasCarregamento,
+    totalGrupos,
+    filtroStatusOS,
+    filtroOrigemAtendimentoOS,
+    filtroClinicaOS,
+    filtroServicoOS,
+    filtroTipoHorarioOS,
+    filtroDataInicio,
+    filtroDataFim,
+    buscaTransacoes,
+  });
 
   const avisarReciboPeloWhatsAppOficial = async (os: OrdemServico) => {
     if (!confirm(`Enviar pelo WhatsApp oficial o aviso do recibo da OS ${os.numero_os}?`)) return;
@@ -1972,67 +1246,6 @@ export default function FinanceiroPage() {
       alert(detail || "Erro ao enviar o aviso de recibo pelo WhatsApp oficial.");
     } finally {
       setEnviandoWhatsAppOficialOsId(null);
-    }
-  };
-
-  const copiarMensagemCobranca = async (grupo: GrupoCobrancaDestinatario) => {
-    const mensagem = preencherMensagemCobranca(grupo);
-    try {
-      await navigator.clipboard.writeText(mensagem);
-      alert(`Mensagem de cobranca copiada para ${grupo.nome_destinatario}.`);
-    } catch (_err) {
-      alert("Nao foi possivel copiar automaticamente. Tente novamente.");
-    }
-  };
-  const baixarRelatorioPendenciasPDF = async (grupo?: GrupoCobrancaDestinatario) => {
-    if (loadingOrdens || cobrancasDesatualizadas || falhasCarregamento.includes("Cobrancas")) return;
-    if (totalGrupos === 0) {
-      alert("Nao ha pendencias para gerar relatorio.");
-      return;
-    }
-
-    try {
-      const mensagemRelatorio = grupo ? preencherMensagemCobranca(grupo) : undefined;
-
-      const query = montarQueryString({
-        status: filtroStatusOS !== "todos" ? filtroStatusOS : "Pendente",
-        origem_atendimento: filtroOrigemAtendimentoOS !== "todos" ? filtroOrigemAtendimentoOS : undefined,
-        destinatario_chave: grupo?.chave,
-        clinica_id: filtroClinicaOS !== "todos" ? filtroClinicaOS : undefined,
-        servico_id: filtroServicoOS !== "todos" ? filtroServicoOS : undefined,
-        tipo_horario: filtroTipoHorarioOS !== "todos" ? filtroTipoHorarioOS : undefined,
-        data_inicio: filtroDataInicio || undefined,
-        data_fim: filtroDataFim || undefined,
-        search: buscaTransacoes || undefined,
-        mensagem: mensagemRelatorio,
-      });
-
-      const response = await api.get(`/ordens-servico/relatorios/pendencias/pdf${query}`, {
-        responseType: "blob",
-      });
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const disposition = response.headers?.["content-disposition"] as string | undefined;
-      const match = disposition?.match(/filename=\"?([^\";]+)\"?/i);
-      const sufixoClinica = (grupo?.nome_destinatario || "")
-        .toLowerCase()
-        .replace(/\s+/g, "_")
-        .replace(/[^a-z0-9_]/g, "")
-        .slice(0, 40);
-      const fallback = sufixoClinica
-        ? `relatorio_cobranca_${sufixoClinica}_${operationalTodayDateInput()}.pdf`
-        : `relatorio_cobranca_pendencias_${operationalTodayDateInput()}.pdf`;
-      link.href = url;
-      link.download = match?.[1] || fallback;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (error: any) {
-      console.error("Erro ao baixar relatorio PDF:", error);
-      const detail = await extrairDetalheErroDownload(error);
-      alert(detail || "Erro ao gerar relatorio PDF de pendencias.");
     }
   };
 
@@ -2072,143 +1285,6 @@ export default function FinanceiroPage() {
 
   const limparSelecaoBaixa = () => {
     setOsSelecionadasBaixa([]);
-  };
-
-  const obterReciboOSPDF = async (ids: number[], agrupar: boolean) => {
-    if (ids.length === 0) {
-      alert("Selecione ao menos uma OS recebida para gerar o recibo.");
-      return null;
-    }
-    if (!(await validarSelecao(ids, "Pago"))) return null;
-
-    try {
-      const query = montarQueryString({
-        os_ids: ids.join(","),
-        agrupar: agrupar ? "true" : "false",
-      });
-      const response = await api.get(`/ordens-servico/relatorios/recibos/pdf${query}`, {
-        responseType: "blob",
-      });
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      const disposition = response.headers?.["content-disposition"] as string | undefined;
-      const match = disposition?.match(/filename=\"?([^\";]+)\"?/i);
-      const filename =
-        ids.length === 1
-          ? `recibo_os_${ids[0]}.pdf`
-          : agrupar
-            ? `recibo_os_agrupado_${operationalTodayDateInput()}.pdf`
-            : `recibos_os_${operationalTodayDateInput()}.pdf`;
-      return { blob, filename: match?.[1] || filename };
-    } catch (error: any) {
-      console.error("Erro ao gerar recibo PDF:", error);
-      const detail = await extrairDetalheErroDownload(error);
-      alert(detail || "Erro ao gerar recibo das OS recebidas.");
-      return null;
-    }
-  };
-
-  const baixarReciboOSPDF = async (ids: number[], agrupar: boolean) => {
-    const arquivo = await obterReciboOSPDF(ids, agrupar);
-    if (!arquivo) return;
-    abrirDownloadBlob(arquivo.blob, arquivo.filename);
-  };
-
-  const abrirPreviewRecibo = async (ids: number[], agrupar: boolean) => {
-    setCarregandoPreviewRecibo(true);
-    try {
-      const arquivo = await obterReciboOSPDF(ids, agrupar);
-      if (!arquivo) return;
-
-      const titulo =
-        ids.length === 1
-          ? `Previa do recibo da OS ${ordensServico.find((os) => os.id === ids[0])?.numero_os || ids[0]}`
-          : agrupar
-            ? `Previa do recibo agrupado`
-            : `Previa dos recibos selecionados`;
-
-      const url = window.URL.createObjectURL(arquivo.blob);
-      setPreviewRecibo((prev) => {
-        if (prev?.url) {
-          window.URL.revokeObjectURL(prev.url);
-        }
-        return {
-          ids,
-          agrupar,
-          titulo,
-          filename: arquivo.filename,
-          url,
-          blob: arquivo.blob,
-        };
-      });
-    } finally {
-      setCarregandoPreviewRecibo(false);
-    }
-  };
-
-  const abrirPreviewReciboNovaAba = () => {
-    if (!previewRecibo?.url) return;
-    window.open(previewRecibo.url, "_blank", "noopener,noreferrer");
-  };
-
-  const compartilharReciboPorEmail = async (
-    ids: number[],
-    agrupar: boolean,
-    overrides?: { assunto?: string; mensagem?: string; email?: string }
-  ) => {
-    const arquivo = await obterReciboOSPDF(ids, agrupar);
-    if (!arquivo) return;
-
-    const contato = obterContatoCompartilhamento(ids);
-    const subject = String(overrides?.assunto || montarAssuntoCompartilhamentoRecibo(ids, agrupar)).trim();
-    const body = String(overrides?.mensagem || montarMensagemCompartilhamentoRecibo(ids, agrupar)).trim();
-    const emailDestino = String(overrides?.email || contato?.email_destinatario || "").trim();
-    const textoFallback = `${body}\n\nCaso o anexo nao seja compartilhado automaticamente, o PDF foi baixado neste dispositivo para envio manual.`;
-    const compartilhado = await compartilharArquivoSeDisponivel(arquivo.blob, arquivo.filename, subject, textoFallback);
-    if (compartilhado) return;
-    abrirDownloadBlob(arquivo.blob, arquivo.filename);
-    abrirMailtoComMensagem(emailDestino, subject, textoFallback);
-  };
-
-  const compartilharReciboPorWhatsApp = async (
-    ids: number[],
-    agrupar: boolean,
-    overrides?: { mensagem?: string; telefone?: string }
-  ) => {
-    const arquivo = await obterReciboOSPDF(ids, agrupar);
-    if (!arquivo) return;
-
-    const contato = obterContatoCompartilhamento(ids);
-    const title =
-      montarAssuntoCompartilhamentoRecibo(ids, agrupar);
-    const telefoneDestino = String(overrides?.telefone || contato?.telefone_destinatario || "").trim();
-    const mensagem = String(overrides?.mensagem || montarMensagemCompartilhamentoRecibo(ids, agrupar)).trim();
-    const textoFallback = `${mensagem}\n\nSe o PDF nao seguir automaticamente, ele foi baixado neste dispositivo para anexar na conversa.`;
-    const compartilhado = await compartilharArquivoSeDisponivel(arquivo.blob, arquivo.filename, title, textoFallback);
-    if (compartilhado) return;
-    abrirDownloadBlob(arquivo.blob, arquivo.filename);
-    abrirWhatsAppComMensagem(telefoneDestino, textoFallback);
-  };
-
-  const confirmarCompartilhamentoRecibo = async () => {
-    if (!modalCompartilharRecibo) return;
-    setEnviandoCompartilhamentoRecibo(true);
-    try {
-      if (modalCompartilharRecibo.canal === "email") {
-        await compartilharReciboPorEmail(modalCompartilharRecibo.ids, modalCompartilharRecibo.agrupar, {
-          assunto: modalCompartilharRecibo.assunto,
-          mensagem: modalCompartilharRecibo.mensagem,
-          email: modalCompartilharRecibo.email,
-        });
-      } else {
-        await compartilharReciboPorWhatsApp(modalCompartilharRecibo.ids, modalCompartilharRecibo.agrupar, {
-          mensagem: modalCompartilharRecibo.mensagem,
-          telefone: modalCompartilharRecibo.telefone,
-        });
-      }
-      setModalCompartilharRecibo(null);
-    } finally {
-      setEnviandoCompartilhamentoRecibo(false);
-    }
   };
 
   // Calcular resumo de OS

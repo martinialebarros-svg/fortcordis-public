@@ -31,6 +31,8 @@ import EcocardiogramaEstruturadoEditor from "../../components/EcocardiogramaEstr
 import EchoQualitativePanel from "../../components/EchoQualitativePanel";
 import EcocardiogramaEstruturadoBiblioteca from "../../components/EcocardiogramaEstruturadoBiblioteca";
 import EchoVoiceAssistant from "../../components/EchoVoiceAssistant";
+import EchoClinicalCopilot from "../../components/EchoClinicalCopilot";
+import { createClinicalReviewSnapshot, structuredMatchesOfficialText, type ClinicalEchoField } from "@/lib/echo-clinical-review";
 import EchoUnitReview from "../../components/EchoUnitReview";
 import EchoNarrativeConsistencyNotice from "../../components/EchoNarrativeConsistencyNotice";
 import EchoOutflowMeasurements from "../../components/EchoOutflowMeasurements";
@@ -1205,6 +1207,23 @@ export default function EditarLaudoPage() {
     );
   };
 
+  // Se a descricao oficial diverge do estruturado, aplicar um unico aspecto
+  // substituiria toda ela: nesse caso o copiloto so pode propor a conclusao.
+  const copilotoEstruturadoAtivo = ecocardiogramaEstruturado.usar_no_laudo && (qualitativaEstruturadaAplicada
+    || structuredMatchesOfficialText(ecocardiogramaEstruturado, qualitativa));
+
+  const handleClinicalCopilotApply = (field: ClinicalEchoField, text: string) => {
+    if (updateInProgress.current || !isCurrentEditorContext() || sessionChanged || (draftApplies && (submission || editorDraft.blocked))) return;
+    if (field !== "conclusao" && !copilotoEstruturadoAtivo) return;
+    if (ecocardiogramaEstruturado.usar_no_laudo) {
+      handleEchoAssistantApply({ fields: { [field]: text }, measurements: {}, skipped: [] });
+      return;
+    }
+    setDiagnostico(text);
+    setAba("qualitativa");
+    setMensagemSucesso("Conclusão aplicada ao rascunho. Revise antes de salvar.");
+  };
+
   const leaveEditor = async (href: string) => {
     if (leaving || updateInProgress.current || loading) return;
     if (draftApplies && readEditorOwner() !== draftUserId) { setSessionChanged(true); return; }
@@ -1408,6 +1427,20 @@ export default function EditarLaudoPage() {
               </div>
             ) : (
               <>
+                <EchoClinicalCopilot
+                  contextKey={`${laudoId}:${paciente?.id || ""}:${pacienteForm.nome}`}
+                  snapshot={createClinicalReviewSnapshot({
+                    patient: pacienteForm,
+                    weightKg: parsePesoKg(pacienteForm.peso),
+                    measurements: medidas,
+                    structured: { ...ecocardiogramaEstruturado, usar_no_laudo: copilotoEstruturadoAtivo },
+                    qualitative: textoParaConferencia.qualitativa,
+                    conclusion: textoParaConferencia.conclusao,
+                    observations: observacoes,
+                    header: ecocardiogramaCabecalho,
+                  })}
+                  onApply={handleClinicalCopilotApply}
+                />
                 {laudoId && Number.isFinite(Number(laudoId)) ? (
                   <EchoVoiceAssistant
                     laudoId={Number(laudoId)}
