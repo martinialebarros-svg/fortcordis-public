@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import api from "@/lib/axios";
 import GoogleMapsAdminPanel from "@/components/google-maps/GoogleMapsAdminPanel";
+import ChavesApiPanel from "@/components/configuracoes/ChavesApiPanel";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
 import { formatCalendarDate } from "@/lib/calendar-date";
 import {
@@ -4403,6 +4404,7 @@ export default function ConfiguracoesPage() {
                 </div>
               )}
             </div>
+            {isAdmin && <ChavesApiPanel />}
           </div>
         )}
       </div>
