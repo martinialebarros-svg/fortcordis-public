@@ -6,6 +6,7 @@ from jose import JWTError, jwt
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
+from app.core import chaves_api
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.papel_permissao import PapelPermissao
@@ -203,6 +204,18 @@ def get_current_user(
     if not request_token:
         raise credentials_exception
 
+    if chaves_api.eh_chave_api(request_token):
+        try:
+            chave, user = chaves_api.carregar_chave(db, request_token)
+        except chaves_api.ChaveApiInvalida:
+            raise credentials_exception
+        try:
+            chaves_api.verificar_uso_permitido(chave, request.method, _normalize_path(request.url.path))
+        except chaves_api.ChaveApiNaoPermitida as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+        _authorize_request_by_matrix(request, db, user)
+        return user
+
     try:
         user = _decode_token_and_load_user(db, request_token)
     except JWTError:
@@ -221,6 +234,12 @@ def get_current_user(
 def get_current_websocket_user(websocket: WebSocket, db: Session) -> User:
     token = get_websocket_token(websocket)
     if not token:
+        raise WebSocketException(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Credenciais invalidas",
+        )
+    if chaves_api.eh_chave_api(token):
+        # Chave de API e so para consultas HTTP; tempo real fica com a sessao.
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
             reason="Credenciais invalidas",

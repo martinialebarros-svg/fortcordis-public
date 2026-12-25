@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.endpoints import (
     admin,
+    chaves_api,
     agenda,
     ai_echo,
     alertas_internos,
@@ -429,6 +430,7 @@ async def monitor_runtime_http_status(request: Request, call_next):
 # Rotas REST
 app.include_router(google_maps_cost_control.router, prefix="/api/v1/google-maps-control", tags=["google_maps_control"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+app.include_router(chaves_api.router, prefix="/api/v1/admin/chaves-api", tags=["admin"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
 app.include_router(observability.router, prefix="/api/v1/observability", tags=["observability"])
 app.include_router(alertas_internos.router, prefix="/api/v1/alertas-internos", tags=["alertas_internos"])

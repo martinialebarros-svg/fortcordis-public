@@ -106,3 +106,4 @@ from app.models.ai_echo import (
     AIEchoVocabulary,
 )
 from app.models.atendimento_assistente_lote import AtendimentoAssistenteLote, AtendimentoAssistenteLoteArquivo
+from app.models.chave_api import ChaveApi
