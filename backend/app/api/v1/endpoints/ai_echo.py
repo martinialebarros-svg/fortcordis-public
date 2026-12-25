@@ -29,8 +29,24 @@ from app.services.ai_echo_service import (
     store_audio,
 )
 from app.services.auditoria_service import registrar_auditoria
+from app.schemas.ai_echo_review import EchoClinicalReviewRequest
+from app.services.ai_echo_review import review_config, review_report
 
 router = APIRouter()
+
+
+@router.get("/clinical-review/config")
+def get_clinical_review_config(current_user: User = Depends(get_current_user)) -> dict:
+    return review_config(current_user)
+
+
+@router.post("/clinical-review")
+def review_echo_report(
+    payload: EchoClinicalReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    return review_report(db, user=current_user, payload=payload)
 
 
 @router.get("/config")
