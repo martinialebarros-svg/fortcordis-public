@@ -1,14 +1,27 @@
 "use client";
 
-import { PatientAgeFields } from "@/components/pacientes/PatientAgeFields";
 import { patientAgePayload } from "@/lib/paciente-idade";
 import { useEffect, useRef, useState } from "react";
-import { X, User, Building, Calendar, Clock, Sparkles, Check, Copy, MessageCircle, Pencil, Plus, Trash2, Send, Loader2 } from "lucide-react";
+import {
+  X,
+  Calendar,
+  Clock,
+  Sparkles,
+  Check,
+  Copy,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Trash2,
+  Send,
+  Loader2,
+} from "lucide-react";
 import api from "@/lib/axios";
 import { divergenciasPedido, camposPedidoAgenda } from "@/lib/whatsapp-pedido-agenda";
-import AgendaPreferenciasCampos from "@/components/agenda/AgendaPreferenciasCampos";
 import {
-  dataFortaleza, filtrosDePreferencia, resolverPreferenciaAgenda,
+  dataFortaleza,
+  filtrosDePreferencia,
+  resolverPreferenciaAgenda,
   type FiltrosPreferenciaAgenda,
 } from "@/lib/agenda-preferencias";
 import { loadStableCatalog } from "@/lib/stable-catalog-cache";
@@ -25,9 +38,7 @@ import {
   excecaoManualEstaLiberada,
 } from "@/lib/agenda-assistente-excecao";
 import { normalizarCoordenadaOpcional } from "@/lib/coordinates";
-import {
-  validarHorarioAgendamento,
-} from "@/lib/agenda-config";
+import { validarHorarioAgendamento } from "@/lib/agenda-config";
 import {
   criarPrazoPadraoReserva,
   criarPrazoReservaPorHoras,
@@ -61,7 +72,6 @@ import {
   type AgendaWhatsAppTemplateKey,
 } from "@/lib/agenda-whatsapp-templates";
 
-import TutorIdentificacaoFields from "@/components/TutorIdentificacaoFields";
 import { chaveOperacaoTutor, concluirOperacaoTutor } from "@/lib/tutor-mesclagem";
 
 import type {
@@ -106,7 +116,12 @@ import {
   resumirDeslocamentoSugestao,
   resumirPrimeiraSaidaSugestao,
 } from "./novo-agendamento/utilitarios";
-import SearchableSelect from "./novo-agendamento/SearchableSelect";
+import SecaoTutor from "./novo-agendamento/SecaoTutor";
+import SecaoAnimal from "./novo-agendamento/SecaoAnimal";
+import SecaoClinica from "./novo-agendamento/SecaoClinica";
+import SecaoServico from "./novo-agendamento/SecaoServico";
+import ModalCadastroTutor from "./novo-agendamento/ModalCadastroTutor";
+import ModalCadastroAnimal from "./novo-agendamento/ModalCadastroAnimal";
 
 
 export default function NovoAgendamentoModal({ 
@@ -3401,338 +3416,69 @@ export default function NovoAgendamentoModal({
           </div>
 
           {/* Tutor */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              <User className="w-4 h-4 inline mr-1" />
-              Tutor {permiteSemPacienteTutor ? "(opcional para reserva)" : "*"}
-            </label>
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
-              <SearchableSelect
-                value={formData.tutor_id}
-                onChange={handleTutorChange}
-                options={tutorOptions}
-                placeholder="Selecione..."
-                searchPlaceholder="Buscar tutor por nome ou telefone..."
-                emptyText="Nenhum tutor encontrado."
-                selectionHint="Digite para buscar e clique no tutor correto. O texto digitado sozinho não seleciona o cadastro."
-                clearLabel="Selecione..."
-                onSearchChange={setBuscaTutorRemota}
-                isSearching={buscandoTutores}
-                searchingText="Buscando tutores..."
-              />
-              <button
-                type="button"
-                onClick={abrirModalTutor}
-                className="fc-appointment-inline-action"
-              >
-                {formData.tutor_id ? "Ver tutor" : "Novo tutor"}
-              </button>
-            </div>
-            {!formData.tutor_id && !permiteSemPacienteTutor ? (
-              <p className="mt-1 text-xs font-medium text-amber-800">
-                Nenhum tutor cadastrado foi selecionado.
-              </p>
-            ) : null}
-            {formData.tutor_id && (
-              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                {carregandoTutorPanorama ? (
-                  <div className="text-sm text-slate-600">Carregando panorama do tutor...</div>
-                ) : tutorPanorama?.tutor && String(tutorPanorama.tutor.id) === formData.tutor_id ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">{tutorPanorama.tutor.nome}</div>
-                        <div className="text-xs text-slate-600">
-                          {[tutorPanorama.tutor.telefone, tutorPanorama.tutor.email].filter(Boolean).join(" - ") || "Contato ainda incompleto"}
-                        </div>
-                        <div className="mt-1 text-xs text-slate-500">
-                          {resumoEnderecoTutor(tutorPanorama.tutor) || "Endereco do tutor ainda nao preenchido."}
-                        </div>
-                      </div>
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          tutorTemGeorreferenciamento(tutorPanorama.tutor)
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {tutorTemGeorreferenciamento(tutorPanorama.tutor) ? "Endereco georreferenciado" : "Endereco pendente"}
-                      </span>
-                    </div>
-
-                    <div className="rounded-md border border-slate-200 bg-white p-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-sm font-medium text-slate-900">
-                            Animais ativos vinculados: {petsAtivosDoTutor.length}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            Selecione um pet existente ou cadastre outro a partir deste tutor.
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={abrirModalAnimal}
-                          className="px-3 py-1.5 rounded-md border border-blue-200 text-blue-700 text-xs hover:bg-blue-50"
-                        >
-                          Adicionar pet
-                        </button>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {petsAtivosDoTutor.length > 0 ? (
-                          petsAtivosDoTutor.map((pet) => {
-                            const selecionado = String(pet.id) === formData.paciente_id;
-                            const descricao = [pet.especie, pet.raca].filter(Boolean).join(" - ");
-                            return (
-                              <button
-                                key={pet.id}
-                                type="button"
-                                onClick={() => handlePacienteChange(String(pet.id), {
-                                  id: pet.id,
-                                  nome: pet.nome,
-                                  tutor_id: tutorPanorama.tutor.id,
-                                  tutor: tutorPanorama.tutor.nome,
-                                  especie: pet.especie || "",
-                                  raca: pet.raca || "",
-                                })}
-                                className={`rounded-lg border px-3 py-2 text-left text-xs ${
-                                  selecionado
-                                    ? "border-blue-300 bg-blue-50 text-blue-900"
-                                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                                }`}
-                              >
-                                <div className="font-semibold">{pet.nome}</div>
-                                {descricao ? <div className="mt-0.5 text-[11px] opacity-80">{descricao}</div> : null}
-                              </button>
-                            );
-                          })
-                        ) : (
-                          <div className="text-xs text-slate-500">Este tutor ainda nao tem pets vinculados.</div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-sm text-slate-600">Selecione um tutor para ver os animais vinculados.</div>
-                )}
-              </div>
-            )}
-            {atendimentoDomiciliar && formData.tutor_id && !tutorSelecionadoGeorreferenciado && (
-              <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                O tutor selecionado ainda nao possui endereco georreferenciado. Abra o cadastro do tutor e conclua o georreferenciamento antes de salvar.
-              </div>
-            )}
-          </div>
-
-          {/* Animal */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              <User className="w-4 h-4 inline mr-1" />
-              {permiteSemPacienteTutor ? "Animal (opcional para reserva)" : "Animal *"}
-            </label>
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
-              <SearchableSelect
-                value={formData.paciente_id}
-                onChange={handlePacienteChange}
-                options={pacienteOptions}
-                placeholder="Selecione..."
-                searchPlaceholder="Buscar animal ou tutor..."
-                emptyText={
-                  formData.tutor_id
-                    ? "Nenhum animal encontrado para este tutor."
-                    : "Nenhum animal encontrado."
-                }
-                selectionHint="Digite para buscar e clique no animal correto. O texto digitado sozinho não seleciona o cadastro."
-                clearLabel="Selecione..."
-                onSearchChange={setBuscaPacienteRemota}
-                isSearching={buscandoPacientes || carregandoPacientesDoTutor}
-                searchingText="Buscando animais..."
-                searchError={erroBuscaPaciente}
-              />
-              <button
-                type="button"
-                onClick={abrirModalAnimal}
-                className="fc-appointment-inline-action"
-              >
-                Novo animal
-              </button>
-            </div>
-
-            {!formData.paciente_id && !permiteSemPacienteTutor ? (
-              <p className="mt-1 text-xs font-medium text-amber-800">
-                Nenhum animal cadastrado foi selecionado.
-              </p>
-            ) : null}
-
-            {tutorSelecionado && (
-              <div className="mt-2 flex items-center gap-2 text-sm text-gray-600 bg-blue-50 p-2 rounded-lg">
-                <User className="w-4 h-4 text-blue-500" />
-                <span className="font-medium">Tutor selecionado:</span>
-                <span>{tutorSelecionado}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Clínica */}
-          {!atendimentoDomiciliar ? (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                <Building className="w-4 h-4 inline mr-1" />
-                Clínica
-              </label>
-              <SearchableSelect
-                value={formData.clinica_id}
-                disabled={Boolean(pedidoWhatsApp) && !isEditando}
-                onChange={handleClinicaChange}
-                options={clinicaOptions}
-                placeholder="Selecione..."
-                searchPlaceholder="Buscar clinica ou endereco..."
-                emptyText="Nenhuma clinica encontrada."
-                clearLabel="Selecione..."
-                showSelectedDescription
-              />
-              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                O modal nao cria mais clinicas rapidamente. Para usar o assistente, selecione uma clinica ja cadastrada e
-                com georreferenciamento concluido na tela de Clinicas.
-              </div>
-              {formData.clinica_id && !clinicaSelecionadaGeorreferenciada && (
-                <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  A clinica selecionada ainda nao esta georreferenciada. Corrija o cadastro dela antes de sugerir ou salvar.
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
-              Este atendimento sera tratado como domiciliar e usara o endereco do tutor como referencia operacional.
-            </div>
-          )}
-
-          {/* Serviço */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Serviço
-            </label>
-            <select
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              value={formData.servico_id}
-              onChange={(e) => handleServicoChange(e.target.value)}
-            >
-              <option value="">Selecione...</option>
-              {servicos.map((s) => (
-                <option key={s.id} value={s.id.toString()}>
-                  {s.nome}
-                </option>
-              ))}
-            </select>
-            {formData.servico_id && (
-              <p className="mt-1 text-xs text-gray-500">
-                Duração estimada: {
-                  (() => {
-                    const servicoSelecionado = servicos.find((s) => s.id?.toString() === formData.servico_id);
-                    const duracaoMinutos = Number.parseInt(`${servicoSelecionado?.duracao_minutos ?? ""}`, 10);
-                    return Number.isFinite(duracaoMinutos) && duracaoMinutos > 0 ? `${duracaoMinutos} min` : "30 min";
-                  })()
-                }
-              </p>
-            )}
-          </div>
-
-          <AgendaPreferenciasCampos
-            value={filtrosPreferencia}
-            referencia={referenciaPreferencia}
-            onChange={alterarPreferencia}
-            disabled={loading}
+          <SecaoTutor
+            permiteSemPacienteTutor={permiteSemPacienteTutor}
+            formData={formData}
+            handleTutorChange={handleTutorChange}
+            tutorOptions={tutorOptions}
+            setBuscaTutorRemota={setBuscaTutorRemota}
+            buscandoTutores={buscandoTutores}
+            abrirModalTutor={abrirModalTutor}
+            carregandoTutorPanorama={carregandoTutorPanorama}
+            tutorPanorama={tutorPanorama}
+            petsAtivosDoTutor={petsAtivosDoTutor}
+            abrirModalAnimal={abrirModalAnimal}
+            handlePacienteChange={handlePacienteChange}
+            atendimentoDomiciliar={atendimentoDomiciliar}
+            tutorSelecionadoGeorreferenciado={tutorSelecionadoGeorreferenciado}
           />
 
-          {!isEditando && isAdmin && decisaoAssistente !== "sem_opcao" && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 space-y-2">
-              <p className="text-sm font-medium text-amber-900">Exceção administrativa</p>
-              <p className="text-xs text-amber-900">
-                Como admin, você pode escolher um horário manual com motivo e confirmação,
-                sem gerar ou recusar ofertas do assistente.
-              </p>
-              <button
-                type="button"
-                onClick={abrirExcecaoAdmin}
-                disabled={loading}
-                className="px-3 py-2 rounded-md bg-amber-600 text-white text-sm hover:bg-amber-700 disabled:opacity-60"
-              >
-                Usar horário manual como admin
-              </button>
-            </div>
-          )}
+          {/* Animal */}
+          <SecaoAnimal
+            permiteSemPacienteTutor={permiteSemPacienteTutor}
+            formData={formData}
+            handlePacienteChange={handlePacienteChange}
+            pacienteOptions={pacienteOptions}
+            setBuscaPacienteRemota={setBuscaPacienteRemota}
+            buscandoPacientes={buscandoPacientes}
+            carregandoPacientesDoTutor={carregandoPacientesDoTutor}
+            erroBuscaPaciente={erroBuscaPaciente}
+            abrirModalAnimal={abrirModalAnimal}
+            tutorSelecionado={tutorSelecionado}
+          />
 
-          {!isEditando && decisaoAssistente === "sem_opcao" && (
-            <div className="rounded-md border border-amber-300 bg-white px-3 py-2 space-y-2">
-              <div className="text-xs font-medium text-amber-800">
-                {isAdmin ? "Exceção administrativa de horário" : "Nenhuma oferta panoramica atendeu. Registre o motivo para concluir o desfecho."}
-              </div>
-              {isAdmin && (
-                <p className="text-xs text-amber-900">
-                  Informe o motivo e confirme para escolher data/hora sem percorrer as ofertas.
-                  A exceção permite ultrapassar as regras de saída de casa, deslocamento e margem segura
-                  neste agendamento e fica registrada na auditoria. Horários ocupados continuam bloqueados.
-                </p>
-              )}
-              <textarea
-                aria-label={isAdmin ? "Motivo da exceção administrativa" : "Motivo da recusa das ofertas"}
-                rows={2}
-                value={motivoSemOpcao}
-                onChange={(e) => setMotivoSemOpcao(e.target.value)}
-                placeholder="Ex.: cliente so pode no turno da manha por urgencia clinica."
-                className="w-full px-2 py-1 border border-amber-200 rounded-md text-xs focus:ring-2 focus:ring-amber-500"
-              />
-              <div className="flex flex-wrap gap-2">
-                {isAdmin ? (
-                  <>
-                    {!excecaoConcedida ? (
-                      <button
-                        type="button"
-                        onClick={concederExcecaoAdmin}
-                        disabled={registrandoEncerramento}
-                        className="px-3 py-1.5 rounded-md bg-amber-600 text-white text-xs hover:bg-amber-700 disabled:opacity-60"
-                      >
-                        Conceder excecao e liberar horario manual
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={revogarExcecaoAdmin}
-                        disabled={registrandoEncerramento}
-                        className="px-3 py-1.5 rounded-md border border-amber-300 text-amber-700 text-xs hover:bg-amber-50 disabled:opacity-60"
-                      >
-                        Revogar excecao
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void registrarDesfechoSemAgendamento("solicitacao_excecao")}
-                    disabled={registrandoEncerramento}
-                    className="px-3 py-1.5 rounded-md bg-amber-600 text-white text-xs hover:bg-amber-700 disabled:opacity-60"
-                  >
-                    {registrandoEncerramento
-                      ? "Registrando..."
-                      : "Solicitar excecao ao admin e encerrar"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void registrarDesfechoSemAgendamento("encerramento_sem_agendamento")}
-                  disabled={registrandoEncerramento}
-                  className="px-3 py-1.5 rounded-md border border-gray-300 text-gray-700 text-xs hover:bg-gray-50 disabled:opacity-60"
-                >
-                  Encerrar sem agendamento
-                </button>
-              </div>
-              {isAdmin && excecaoConcedida && (
-                <div className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
-                  Excecao concedida por admin. Data/hora manual liberadas para concluir o agendamento.
-                </div>
-              )}
-            </div>
-          )}
+          {/* Clínica */}
+          <SecaoClinica
+            atendimentoDomiciliar={atendimentoDomiciliar}
+            formData={formData}
+            pedidoWhatsApp={pedidoWhatsApp}
+            isEditando={isEditando}
+            handleClinicaChange={handleClinicaChange}
+            clinicaOptions={clinicaOptions}
+            clinicaSelecionadaGeorreferenciada={clinicaSelecionadaGeorreferenciada}
+          />
+
+          {/* Serviço */}
+          <SecaoServico
+            formData={formData}
+            handleServicoChange={handleServicoChange}
+            servicos={servicos}
+            filtrosPreferencia={filtrosPreferencia}
+            referenciaPreferencia={referenciaPreferencia}
+            alterarPreferencia={alterarPreferencia}
+            loading={loading}
+            isEditando={isEditando}
+            isAdmin={isAdmin}
+            decisaoAssistente={decisaoAssistente}
+            abrirExcecaoAdmin={abrirExcecaoAdmin}
+            motivoSemOpcao={motivoSemOpcao}
+            setMotivoSemOpcao={setMotivoSemOpcao}
+            excecaoConcedida={excecaoConcedida}
+            concederExcecaoAdmin={concederExcecaoAdmin}
+            registrandoEncerramento={registrandoEncerramento}
+            revogarExcecaoAdmin={revogarExcecaoAdmin}
+            registrarDesfechoSemAgendamento={registrarDesfechoSemAgendamento}
+          />
 
           {/* Data e Hora */}
           <div className="grid grid-cols-2 gap-4">
@@ -4303,558 +4049,52 @@ export default function NovoAgendamentoModal({
       </div>
 
       {modalTutorAberto && (
-        <div className="fc-appointment-submodal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="fc-appointment-submodal w-full max-w-3xl" role="dialog" aria-modal="true" aria-labelledby="fc-tutor-modal-title">
-            <div className="fc-appointment-submodal-header flex items-center justify-between px-5 py-4">
-              <h3 className="text-lg font-semibold text-gray-900">
-                <span id="fc-tutor-modal-title">
-                {novoTutor.id ? "Cadastro do Tutor" : "Cadastrar Tutor"}
-                </span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalTutorAberto(false)}
-                className="fc-appointment-submodal-close"
-                disabled={salvandoTutor}
-                aria-label="Fechar cadastro do tutor"
-                title="Fechar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="fc-appointment-submodal-body space-y-3 px-5 py-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
-                  <input
-                    type="text"
-                    value={novoTutor.nome}
-                    onChange={(e) => setNovoTutor((prev) => ({ ...prev, nome: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="Nome do tutor"
-                  />
-                </div>
-                <TutorIdentificacaoFields value={novoTutor} onChange={(value) => setNovoTutor((prev) => ({ ...prev, ...value }))} />
-                {!novoTutor.id && <p className="col-span-full text-sm text-slate-600">Pode informar só o primeiro nome. O cadastro ficará pendente para complementar no atendimento; nomes iguais continuam separados.</p>}
-                {novoTutor.id && <button type="button" disabled={salvandoTutor}
-                  className="col-span-full rounded-lg border px-3 py-2 text-sm text-blue-700"
-                  onClick={() => setNovoTutor({ ...buildInitialTutorForm(), nome: novoTutor.nome,
-                    origem_cadastro: clinicas.find((c) => String(c.id) === formData.clinica_id)?.nome || "" })}>
-                  Criar outra pessoa com este nome
-                </button>}
-
-                <details className="col-span-full" open={Boolean(novoTutor.id)}>
-                  <summary className="cursor-pointer text-sm font-medium text-blue-700">Contato e documento — preencher se disponíveis</summary>
-                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">CPF</label>
-                  <input
-                    type="text"
-                    value={novoTutor.cpf}
-                    inputMode="numeric"
-                    maxLength={14}
-                    onChange={(e) => setNovoTutor((prev) => ({ ...prev, cpf: formatarCpfVisual(e.target.value) }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="000.000.000-00"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
-                  <input
-                    type="text"
-                    value={novoTutor.telefone}
-                    inputMode="tel"
-                    maxLength={15}
-                    onChange={(e) => setNovoTutor((prev) => ({ ...prev, telefone: formatarTelefoneVisual(e.target.value) }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="(00) 00000-0000"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp</label>
-                  <input
-                    type="text"
-                    value={novoTutor.whatsapp}
-                    inputMode="tel"
-                    maxLength={15}
-                    onChange={(e) => setNovoTutor((prev) => ({ ...prev, whatsapp: formatarTelefoneVisual(e.target.value) }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="(00) 00000-0000"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={novoTutor.email}
-                    onChange={(e) => setNovoTutor((prev) => ({ ...prev, email: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="email@exemplo.com"
-                  />
-                </div>
-                  </div>
-                </details>
-              </div>
-
-              <details open={atendimentoDomiciliar || Boolean(novoTutor.id)} className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
-                <summary className="cursor-pointer text-sm font-medium text-slate-700">Endereço — necessário para atendimento domiciliar</summary>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900">Endereco do tutor</div>
-                    <div className="text-xs text-slate-500">
-                      O agendamento domiciliar depende do endereco georreferenciado pela API Google.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={geocodificarTutorEndereco}
-                    disabled={geocodificandoTutor}
-                    className="px-3 py-1.5 rounded-md border border-blue-200 text-blue-700 text-xs hover:bg-blue-50 disabled:opacity-60"
-                  >
-                    {geocodificandoTutor ? "Georreferenciando..." : "Georreferenciar endereco"}
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">CEP</label>
-                    <input
-                      type="text"
-                      value={novoTutor.cep}
-                      inputMode="numeric"
-                      maxLength={9}
-                      onChange={(e) => {
-                        const valor = formatarCepVisual(e.target.value);
-                        const cepAtual = normalizarCep(valor);
-                        const cepAnterior = normalizarCep(novoTutor.cep);
-                        const mudouCep = cepAtual !== cepAnterior;
-
-                        if (mudouCep) {
-                          ultimoCepConsultadoTutorRef.current = "";
-                          consultaCepTutorSequenciaRef.current += 1;
-                          setConsultandoCepTutor(false);
-                          setStatusEnderecoTutor("");
-                        }
-
-                        setNovoTutor((prev) => ({
-                          ...prev,
-                          cep: valor,
-                          ...(mudouCep
-                            ? {
-                                latitude: null,
-                                longitude: null,
-                                place_id: "",
-                                endereco_normalizado: "",
-                              }
-                            : {}),
-                        }));
-
-                        if (cepAtual.length === 8) {
-                          void consultarCepTutor(valor);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (normalizarCep(novoTutor.cep).length === 8) {
-                          void consultarCepTutor();
-                        }
-                      }}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="00000-000"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Bairro</label>
-                    <input
-                      type="text"
-                      value={novoTutor.bairro}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, bairro: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="Bairro"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Endereco</label>
-                    <input
-                      type="text"
-                      value={novoTutor.endereco}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, endereco: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="Rua / Avenida"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Numero</label>
-                    <input
-                      type="text"
-                      value={novoTutor.numero}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, numero: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="123"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Complemento</label>
-                    <input
-                      type="text"
-                      value={novoTutor.complemento}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, complemento: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="Apto, bloco, sala"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Cidade</label>
-                    <input
-                      type="text"
-                      value={novoTutor.cidade}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, cidade: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="Cidade"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">UF</label>
-                    <input
-                      type="text"
-                      value={novoTutor.estado}
-                      onChange={(e) => setNovoTutor((prev) => ({ ...prev, estado: e.target.value.toUpperCase().slice(0, 2) }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      placeholder="CE"
-                    />
-                  </div>
-                </div>
-                {statusEnderecoTutor && (
-                  <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-                    {consultandoCepTutor ? "Consultando CEP..." : statusEnderecoTutor}
-                  </div>
-                )}
-                {(novoTutor.latitude !== null || novoTutor.longitude !== null) && (
-                  <div className="text-xs text-slate-500">
-                    Lat/Lng: {novoTutor.latitude ?? "-"}, {novoTutor.longitude ?? "-"}
-                    {novoTutor.endereco_normalizado ? ` - ${novoTutor.endereco_normalizado}` : ""}
-                  </div>
-                )}
-              </details>
-
-              {tutorPanorama?.tutor?.id && String(tutorPanorama.tutor.id) === String(novoTutor.id || "") && (
-                <div className="rounded-lg border border-slate-200 p-4">
-                  <div className="text-sm font-semibold text-slate-900">Panorama dos animais do tutor</div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {Number(tutorPanorama.resumo?.total_pets || tutorPanorama.pets.length || 0)} pet(s) vinculado(s)
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {tutorPanorama.pets.length > 0 ? (
-                      tutorPanorama.pets.map((pet) => (
-                        <button
-                          key={pet.id}
-                          type="button"
-                          onClick={() => {
-                            handlePacienteChange(String(pet.id));
-                            setModalTutorAberto(false);
-                          }}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs text-slate-700 hover:border-blue-300 hover:bg-blue-50"
-                        >
-                          <div className="font-semibold">{pet.nome}</div>
-                          <div className="mt-0.5 opacity-80">
-                            {[pet.especie, pet.raca].filter(Boolean).join(" - ") || "Sem detalhes"}
-                          </div>
-                        </button>
-                      ))
-                    ) : (
-                      <div className="text-xs text-slate-500">Nenhum pet vinculado ainda.</div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="fc-appointment-submodal-footer flex justify-end gap-2 px-5 py-4">
-              <button
-                type="button"
-                onClick={() => setModalTutorAberto(false)}
-                className="fc-appointment-button-secondary"
-                disabled={salvandoTutor}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => void salvarNovoTutor()}
-                className="fc-appointment-button-primary"
-                disabled={salvandoTutor}
-              >
-                {salvandoTutor ? "Salvando..." : novoTutor.id ? "Salvar Tutor" : "Criar Tutor"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ModalCadastroTutor
+          novoTutor={novoTutor}
+          setModalTutorAberto={setModalTutorAberto}
+          salvandoTutor={salvandoTutor}
+          setNovoTutor={setNovoTutor}
+          clinicas={clinicas}
+          formData={formData}
+          atendimentoDomiciliar={atendimentoDomiciliar}
+          geocodificarTutorEndereco={geocodificarTutorEndereco}
+          geocodificandoTutor={geocodificandoTutor}
+          ultimoCepConsultadoTutorRef={ultimoCepConsultadoTutorRef}
+          consultaCepTutorSequenciaRef={consultaCepTutorSequenciaRef}
+          setConsultandoCepTutor={setConsultandoCepTutor}
+          setStatusEnderecoTutor={setStatusEnderecoTutor}
+          consultarCepTutor={consultarCepTutor}
+          statusEnderecoTutor={statusEnderecoTutor}
+          consultandoCepTutor={consultandoCepTutor}
+          tutorPanorama={tutorPanorama}
+          handlePacienteChange={handlePacienteChange}
+          salvarNovoTutor={salvarNovoTutor}
+        />
       )}
 
       {modalAnimalAberto && (
-        <div className="fc-appointment-submodal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="fc-appointment-submodal w-full max-w-2xl" role="dialog" aria-modal="true" aria-labelledby="fc-animal-modal-title">
-            <div className="fc-appointment-submodal-header flex items-center justify-between px-5 py-4">
-              <h3 id="fc-animal-modal-title" className="text-lg font-semibold text-gray-900">Cadastrar Animal</h3>
-              <button
-                type="button"
-                onClick={() => setModalAnimalAberto(false)}
-                className="fc-appointment-submodal-close"
-                disabled={salvandoAnimal}
-                aria-label="Fechar cadastro do animal"
-                title="Fechar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="fc-appointment-submodal-body space-y-3 px-5 py-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tutor *</label>
-                <select
-                  value={novoAnimal.tutor_id}
-                  onChange={(e) => setNovoAnimal((prev) => ({ ...prev, tutor_id: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Selecione...</option>
-                  {tutores.map((tutor) => (
-                    <option key={tutor.id} value={tutor.id.toString()}>
-                      {tutor.nome} #{tutor.id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Nome do Animal *</label>
-                  <input
-                    type="text"
-                    value={novoAnimal.nome}
-                    onChange={(e) => setNovoAnimal((prev) => ({ ...prev, nome: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="Nome do animal"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Especie</label>
-                  <select
-                    value={novoAnimal.especie}
-                    onChange={(e) => {
-                      setNovoAnimal((prev) => ({ ...prev, especie: e.target.value, raca: "" }));
-                      setNovaRaca("");
-                      setRacaEmEdicaoId("");
-                      setNomeRacaEmEdicao("");
-                    }}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Não informada</option>
-                    {["Canina", "Felina", "Equina", "Outra"].map((especie) => (
-                      <option key={especie} value={especie}>
-                        {especie}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Raça</label>
-                  <select
-                    value={novoAnimal.raca}
-                    onChange={(e) => setNovoAnimal((prev) => ({ ...prev, raca: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Selecione...</option>
-                    {opcoesRacaAnimal.map((raca) => (
-                      <option key={raca} value={raca}>
-                        {raca}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setGestaoRacasAberta((aberta) => !aberta)}
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900"
-                    aria-expanded={gestaoRacasAberta}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    {gestaoRacasAberta ? "Fechar gestão de raças" : "Cadastrar ou gerenciar raças"}
-                  </button>
-
-                  {gestaoRacasAberta && (
-                    <div className="mt-2 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                      <p className="text-xs text-slate-600">
-                        Catálogo de raças {novoAnimal.especie.toLowerCase()}, em ordem alfabética.
-                      </p>
-
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={novaRaca}
-                          onChange={(e) => setNovaRaca(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              cadastrarRacaAnimal();
-                            }
-                          }}
-                          className="min-w-0 flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                          placeholder="Nova raça"
-                        />
-                        <button
-                          type="button"
-                          onClick={cadastrarRacaAnimal}
-                          disabled={!novaRaca.trim()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Cadastrar
-                        </button>
-                      </div>
-
-                      {racaEmEdicaoId ? (
-                        <div className="space-y-2 rounded-md border border-blue-100 bg-white p-2">
-                          <label className="block text-xs font-medium text-slate-700" htmlFor="fc-raca-em-edicao">
-                            Editar raça
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              id="fc-raca-em-edicao"
-                              type="text"
-                              value={nomeRacaEmEdicao}
-                              onChange={(e) => setNomeRacaEmEdicao(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  salvarEdicaoRacaAnimal();
-                                }
-                              }}
-                              className="min-w-0 flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={salvarEdicaoRacaAnimal}
-                              disabled={!nomeRacaEmEdicao.trim()}
-                              className="rounded-lg bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Salvar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRacaEmEdicaoId("");
-                                setNomeRacaEmEdicao("");
-                              }}
-                              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                              Cancelar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="mr-auto text-xs text-slate-600">
-                            {racaSelecionadaNoCatalogo
-                              ? `Selecionada: ${racaSelecionadaNoCatalogo.nome}`
-                              : "Selecione uma raça acima para editar ou excluir."}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={iniciarEdicaoRacaAnimal}
-                            disabled={!racaSelecionadaNoCatalogo}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void excluirRacaAnimal()}
-                            disabled={!racaSelecionadaNoCatalogo}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Excluir
-                          </button>
-                        </div>
-                      )}
-
-                      <p className="text-xs text-slate-500">
-                        Alterações no catálogo não modificam a raça de animais já cadastrados.
-                      </p>
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Sexo</label>
-                  <select
-                    value={novoAnimal.sexo}
-                    onChange={(e) => setNovoAnimal((prev) => ({ ...prev, sexo: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Não informado</option>
-                    {["Macho", "Femea"].map((sexo) => (
-                      <option key={sexo} value={sexo}>
-                        {sexo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Peso (kg)</label>
-                  <input
-                    type="text"
-                    value={novoAnimal.peso_kg}
-                    onChange={(e) => setNovoAnimal((prev) => ({ ...prev, peso_kg: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="Ex: 12.5"
-                  />
-                </div>
-                <PatientAgeFields value={novoAnimal} onChange={(patch) => setNovoAnimal((prev) => ({ ...prev, ...patch }))} />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Microchip</label>
-                  <input
-                    type="text"
-                    value={novoAnimal.microchip}
-                    onChange={(e) => setNovoAnimal((prev) => ({ ...prev, microchip: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="Codigo"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Observacoes</label>
-                <textarea
-                  rows={3}
-                  value={novoAnimal.observacoes}
-                  onChange={(e) => setNovoAnimal((prev) => ({ ...prev, observacoes: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Informacoes adicionais"
-                />
-              </div>
-            </div>
-            <div className="fc-appointment-submodal-footer flex justify-end gap-2 px-5 py-4">
-              <button
-                type="button"
-                onClick={() => setModalAnimalAberto(false)}
-                className="fc-appointment-button-secondary"
-                disabled={salvandoAnimal}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={salvarNovoAnimal}
-                className="fc-appointment-button-primary"
-                disabled={salvandoAnimal}
-              >
-                {salvandoAnimal ? "Salvando..." : "Salvar Animal"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ModalCadastroAnimal
+          setModalAnimalAberto={setModalAnimalAberto}
+          salvandoAnimal={salvandoAnimal}
+          novoAnimal={novoAnimal}
+          setNovoAnimal={setNovoAnimal}
+          tutores={tutores}
+          setNovaRaca={setNovaRaca}
+          setRacaEmEdicaoId={setRacaEmEdicaoId}
+          setNomeRacaEmEdicao={setNomeRacaEmEdicao}
+          opcoesRacaAnimal={opcoesRacaAnimal}
+          setGestaoRacasAberta={setGestaoRacasAberta}
+          gestaoRacasAberta={gestaoRacasAberta}
+          novaRaca={novaRaca}
+          cadastrarRacaAnimal={cadastrarRacaAnimal}
+          racaEmEdicaoId={racaEmEdicaoId}
+          nomeRacaEmEdicao={nomeRacaEmEdicao}
+          salvarEdicaoRacaAnimal={salvarEdicaoRacaAnimal}
+          racaSelecionadaNoCatalogo={racaSelecionadaNoCatalogo}
+          iniciarEdicaoRacaAnimal={iniciarEdicaoRacaAnimal}
+          excluirRacaAnimal={excluirRacaAnimal}
+          salvarNovoAnimal={salvarNovoAnimal}
+        />
       )}
     </div>
   );
