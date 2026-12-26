@@ -122,6 +122,8 @@ export interface ClinicalReview {
   sources: ClinicalReviewSource[];
   literature: { status: "not_requested" | "available" | "unavailable" | "no_results"; message: string; searched_at: string | null };
   limitations: string[];
+  /** Suggestions withheld by server validation: the reason, never the claim. */
+  discarded?: Array<{ code: string; message: string; field_key: string | null }>;
 }
 
 export function clinicalSourceUrl(value: string): string | undefined {

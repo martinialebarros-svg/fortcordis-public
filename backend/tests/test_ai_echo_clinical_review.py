@@ -189,7 +189,10 @@ class ClinicalReviewContractsTest(unittest.TestCase):
     def test_basis_must_match_real_snapshot_and_not_only_demographics(self):
         bases = [
             [], [{"field": "current_measurements.AE_Ao", "value": "2.9"}],
-            [{"field": "current_measurements.AE_Ao", "value": "1.80"}],
+            [{"field": "current_measurements.AE_Ao", "value": "1.8 mm"}],
+            [{"field": "current_measurements.AE_Ao.reference.max", "value": "1.8"}],
+            [{"field": "current_fields.atrio_esquerdo", "value": "vazio"}],
+            [{"field": "current_fields.valva_mitral", "value": "vazio"}],
             [{"field": "current_measurements.unknown", "value": "1.8"}],
             [{"field": "current_fields.atrio_esquerdo", "value": "dilatado"}],
             [{"field": "current_fields.atrio_esquerdo", "value": "Á"}],
@@ -254,9 +257,94 @@ class ClinicalReviewContractsTest(unittest.TestCase):
         self.assertEqual(findings, [])
         self.assertTrue(any("campo-alvo" in item for item in limitations))
 
-    def test_unreferenced_clinical_proposal_rejected_but_alert_remains_advisory(self):
-        findings, _ = review.validate_review(output_with(finding_data(source_ids=[])), self.snapshot, self.sources)
+    def test_basis_accepts_formatting_differences_and_returns_the_draft_value(self):
+        for field, value, expected in [
+            ("current_measurements.AE_Ao", "1,8", "1.8"),
+            ("current_measurements.AE_Ao.value", "1.80", "1.8"),
+            ("snapshot.current_measurements.AE_Ao", "1.8 adimensional", "1.8"),
+            ("current_fields.atrio_esquerdo", " átrio esquerdo  aumentado", "Átrio esquerdo aumentado."),
+        ]:
+            with self.subTest(field=field, value=value):
+                findings, _ = review.validate_review(output_with(finding_data(basis=[{"field": field, "value": value}])), self.snapshot, self.sources)
+                self.assertEqual(findings[0]["basis"][0]["value"], expected)
+
+    def pulmonary_snapshot(self, conclusion, reviewed=True):
+        from app.utils.echo_pulmonary_probability import make_pulmonary_review_stamp
+        values = {"HP_ativa": "sim", "HP_TRV": "adequado", "IT_Vmax": "3.8", "HP_VSVD": "sem_obstrucao",
+                  "HP_ventriculos": "com_sinais", "HP_arteria_pulmonar": "com_sinais", "HP_atrio_cava": "sem_sinais", "AP_Ao": "1.2"}
+        if reviewed:
+            values["HP_revisao"] = make_pulmonary_review_stamp(values, "Canina")
+        return review.prepare_snapshot(EchoClinicalReviewRequest.model_validate(request_data(
+            current_measurements=values, current_fields={"conclusao": conclusion})), None)
+
+    def test_nested_pulmonary_assessment_can_be_cited_only_with_its_real_content(self):
+        snapshot = self.pulmonary_snapshot("Sem sinais de hipertensão pulmonar.")
+        path = "current_measurements.HP_avaliacao_revisada"
+        for field, value, accepted in [
+            (f"{path}.probability", "alta", True), (f"{path}.evidence[0]", "TRV: 3.8 m/s", True),
+            (f"{path}.metrics.trv", "3,8", True), (f"{path}.probability", "baixa", False),
+        ]:
+            with self.subTest(field=field, value=value):
+                findings, _ = review.validate_review(output_with(finding_data(kind="alert", topic="pulmonary_hypertension", field_key="conclusao",
+                    source_ids=["acvim-canine-ph-2020"], suggested_text=None, basis=[{"field": field, "value": value}])), snapshot, self.sources)
+                self.assertEqual(len(findings), int(accepted))
+                if accepted:
+                    self.assertEqual(findings[0]["basis"][0]["field"], path)
+
+    def test_reviewed_high_probability_contradicted_by_text_is_always_flagged(self):
+        for conclusion, flagged in [
+            ("Sem sinais ecocardiográficos de hipertensão pulmonar.", True),
+            ("Ausência de achados sugestivos de hipertensão pulmonar.", True),
+            ("Baixa probabilidade ecocardiográfica de hipertensão pulmonar.", True),
+            ("Hipertensão pulmonar descartada.", True),
+            ("Alta probabilidade de hipertensão pulmonar.", False),
+            ("Não é possível excluir hipertensão pulmonar.", False),
+            ("Sem sinais de congestão. Hipertensão pulmonar provável.", False),
+            ("Sem derrame pericárdico, com hipertensão pulmonar.", False),
+        ]:
+            with self.subTest(conclusion=conclusion):
+                checks = review.deterministic_findings(self.pulmonary_snapshot(conclusion))
+                self.assertEqual(any("nega hipertensão" in item["title"] for item in checks), flagged)
+        pending = self.pulmonary_snapshot("Sem sinais de hipertensão pulmonar.", reviewed=False)
+        self.assertEqual(review.deterministic_findings(pending), [])
+
+    def test_confirmed_methods_and_fused_waves_reach_the_model_and_can_be_cited(self):
+        values = {"AE_Ao": "1.3", "AE_Ao_metodo": "2d_eixo_curto_diastole_inicial", "Diastolica_metodo": "canino_nao_sedado_pw_apical",
+                  "Diastolica_ondas": "fundidas", "Onda_E": "0.9", "Onda_A": "0.75", "E_A": "1.2", "TDI_metodo": ""}
+        snapshot = review.prepare_snapshot(EchoClinicalReviewRequest.model_validate(request_data(
+            current_measurements=values, current_fields={"funcao_diastolica": "Relação E/A de 1,2."})), None)
+        self.assertEqual(snapshot["acquisition_methods"], {"AE_Ao_metodo": "2d_eixo_curto_diastole_inicial",
+            "Diastolica_metodo": "canino_nao_sedado_pw_apical", "Diastolica_ondas": "fundidas"})
+        basis = [{"field": "acquisition_methods.Diastolica_ondas", "value": "fundidas"},
+                 {"field": "excluded_unconfirmed_measurements", "value": "E_A, Onda_A, Onda_E"},
+                 {"field": "current_fields.funcao_diastolica", "value": "Relação E/A de 1,2."}]
+        alert = finding_data(kind="alert", field_key="funcao_diastolica", source_ids=[], suggested_text=None, basis=basis)
+        self.assertEqual(len(review.validate_review(output_with(alert), snapshot, self.sources)[0]), 1)
+        basis[1]["value"] = "E_A, TAPSE"
+        self.assertEqual(review.validate_review(output_with(alert), snapshot, self.sources)[0], [])
+
+    def test_blank_field_can_be_cited_beside_a_real_fact_but_never_supports_text(self):
+        blank = {"field": "current_fields.valva_mitral", "value": "vazio"}
+        fact = {"field": "current_fields.conclusao", "value": "Revisar integração clínica."}
+        findings, _ = review.validate_review(output_with(finding_data(kind="alert", field_key="conclusao", suggested_text=None, basis=[fact, blank])), self.snapshot, self.sources)
+        self.assertEqual(findings[0]["basis"][1], {"field": "current_fields.valva_mitral", "value": "Não preenchido"})
+        findings, _ = review.validate_review(output_with(finding_data(field_key="valva_mitral", suggested_text="Valva mitral normal.", basis=[fact, blank])), self.snapshot, self.sources)
         self.assertEqual(findings, [])
+
+    def test_discarded_suggestions_are_explained_without_repeating_the_claim(self):
+        discarded = []
+        review.validate_review(output_with(
+            finding_data(title="Diagnóstico inventado", basis=[{"field": "current_measurements.AE_Ao", "value": "2.9"}, {"field": "Paciente Rex Teste", "value": "x"}]),
+            finding_data(source_ids=["invented-paper"]),
+        ), self.snapshot, self.sources, discarded)
+        self.assertEqual([item["code"] for item in discarded], ["basis_mismatch", "source_mismatch"])
+        self.assertEqual(discarded[0]["paths"], ["current_measurements.AE_Ao"])
+        self.assertNotIn("inventado", json.dumps(discarded, ensure_ascii=False))
+        self.assertNotIn("Rex", json.dumps(discarded, ensure_ascii=False))
+
+    def test_unreferenced_clinical_proposal_becomes_an_alert_without_text(self):
+        findings, _ = review.validate_review(output_with(finding_data(source_ids=[])), self.snapshot, self.sources)
+        self.assertEqual((findings[0]["kind"], findings[0]["suggested_text"], findings[0]["apply_allowed"]), ("alert", None, False))
         findings, _ = review.validate_review(output_with(finding_data(kind="alert", source_ids=[], suggested_text=None)), self.snapshot, self.sources)
         self.assertEqual(len(findings), 1)
         self.assertFalse(findings[0]["apply_allowed"])

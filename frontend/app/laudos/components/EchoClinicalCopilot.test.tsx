@@ -54,6 +54,18 @@ describe("Copiloto clínico no editor", () => {
     expect(screen.getByRole("button", { name: "Aplicado ao rascunho" })).toBeDisabled();
   });
 
+  it("avisa quando uma sugestão foi descartada, mesmo sem nenhum achado", async () => {
+    const message = "Uma sugestão foi descartada por não corresponder aos dados do rascunho.";
+    api.post.mockImplementation((_url, body) => Promise.resolve(respond(body, {
+      findings: [], limitations: [message, "Outro limite."], discarded: [{ code: "basis_mismatch", message, field_key: "conclusao" }],
+    })));
+    render(<EchoClinicalCopilot snapshot={snapshot} onApply={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar agora" }));
+    expect(await screen.findByText("1 sugestão não exibida")).toBeInTheDocument();
+    expect(screen.getAllByText(message, { exact: false })).toHaveLength(1);
+    expect(screen.getByText("Outro limite.")).toBeInTheDocument();
+  });
+
   it("invalida a aplicação imediatamente quando o conteúdo do laudo muda", async () => {
     const onApply = vi.fn();
     const { rerender } = render(<EchoClinicalCopilot snapshot={snapshot} onApply={onApply} />);
