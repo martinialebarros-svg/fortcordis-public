@@ -156,6 +156,9 @@ export default function EchoClinicalCopilot({ snapshot, contextKey = "", onApply
     setNotice("Texto aplicado ao rascunho. Revise e salve o laudo pelo fluxo habitual.");
   };
 
+  // Discards have their own notice above the findings.
+  const limits = (result?.review.limitations || []).filter((item) => !result?.review.discarded?.some((discarded) => discarded.message === item));
+
   if (!config?.enabled) return null;
 
   return (
@@ -181,6 +184,11 @@ export default function EchoClinicalCopilot({ snapshot, contextKey = "", onApply
       {stale ? <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">O laudo mudou desde esta revisão. Revise novamente para aplicar sugestões atualizadas.</p> : null}
       {result ? <div className="min-w-0 space-y-4 break-words">
         <p className="text-sm font-medium">{result.review.summary}</p>
+        {result.review.discarded?.length ? <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">{result.review.discarded.length === 1 ? "1 sugestão não exibida" : `${result.review.discarded.length} sugestões não exibidas`}</p>
+          <p className="mt-1">A IA gerou conteúdo que não passou na conferência automática. Revise estes campos com atenção:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4">{result.review.discarded.map((item, index) => <li key={index}><span className="font-medium">{item.field_key || "geral"}:</span> {item.message}</li>)}</ul>
+        </div> : null}
         {result.review.literature.message ? <p className="text-xs text-slate-600">{result.review.literature.message}</p> : null}
         {result.review.findings.map((finding) => <article key={finding.id} className={`min-w-0 space-y-3 rounded-lg border p-3 ${finding.severity === "critical" ? "border-red-200 bg-red-50/40" : finding.severity === "warning" ? "border-amber-200 bg-amber-50/40" : "border-slate-200 bg-slate-50"}`}>
           <div><p className="text-xs font-semibold text-slate-600">{KIND_LABELS[finding.kind]} · {SEVERITY_LABELS[finding.severity]}</p><h3 className="mt-1 font-semibold">{finding.title}</h3></div>
@@ -201,7 +209,7 @@ export default function EchoClinicalCopilot({ snapshot, contextKey = "", onApply
           </div> : null}
         </article>)}
         {result.review.missing_information.length ? <div className="text-sm"><h3 className="font-semibold">Informações a confirmar</h3><ul className="mt-2 list-disc space-y-1 pl-4">{result.review.missing_information.map((item, index) => <li key={index}>{item}</li>)}</ul></div> : null}
-        {result.review.limitations.length ? <div className="text-xs text-slate-600"><h3 className="font-semibold">Limites desta revisão</h3><ul className="mt-2 list-disc space-y-1 pl-4">{result.review.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></div> : null}
+        {limits.length ? <div className="text-xs text-slate-600"><h3 className="font-semibold">Limites desta revisão</h3><ul className="mt-2 list-disc space-y-1 pl-4">{limits.map((item, index) => <li key={index}>{item}</li>)}</ul></div> : null}
         {result.review.sources.some((source) => !result.review.findings.some((finding) => finding.source_ids.includes(source.source_id))) ? <details className="text-sm"><summary className="cursor-pointer font-medium">Bibliografia disponibilizada à revisão</summary><div className="mt-2 space-y-2">{result.review.sources.filter((source) => !result.review.findings.some((finding) => finding.source_ids.includes(source.source_id))).map((source) => <Source key={source.source_id} source={source} />)}</div></details> : null}
       </div> : null}
     </section>
