@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import api from "@/lib/axios";
@@ -47,12 +47,10 @@ import {
   Signature,
   Save,
   Upload,
-  X,
   Trash2,
   Users,
   Shield,
   Activity,
-  RefreshCw,
 } from "lucide-react";
 import type {
   ConfiguracoesSistema,
@@ -74,10 +72,15 @@ import {
   TIPOS_PUSH_WHATSAPP_OPCOES,
   TIPOS_PUSH_OPCOES,
   TIPOS_PUSH_PRIORIDADE_ALTA_PADRAO,
-  PERFIS_PUSH_PRESETS,
   normalizarTiposPushAgenda,
   normalizarTiposPrioridadeAltaPush,
 } from "./utilitarios";
+import AbaMinhaConta from "./componentes/AbaMinhaConta";
+import AbaDesempenho from "./componentes/AbaDesempenho";
+import SecaoFormularioUsuario from "./componentes/SecaoFormularioUsuario";
+import SecaoUsuariosCadastrados from "./componentes/SecaoUsuariosCadastrados";
+import SecaoPermissoes from "./componentes/SecaoPermissoes";
+import SecaoAuditoria from "./componentes/SecaoAuditoria";
 
 export default function ConfiguracoesPage() {
   const router = useRouter();
@@ -3128,1018 +3131,90 @@ export default function ConfiguracoesPage() {
         )}
 
         {aba === "usuario" && (
-          <div className="fc-settings-content fc-settings-account">
-            {/* Dados Profissionais */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Shield className="w-5 h-5 text-teal-600" />
-                Dados Profissionais
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    CRMV
-                  </label>
-                  <input
-                    type="text"
-                    value={configUsuario.crmv ?? ""}
-                    onChange={(e) => setConfigUsuario({ ...configUsuario, crmv: e.target.value })}
-                    placeholder="Ex: CE-1234"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Será exibido nos laudos emitidos por você
-                  </p>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Especialidade
-                  </label>
-                  <input
-                    type="text"
-                    value={configUsuario.especialidade ?? ""}
-                    onChange={(e) => setConfigUsuario({ ...configUsuario, especialidade: e.target.value })}
-                    placeholder="Ex: Cardiologia Veterinária"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Assinatura Pessoal */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Signature className="w-5 h-5 text-teal-600" />
-                Minha Assinatura
-              </h2>
-              
-              <div className="flex items-center gap-6">
-                <div className="w-40 h-24 bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 overflow-hidden">
-                  {previewAssinaturaUsuario ? (
-                    <img src={previewAssinaturaUsuario} alt="Assinatura" className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="text-gray-400 text-sm">Sem assinatura</span>
-                  )}
-                </div>
-                
-                <div className="space-y-3">
-                  <label className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    Upload Assinatura
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadAssinaturaUsuario}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-              
-              <p className="mt-3 text-sm text-gray-500">
-                Esta assinatura será usada nos laudos emitidos por você. Se não houver assinatura pessoal, será usada a assinatura padrão do sistema.
-              </p>
-            </div>
-
-            {/* Preferências */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4">Preferências</h2>
-              
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="notif_email"
-                    checked={configUsuario.notificacoes_email}
-                    onChange={(e) => setConfigUsuario({ ...configUsuario, notificacoes_email: e.target.checked })}
-                    className="w-4 h-4 text-teal-600"
-                  />
-                  <label htmlFor="notif_email" className="text-sm text-gray-700">
-                    Receber notificações por e-mail
-                  </label>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="notif_push"
-                    checked={configUsuario.notificacoes_push}
-                    onChange={(e) => setConfigUsuario({ ...configUsuario, notificacoes_push: e.target.checked })}
-                    className="w-4 h-4 text-teal-600"
-                  />
-                  <label htmlFor="notif_push" className="text-sm text-gray-700">
-                    Receber notificações push
-                  </label>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Perfil rapido de notificacao
-                  </p>
-                  <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
-                    {PERFIS_PUSH_PRESETS.map((preset) => {
-                      const selecionado =
-                        String(configUsuario.notificacoes_push_perfil || "custom").toLowerCase() === preset.perfil;
-                      return (
-                        <button
-                          key={preset.perfil}
-                          type="button"
-                          onClick={() => aplicarPerfilPush(preset)}
-                          disabled={!configUsuario.notificacoes_push}
-                          className={`rounded-lg border px-3 py-2 text-left transition ${
-                            !configUsuario.notificacoes_push
-                              ? "cursor-not-allowed opacity-60"
-                              : selecionado
-                                ? "border-teal-600 bg-teal-50"
-                                : "border-gray-200 bg-white hover:border-teal-300"
-                          }`}
-                        >
-                          <p className="text-sm font-semibold text-gray-800">{preset.titulo}</p>
-                          <p className="text-xs text-gray-500">{preset.descricao}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Eventos da agenda para push
-                  </p>
-                  <div className="mt-2 space-y-2">
-                    {TIPOS_PUSH_AGENDA_OPCOES.map((opcao) => (
-                      <label
-                        key={opcao.valor}
-                        className={`flex items-start gap-2 rounded-md px-2 py-1 ${
-                          configUsuario.notificacoes_push ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={normalizarTiposPushAgenda(configUsuario.notificacoes_push_tipos).includes(opcao.valor)}
-                          disabled={!configUsuario.notificacoes_push}
-                          onChange={() => alternarTipoPushAgenda(opcao.valor)}
-                          className="mt-0.5 h-4 w-4 text-teal-600"
-                        />
-                        <span>
-                          <span className="block text-sm text-gray-800">{opcao.label}</span>
-                          <span className="block text-xs text-gray-500">{opcao.descricao}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Eventos do financeiro para push
-                  </p>
-                  <div className="mt-2 space-y-2">
-                    {TIPOS_PUSH_FINANCEIRO_OPCOES.map((opcao) => (
-                      <label
-                        key={opcao.valor}
-                        className={`flex items-start gap-2 rounded-md px-2 py-1 ${
-                          configUsuario.notificacoes_push ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={normalizarTiposPushAgenda(configUsuario.notificacoes_push_tipos).includes(opcao.valor)}
-                          disabled={!configUsuario.notificacoes_push}
-                          onChange={() => alternarTipoPushAgenda(opcao.valor)}
-                          className="mt-0.5 h-4 w-4 text-teal-600"
-                        />
-                        <span>
-                          <span className="block text-sm text-gray-800">{opcao.label}</span>
-                          <span className="block text-xs text-gray-500">{opcao.descricao}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Eventos do WhatsApp para push
-                  </p>
-                  <div className="mt-2 space-y-2">
-                    {TIPOS_PUSH_WHATSAPP_OPCOES.map((opcao) => (
-                      <label
-                        key={opcao.valor}
-                        className={`flex items-start gap-2 rounded-md px-2 py-1 ${
-                          configUsuario.notificacoes_push ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={normalizarTiposPushAgenda(configUsuario.notificacoes_push_tipos).includes(opcao.valor)}
-                          disabled={!configUsuario.notificacoes_push}
-                          onChange={() => alternarTipoPushAgenda(opcao.valor)}
-                          className="mt-0.5 h-4 w-4 text-teal-600"
-                        />
-                        <span>
-                          <span className="block text-sm text-gray-800">{opcao.label}</span>
-                          <span className="block text-xs text-gray-500">{opcao.descricao}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Prioridade alta (item 1)
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Eventos marcados como alta prioridade usam destaque visual e alerta reforcado.
-                  </p>
-                  <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-                    {TIPOS_PUSH_OPCOES.map((opcao) => (
-                      <label
-                        key={`prioridade-${opcao.valor}`}
-                        className={`flex items-start gap-2 rounded-md px-2 py-1 ${
-                          configUsuario.notificacoes_push ? "cursor-pointer" : "cursor-not-allowed opacity-60"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={normalizarTiposPrioridadeAltaPush(
-                            configUsuario.notificacoes_push_prioridade_alta_tipos
-                          ).includes(opcao.valor)}
-                          disabled={!configUsuario.notificacoes_push}
-                          onChange={() => alternarTipoPrioridadeAltaPush(opcao.valor)}
-                          className="mt-0.5 h-4 w-4 text-amber-600"
-                        />
-                        <span className="text-sm text-gray-800">{opcao.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-                    Automacoes (itens 3, 4 e 6)
-                  </p>
-                  <div className="mt-3 space-y-3">
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={configUsuario.notificacoes_push_agrupar}
-                        disabled={!configUsuario.notificacoes_push}
-                        onChange={(e) =>
-                          setConfigUsuario((prev) => ({
-                            ...prev,
-                            notificacoes_push_agrupar: e.target.checked,
-                            notificacoes_push_perfil: "custom",
-                          }))
-                        }
-                        className="h-4 w-4 text-teal-600"
-                      />
-                      Agrupar notificacoes semelhantes em sequencia (reduz spam)
-                    </label>
-
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={configUsuario.notificacoes_push_lembrete_pendencias}
-                        disabled={!configUsuario.notificacoes_push}
-                        onChange={(e) =>
-                          setConfigUsuario((prev) => ({
-                            ...prev,
-                            notificacoes_push_lembrete_pendencias: e.target.checked,
-                            notificacoes_push_perfil: "custom",
-                          }))
-                        }
-                        className="h-4 w-4 text-teal-600"
-                      />
-                      Enviar lembrete automatico de OS pendente de pagamento
-                    </label>
-
-                    <div className="flex items-center gap-2">
-                      <label className="text-sm text-gray-700">Lembrar apos</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={168}
-                        disabled={!configUsuario.notificacoes_push || !configUsuario.notificacoes_push_lembrete_pendencias}
-                        value={configUsuario.notificacoes_push_lembrete_horas}
-                        onChange={(e) =>
-                          setConfigUsuario((prev) => ({
-                            ...prev,
-                            notificacoes_push_lembrete_horas: Number(e.target.value || 6),
-                            notificacoes_push_perfil: "custom",
-                          }))
-                        }
-                        className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
-                      />
-                      <span className="text-sm text-gray-600">hora(s)</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="mt-4">
-                <button
-                  onClick={salvarConfigUsuario}
-                  disabled={salvando}
-                  className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {salvando ? "Salvando..." : "Salvar Configurações"}
-                </button>
-              </div>
-            </div>
-          </div>
+          <AbaMinhaConta
+            configUsuario={configUsuario}
+            setConfigUsuario={setConfigUsuario}
+            previewAssinaturaUsuario={previewAssinaturaUsuario}
+            handleUploadAssinaturaUsuario={handleUploadAssinaturaUsuario}
+            aplicarPerfilPush={aplicarPerfilPush}
+            alternarTipoPushAgenda={alternarTipoPushAgenda}
+            alternarTipoPrioridadeAltaPush={alternarTipoPrioridadeAltaPush}
+            salvarConfigUsuario={salvarConfigUsuario}
+            salvando={salvando}
+          />
         )}
 
         {aba === "observabilidade" && isAdmin && (
-          <div className="fc-settings-content space-y-6">
-            <div className="fc-settings-card">
-              <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-teal-600" />
-                    Latência por endpoint e release
-                  </h2>
-                  <p className="text-sm text-gray-500 mt-1">
-                    Histórico agregado das rotas prioritárias. Não inclui URL, paciente, usuário ou conteúdo clínico.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label="Janela de telemetria"
-                    value={janelaLatenciaRuntime}
-                    onChange={(event) => setJanelaLatenciaRuntime(Number(event.target.value) as 6 | 24 | 168)}
-                    className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
-                  >
-                    <option value={6}>Últimas 6 horas</option>
-                    <option value={24}>Últimas 24 horas</option>
-                    <option value={168}>Últimos 7 dias</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={carregarLatenciaRuntime}
-                    disabled={statusLatenciaRuntime === "loading"}
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 disabled:opacity-50"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                    {statusLatenciaRuntime === "loading" ? "Atualizando..." : "Atualizar"}
-                  </button>
-                </div>
-              </div>
-
-              {erroLatenciaRuntime ? (
-                <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{erroLatenciaRuntime}</div>
-              ) : null}
-
-              {statusLatenciaRuntime === "loading" && !latenciaRuntime ? (
-                <div className="py-8 text-center text-gray-500">Carregando telemetria...</div>
-              ) : !latenciaRuntime?.available ? (
-                <div className="p-4 rounded-lg bg-amber-50 text-amber-800 text-sm">
-                  A telemetria persistida ainda não está disponível. Confirme a migração deste release antes de avaliar os números.
-                </div>
-              ) : latenciaRuntime.groups.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">
-                  Nenhuma amostra nas últimas {latenciaRuntime.hours} horas. Navegue por uma rota prioritária e atualize este painel.
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                    <span>Retenção: {latenciaRuntime.retention_days} dias</span>
-                    {latenciaRuntime.truncated ? (
-                      <span className="text-amber-700">A consulta atingiu o limite de amostras; amplie a filtragem antes de concluir.</span>
-                    ) : null}
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm">
-                      <thead className="bg-gray-50 text-gray-600">
-                        <tr>
-                          <th className="text-left px-3 py-2 font-medium">Endpoint</th>
-                          <th className="text-left px-3 py-2 font-medium">Release</th>
-                          <th className="text-right px-3 py-2 font-medium">Amostras</th>
-                          <th className="text-right px-3 py-2 font-medium">p50</th>
-                          <th className="text-right px-3 py-2 font-medium">p95</th>
-                          <th className="text-right px-3 py-2 font-medium">p99</th>
-                          <th className="text-right px-3 py-2 font-medium">Máximo</th>
-                          <th className="text-right px-3 py-2 font-medium">
-                            &gt; {formatarMilissegundos(latenciaRuntime.slow_request_threshold_ms)}
-                          </th>
-                          <th className="text-right px-3 py-2 font-medium">Banco p95</th>
-                          <th className="text-right px-3 py-2 font-medium">App p95</th>
-                          <th className="text-right px-3 py-2 font-medium">Consultas p95</th>
-                          <th className="text-right px-3 py-2 font-medium">Pool p95</th>
-                          <th className="text-right px-3 py-2 font-medium">5xx</th>
-                          <th className="text-left px-3 py-2 font-medium">Última amostra</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {latenciaRuntime.groups.map((grupo) => (
-                          <tr key={`${grupo.endpoint}-${grupo.release_id}`} className="border-t border-gray-100">
-                            <td className="px-3 py-2 font-mono text-xs text-gray-800">{grupo.endpoint}</td>
-                            <td className="px-3 py-2 font-mono text-xs text-gray-700">{grupo.release_id}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{grupo.request_count}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.p50_ms)}</td>
-                            <td className="px-3 py-2 text-right font-medium text-gray-900">{formatarMilissegundos(grupo.p95_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.p99_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.max_ms)}</td>
-                            <td className="px-3 py-2 text-right">
-                              <span className={grupo.slow_request_count > 0 ? "text-amber-700 font-medium" : "text-gray-700"}>
-                                {grupo.slow_request_count}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.database_p95_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.application_p95_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">
-                              {grupo.database_query_count_p95 === null ? "—" : Math.round(grupo.database_query_count_p95)}
-                            </td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.pool_wait_p95_ms)}</td>
-                            <td className="px-3 py-2 text-right">
-                              <span className={grupo.error_5xx_count > 0 ? "text-red-700 font-medium" : "text-gray-700"}>
-                                {grupo.error_5xx_count}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-xs text-gray-500">{formatarDataHora(grupo.last_seen_at)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="fc-settings-card">
-              <div className="mb-5">
-                <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-teal-600" />
-                  Tempo percebido no navegador
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">
-                  Navegações reais agregadas por página e release. Não inclui URL completa, usuário, paciente ou conteúdo clínico.
-                </p>
-              </div>
-
-              {!desempenhoFrontend?.available ? (
-                <div className="p-4 rounded-lg bg-amber-50 text-amber-800 text-sm">
-                  A telemetria do navegador ainda não está disponível neste release.
-                </div>
-              ) : desempenhoFrontend.groups.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">
-                  Nenhuma navegação monitorada nas últimas {desempenhoFrontend.hours} horas.
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                    <span>Retenção: {desempenhoFrontend.retention_days} dias</span>
-                    <span>
-                      Lento: conteúdo acima de {formatarMilissegundos(desempenhoFrontend.slow_content_threshold_ms)}
-                    </span>
-                    {desempenhoFrontend.truncated ? (
-                      <span className="text-amber-700">A consulta atingiu o limite de amostras.</span>
-                    ) : null}
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm">
-                      <thead className="bg-gray-50 text-gray-600">
-                        <tr>
-                          <th className="text-left px-3 py-2 font-medium">Página</th>
-                          <th className="text-left px-3 py-2 font-medium">Navegação</th>
-                          <th className="text-left px-3 py-2 font-medium">Release</th>
-                          <th className="text-right px-3 py-2 font-medium">Amostras</th>
-                          <th className="text-right px-3 py-2 font-medium">Estrutura p95</th>
-                          <th className="text-right px-3 py-2 font-medium">Conteúdo p50</th>
-                          <th className="text-right px-3 py-2 font-medium">Conteúdo p95</th>
-                          <th className="text-right px-3 py-2 font-medium">Conteúdo p99</th>
-                          <th className="text-right px-3 py-2 font-medium">Máximo</th>
-                          <th className="text-right px-3 py-2 font-medium">Lentas</th>
-                          <th className="text-right px-3 py-2 font-medium">Parciais</th>
-                          <th className="text-right px-3 py-2 font-medium">Timeouts</th>
-                          <th className="text-right px-3 py-2 font-medium">Canceladas</th>
-                          <th className="text-right px-3 py-2 font-medium">Erros</th>
-                          <th className="text-left px-3 py-2 font-medium">Última amostra</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {desempenhoFrontend.groups.map((grupo) => (
-                          <tr
-                            key={`${grupo.route_group}-${grupo.release_id}-${grupo.navigation_type}`}
-                            className="border-t border-gray-100"
-                          >
-                            <td className="px-3 py-2 font-mono text-xs text-gray-800">{grupo.route_group}</td>
-                            <td className="px-3 py-2 text-gray-700">
-                              {grupo.navigation_type === "initial" ? "Entrada" : "Interna"}
-                            </td>
-                            <td className="px-3 py-2 font-mono text-xs text-gray-700">{grupo.release_id}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{grupo.sample_count}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.shell_p95_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.content_p50_ms)}</td>
-                            <td className="px-3 py-2 text-right font-medium text-gray-900">{formatarMilissegundos(grupo.content_p95_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.content_p99_ms)}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{formatarMilissegundos(grupo.content_max_ms)}</td>
-                            <td className="px-3 py-2 text-right text-amber-700">{grupo.slow_content_count}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{grupo.partial_count}</td>
-                            <td className="px-3 py-2 text-right text-red-700">{grupo.timeout_count}</td>
-                            <td className="px-3 py-2 text-right text-gray-700">{grupo.cancelled_count}</td>
-                            <td className="px-3 py-2 text-right text-red-700">{grupo.error_count}</td>
-                            <td className="px-3 py-2 text-xs text-gray-500">{formatarDataHora(grupo.last_seen_at)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+          <AbaDesempenho
+            janelaLatenciaRuntime={janelaLatenciaRuntime}
+            setJanelaLatenciaRuntime={setJanelaLatenciaRuntime}
+            carregarLatenciaRuntime={carregarLatenciaRuntime}
+            statusLatenciaRuntime={statusLatenciaRuntime}
+            erroLatenciaRuntime={erroLatenciaRuntime}
+            latenciaRuntime={latenciaRuntime}
+            formatarMilissegundos={formatarMilissegundos}
+            formatarDataHora={formatarDataHora}
+            desempenhoFrontend={desempenhoFrontend}
+          />
         )}
 
         {aba === "usuarios" && (
           <div className="fc-settings-content fc-settings-users grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <div className="fc-settings-card xl:col-span-1">
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                {modoEdicaoUsuario ? "Editar usuario" : "Novo usuario"}
-              </h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Defina os dados de acesso e os papeis do usuario no sistema.
-              </p>
+            <SecaoFormularioUsuario
+              modoEdicaoUsuario={modoEdicaoUsuario}
+              usuarioForm={usuarioForm}
+              setUsuarioForm={setUsuarioForm}
+              papeisSistema={papeisSistema}
+              alternarPapelFormulario={alternarPapelFormulario}
+              salvarUsuarioSistema={salvarUsuarioSistema}
+              salvandoUsuarioSistema={salvandoUsuarioSistema}
+              limparFormularioUsuario={limparFormularioUsuario}
+            />
 
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Nome
-                  </label>
-                  <input
-                    type="text"
-                    value={usuarioForm.nome}
-                    onChange={(e) => setUsuarioForm((prev) => ({ ...prev, nome: e.target.value }))}
-                    placeholder="Nome completo"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
+            <SecaoUsuariosCadastrados
+              carregarUsuariosPermissoes={carregarUsuariosPermissoes}
+              carregandoUsuarios={carregandoUsuarios}
+              erroUsuarios={erroUsuarios}
+              usuariosSistema={usuariosSistema}
+              formatarDataHora={formatarDataHora}
+              editarUsuario={editarUsuario}
+              desativarUsuario={desativarUsuario}
+            />
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    E-mail
-                  </label>
-                  <input
-                    type="email"
-                    value={usuarioForm.email}
-                    onChange={(e) => setUsuarioForm((prev) => ({ ...prev, email: e.target.value }))}
-                    placeholder="usuario@email.com"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
+            <SecaoPermissoes
+              carregarUsuariosPermissoes={carregarUsuariosPermissoes}
+              carregandoPermissoes={carregandoPermissoes}
+              salvarPermissoes={salvarPermissoes}
+              salvandoPermissoes={salvandoPermissoes}
+              erroPermissoes={erroPermissoes}
+              matrizPermissoes={matrizPermissoes}
+              modulosPermissoes={modulosPermissoes}
+              alternarPermissao={alternarPermissao}
+            />
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Senha {modoEdicaoUsuario && <span className="text-gray-400">(opcional)</span>}
-                  </label>
-                  <input
-                    type="password"
-                    value={usuarioForm.senha}
-                    onChange={(e) => setUsuarioForm((prev) => ({ ...prev, senha: e.target.value }))}
-                    placeholder={modoEdicaoUsuario ? "Preencha para trocar a senha" : "Senha inicial"}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    id="usuario_ativo"
-                    type="checkbox"
-                    checked={usuarioForm.ativo}
-                    onChange={(e) => setUsuarioForm((prev) => ({ ...prev, ativo: e.target.checked }))}
-                    className="w-4 h-4 text-teal-600"
-                  />
-                  <label htmlFor="usuario_ativo" className="text-sm text-gray-700">
-                    Usuario ativo
-                  </label>
-                </div>
-
-                <div>
-                  <p className="block text-sm font-medium text-gray-700 mb-2">Papeis</p>
-                  <div className="space-y-2 max-h-36 overflow-auto pr-1">
-                    {papeisSistema.length === 0 && (
-                      <p className="text-sm text-gray-400">Nenhum papel disponivel.</p>
-                    )}
-                    {papeisSistema.map((papel) => (
-                      <label key={papel.id} className="flex items-start gap-2 text-sm text-gray-700">
-                        <input
-                          type="checkbox"
-                          checked={usuarioForm.papeis.includes(papel.nome)}
-                          onChange={() => alternarPapelFormulario(papel.nome)}
-                          className="mt-0.5 w-4 h-4 text-teal-600"
-                        />
-                        <span>
-                          <span className="font-medium">{papel.nome}</span>
-                          {papel.descricao ? (
-                            <span className="block text-xs text-gray-500">{papel.descricao}</span>
-                          ) : null}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-wrap gap-2">
-                <button
-                  onClick={salvarUsuarioSistema}
-                  disabled={salvandoUsuarioSistema}
-                  className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {salvandoUsuarioSistema
-                    ? "Salvando..."
-                    : modoEdicaoUsuario
-                      ? "Atualizar usuario"
-                      : "Criar usuario"}
-                </button>
-
-                <button
-                  onClick={limparFormularioUsuario}
-                  type="button"
-                  className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
-                >
-                  <X className="w-4 h-4" />
-                  Limpar
-                </button>
-              </div>
-            </div>
-
-            <div className="fc-settings-card xl:col-span-2">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Usuarios cadastrados</h3>
-                <button
-                  onClick={carregarUsuariosPermissoes}
-                  type="button"
-                  disabled={carregandoUsuarios}
-                  className="px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 disabled:opacity-50"
-                >
-                  {carregandoUsuarios ? "Atualizando..." : "Atualizar"}
-                </button>
-              </div>
-
-              {erroUsuarios ? (
-                <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
-                  {erroUsuarios}
-                </div>
-              ) : null}
-
-              {carregandoUsuarios ? (
-                <div className="py-8 text-center text-gray-500">Carregando usuarios...</div>
-              ) : usuariosSistema.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">
-                  Nenhum usuario encontrado.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-600">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium">Nome</th>
-                        <th className="text-left px-3 py-2 font-medium">E-mail</th>
-                        <th className="text-left px-3 py-2 font-medium">Papeis</th>
-                        <th className="text-left px-3 py-2 font-medium">Status</th>
-                        <th className="text-left px-3 py-2 font-medium">Ultimo acesso</th>
-                        <th className="text-right px-3 py-2 font-medium">Acoes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {usuariosSistema.map((usuario) => (
-                        <tr key={usuario.id} className="border-t border-gray-100">
-                          <td className="px-3 py-2 text-gray-900">{usuario.nome}</td>
-                          <td className="px-3 py-2 text-gray-700">{usuario.email}</td>
-                          <td className="px-3 py-2 text-gray-700">
-                            {usuario.papeis?.length ? usuario.papeis.join(", ") : "-"}
-                          </td>
-                          <td className="px-3 py-2">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                                usuario.ativo === 1
-                                  ? "bg-green-100 text-green-700"
-                                  : "bg-gray-100 text-gray-600"
-                              }`}
-                            >
-                              {usuario.ativo === 1 ? "Ativo" : "Inativo"}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2 text-gray-700">
-                            {formatarDataHora(usuario.ultimo_acesso)}
-                          </td>
-                          <td className="px-3 py-2">
-                            <div className="flex justify-end gap-2">
-                              <button
-                                onClick={() => editarUsuario(usuario)}
-                                className="px-3 py-1.5 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
-                              >
-                                Editar
-                              </button>
-                              {usuario.ativo === 1 ? (
-                                <button
-                                  onClick={() => desativarUsuario(usuario)}
-                                  className="px-3 py-1.5 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-                                >
-                                  Desativar
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            <div className="fc-settings-card xl:col-span-3">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">Permissoes por papel</h3>
-                  <p className="text-sm text-gray-500">
-                    Marque o que cada papel pode visualizar, editar ou excluir.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={carregarUsuariosPermissoes}
-                    type="button"
-                    disabled={carregandoPermissoes}
-                    className="px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 disabled:opacity-50"
-                  >
-                    {carregandoPermissoes ? "Atualizando..." : "Atualizar"}
-                  </button>
-                  <button
-                    onClick={salvarPermissoes}
-                    type="button"
-                    disabled={salvandoPermissoes || carregandoPermissoes}
-                    className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                  >
-                    <Save className="w-4 h-4" />
-                    {salvandoPermissoes ? "Salvando..." : "Salvar permissoes"}
-                  </button>
-                </div>
-              </div>
-
-              {erroPermissoes ? (
-                <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
-                  {erroPermissoes}
-                </div>
-              ) : null}
-
-              {carregandoPermissoes ? (
-                <div className="py-8 text-center text-gray-500">Carregando matriz de permissoes...</div>
-              ) : matrizPermissoes.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">Nenhum papel encontrado para configurar.</div>
-              ) : (
-                <div className="space-y-4">
-                  {matrizPermissoes.map((papel) => (
-                    <div key={papel.id} className="border border-gray-200 rounded-lg p-4">
-                      <div className="mb-3">
-                        <p className="text-sm font-semibold text-gray-900">{papel.nome}</p>
-                        {papel.descricao ? (
-                          <p className="text-xs text-gray-500">{papel.descricao}</p>
-                        ) : null}
-                      </div>
-
-                      <div className="overflow-x-auto">
-                        <table className="min-w-full text-sm">
-                          <thead className="bg-gray-50 text-gray-600">
-                            <tr>
-                              <th className="text-left px-3 py-2 font-medium">Modulo</th>
-                              <th className="text-center px-3 py-2 font-medium">Visualizar</th>
-                              <th className="text-center px-3 py-2 font-medium">Editar</th>
-                              <th className="text-center px-3 py-2 font-medium">Excluir</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {modulosPermissoes.map((modulo) => {
-                              const permissao = papel.permissoes.find((perm) => perm.modulo === modulo.codigo);
-                              return (
-                                <tr key={`${papel.id}-${modulo.codigo}`} className="border-t border-gray-100">
-                                  <td className="px-3 py-2 text-gray-800">{modulo.nome}</td>
-                                  <td className="px-3 py-2 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={!!permissao?.visualizar}
-                                      onChange={() => alternarPermissao(papel.id, modulo.codigo, "visualizar")}
-                                      className="w-4 h-4 text-teal-600"
-                                    />
-                                  </td>
-                                  <td className="px-3 py-2 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={!!permissao?.editar}
-                                      onChange={() => alternarPermissao(papel.id, modulo.codigo, "editar")}
-                                      className="w-4 h-4 text-teal-600"
-                                    />
-                                  </td>
-                                  <td className="px-3 py-2 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={!!permissao?.excluir}
-                                      onChange={() => alternarPermissao(papel.id, modulo.codigo, "excluir")}
-                                      className="w-4 h-4 text-teal-600"
-                                    />
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="fc-settings-card xl:col-span-3">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">Auditoria de acoes</h3>
-                  <p className="text-sm text-gray-500">
-                    Registros de quem cadastrou, alterou status, recebeu, cancelou ou excluiu.
-                  </p>
-                </div>
-                <button
-                  onClick={carregarAuditoria}
-                  type="button"
-                  disabled={carregandoAuditoria}
-                  className="px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 disabled:opacity-50"
-                >
-                  {carregandoAuditoria ? "Atualizando..." : "Atualizar log"}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-4">
-                <select
-                  value={filtroAuditoriaModulo}
-                  onChange={(e) => setFiltroAuditoriaModulo(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg"
-                >
-                  <option value="todos">Todos modulos</option>
-                  {auditoriaModulos.map((modulo) => (
-                    <option key={modulo} value={modulo}>
-                      {modulo}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={filtroAuditoriaAcao}
-                  onChange={(e) => setFiltroAuditoriaAcao(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg"
-                >
-                  <option value="todos">Todas acoes</option>
-                  {auditoriaAcoes.map((acao) => (
-                    <option key={acao} value={acao}>
-                      {acao}
-                    </option>
-                  ))}
-                </select>
-
-                <input
-                  type="date"
-                  value={filtroAuditoriaDataInicio}
-                  onChange={(e) => setFiltroAuditoriaDataInicio(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg"
-                />
-
-                <input
-                  type="date"
-                  value={filtroAuditoriaDataFim}
-                  onChange={(e) => setFiltroAuditoriaDataFim(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg"
-                />
-
-                <input
-                  type="text"
-                  value={filtroAuditoriaBusca}
-                  onChange={(e) => setFiltroAuditoriaBusca(e.target.value)}
-                  placeholder="Buscar usuario, email ou descricao"
-                  className="px-3 py-2 border border-gray-300 rounded-lg"
-                />
-              </div>
-
-              <div className="mb-4 flex gap-2">
-                <button
-                  onClick={carregarAuditoria}
-                  type="button"
-                  disabled={carregandoAuditoria}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                >
-                  Filtrar
-                </button>
-                <button
-                  onClick={() => {
-                    setFiltroAuditoriaModulo("todos");
-                    setFiltroAuditoriaAcao("todos");
-                    setFiltroAuditoriaDataInicio("");
-                    setFiltroAuditoriaDataFim("");
-                    setFiltroAuditoriaBusca("");
-                  }}
-                  type="button"
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
-                >
-                  Limpar filtros
-                </button>
-                <div className="ml-auto text-sm text-gray-500 self-center">
-                  {auditoriaTotal} registro(s)
-                </div>
-              </div>
-
-              {erroAuditoria ? (
-                <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
-                  {erroAuditoria}
-                </div>
-              ) : null}
-
-              {carregandoAuditoria ? (
-                <div className="py-8 text-center text-gray-500">Carregando auditoria...</div>
-              ) : auditoriaItens.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">Nenhum registro encontrado.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-600">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium">Data/Hora</th>
-                        <th className="text-left px-3 py-2 font-medium">Usuario</th>
-                        <th className="text-left px-3 py-2 font-medium">Acao</th>
-                        <th className="text-left px-3 py-2 font-medium">Modulo</th>
-                        <th className="text-left px-3 py-2 font-medium">Descricao</th>
-                        <th className="text-left px-3 py-2 font-medium">Detalhes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {auditoriaItens.map((item) => {
-                        const temDetalhes = !!item.detalhes && Object.keys(item.detalhes).length > 0;
-                        const expandido = !!auditoriaExpandida[item.id];
-                        return (
-                          <Fragment key={item.id}>
-                            <tr className="border-t border-gray-100">
-                              <td className="px-3 py-2 text-gray-700">{formatarDataHora(item.created_at)}</td>
-                              <td className="px-3 py-2 text-gray-700">
-                                <div className="font-medium text-gray-900">{item.usuario_nome || "-"}</div>
-                                <div className="text-xs text-gray-500">{item.usuario_email || "-"}</div>
-                              </td>
-                              <td className="px-3 py-2">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700">
-                                  {item.acao}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2 text-gray-700">
-                                <div>{item.modulo}</div>
-                                <div className="text-xs text-gray-500">
-                                  {item.entidade}
-                                  {item.entidade_id ? ` #${item.entidade_id}` : ""}
-                                </div>
-                              </td>
-                              <td className="px-3 py-2 text-gray-700">
-                                <div>{item.descricao || "-"}</div>
-                                {item.rota ? (
-                                  <div className="text-xs text-gray-500">
-                                    {item.metodo || "-"} {item.rota}
-                                  </div>
-                                ) : null}
-                              </td>
-                              <td className="px-3 py-2">
-                                {temDetalhes ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setAuditoriaExpandida((atual) => ({ ...atual, [item.id]: !atual[item.id] }))
-                                    }
-                                    className="text-xs font-medium text-blue-600 hover:underline"
-                                  >
-                                    {expandido ? "Ocultar" : "Ver detalhes"}
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-gray-400">-</span>
-                                )}
-                              </td>
-                            </tr>
-                            {temDetalhes && expandido ? (
-                              <tr className="border-t border-gray-100 bg-gray-50">
-                                <td colSpan={6} className="py-3">
-                                  <div className="sticky left-0 w-fit max-w-[90vw] px-3">
-                                    {renderizarDetalhesAuditoria(item.detalhes)}
-                                  </div>
-                                </td>
-                              </tr>
-                            ) : null}
-                          </Fragment>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <SecaoAuditoria
+              carregarAuditoria={carregarAuditoria}
+              carregandoAuditoria={carregandoAuditoria}
+              filtroAuditoriaModulo={filtroAuditoriaModulo}
+              setFiltroAuditoriaModulo={setFiltroAuditoriaModulo}
+              auditoriaModulos={auditoriaModulos}
+              filtroAuditoriaAcao={filtroAuditoriaAcao}
+              setFiltroAuditoriaAcao={setFiltroAuditoriaAcao}
+              auditoriaAcoes={auditoriaAcoes}
+              filtroAuditoriaDataInicio={filtroAuditoriaDataInicio}
+              setFiltroAuditoriaDataInicio={setFiltroAuditoriaDataInicio}
+              filtroAuditoriaDataFim={filtroAuditoriaDataFim}
+              setFiltroAuditoriaDataFim={setFiltroAuditoriaDataFim}
+              filtroAuditoriaBusca={filtroAuditoriaBusca}
+              setFiltroAuditoriaBusca={setFiltroAuditoriaBusca}
+              auditoriaTotal={auditoriaTotal}
+              erroAuditoria={erroAuditoria}
+              auditoriaItens={auditoriaItens}
+              auditoriaExpandida={auditoriaExpandida}
+              formatarDataHora={formatarDataHora}
+              setAuditoriaExpandida={setAuditoriaExpandida}
+              renderizarDetalhesAuditoria={renderizarDetalhesAuditoria}
+            />
             {isAdmin && <ChavesApiPanel />}
           </div>
         )}

@@ -6,18 +6,22 @@ import hashlib
 import hmac
 import json
 import math
+import re
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
 from openai import OpenAI
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.auditoria_evento import AuditoriaEvento
 from app.models.user import User
+from app.schemas.ai_echo import EchoFieldKey
 from app.schemas.ai_echo_review import EchoClinicalReviewOutput, EchoClinicalReviewRequest
 from app.services.ai_echo_context import (
     ECHO_MEASUREMENT_UNITS,
@@ -29,6 +33,7 @@ from app.services.ai_echo_evidence import EVIDENCE_CATALOG_VERSION, curated_sour
 from app.services.ai_echo_providers import AIEchoProviderError, _safe_provider_error
 from app.services.ai_echo_review_prompt import REVIEW_INSTRUCTIONS, REVIEW_PROMPT_VERSION
 from app.services.ai_echo_service import redact_personal_data
+from app.utils.echo_reference_methods import ECHO_REFERENCE_METHOD_VALUES
 from app.utils.echo_unit_provenance import ambiguous_echo_length_keys, clinically_safe_echo_measurements
 from app.utils.referencia_eco_defaults import normalizar_especie_referencia
 
@@ -111,6 +116,12 @@ def prepare_snapshot(payload: EchoClinicalReviewRequest, reference: dict | None)
         ),
         # Keep the acquisition view, without treating it as a numeric measure.
         "acquisition_view": payload.current_measurements.get("VE_vista_2D", ""),
+        # Protocol and wave states confirmed by the examiner, so the model does not
+        # ask again for what was already answered.
+        "acquisition_methods": {
+            key: str(measurements[key]).strip() for key in sorted(ECHO_REFERENCE_METHOD_VALUES)
+            if str(measurements.get(key) or "").strip()
+        },
         "excluded_ambiguous_measurements": sorted(ambiguous),
         # Present in the draft but not usable as evidence (method, waves, validity).
         "excluded_unconfirmed_measurements": unconfirmed,
@@ -208,42 +219,92 @@ def generate_review(snapshot: dict, sources: list[dict], user_id: int) -> tuple[
         }
     except AIEchoProviderError:
         raise
+    except ValidationError:
+        # Truncated or malformed output is not a provider outage.
+        raise AIEchoProviderError("Revisão não concluída. Tente novamente.", code="invalid_review") from None
     except Exception as exc:
         raise _safe_provider_error(exc) from None
     finally:
         client.close()
 
 
-def _fact_values(snapshot: dict) -> dict[str, str]:
-    facts = {}
-    for section in ("current_fields", "report_context", "exam_context"):
-        for key, value in snapshot[section].items():
-            if value is not None and not isinstance(value, bool) and str(value).strip():
-                facts[f"{section}.{key}"] = str(value)
-    for key, item in snapshot["current_measurements"].items():
-        facts[f"current_measurements.{key}"] = str(item["value"])
-    if snapshot["acquisition_view"]:
-        facts["acquisition_view"] = snapshot["acquisition_view"]
-    return facts
+# Values the model may write to cite a field that is really blank in the draft.
+_BLANK_CITATIONS = {"", "vazio", "campo vazio", "null", "none", "nao informado", "nao preenchido", "ausente"}
+_NUMBER_WITH_UNIT = re.compile(r"([-+]?\d+(?:[.,]\d+)?)\s*(\S*)")
+# Technical paths only: free text invented as a path must not reach the audit log.
+_SAFE_PATH = re.compile(r"(?:snapshot\.)?(?:current_|report_|exam_|reference_|excluded_|acquisition_)[a-z]+(?:[_.\[][A-Za-z0-9_.\[\]]*)?")
 
 
-def _has_valid_basis(basis: list, facts: dict) -> bool:
-    if not basis:
-        return False
-    for item in basis:
-        actual = facts.get(item.field)
-        if actual is None:
-            return False
-        # A substring can erase 'sem', 'suspeita' or 'não foi possível avaliar'.
-        if item.value != actual:
-            return False
-    # Species/age alone do not demonstrate a patient-specific finding.
-    return any(not item.field.startswith("exam_context.") for item in basis)
+def _plain(value: Any) -> str:
+    """Case, accents, spacing and closing punctuation only; never the wording."""
+    text = unicodedata.normalize("NFKD", str(value))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"\s+", " ", text).strip(" \"'“”.;").casefold()
 
 
-def _basis_supports_target(item: Any, snapshot: dict) -> bool:
-    fields = {basis.field for basis in item.basis}
-    if item.field_key == "conclusao":
+def _same_value(cited: str, actual: Any, unit: str = "") -> bool:
+    if isinstance(actual, list):
+        parts = [_plain(part) for part in re.split(r"[,;]", re.sub(r"[\[\]\"']", "", cited))]
+        known = {_plain(item) for item in actual}
+        return _plain(cited) in known or bool(any(parts)) and all(part in known for part in parts if part)
+    number = _NUMBER_WITH_UNIT.fullmatch(str(actual).strip())
+    if number and not number.group(2):
+        quoted = _NUMBER_WITH_UNIT.fullmatch(cited.strip())
+        return bool(
+            quoted and float(quoted.group(1).replace(",", ".")) == float(number.group(1).replace(",", "."))
+            and (not quoted.group(2) or _plain(quoted.group(2)) == _plain(unit))
+        )
+    return _plain(cited) == _plain(actual)
+
+
+def _resolve_basis(item: Any, snapshot: dict) -> dict | None:
+    """Match one citation to the draft and return the server's own field and value."""
+    path = re.sub(r"\[(\w+)\]", r".\1", item.field.strip()).removeprefix("snapshot.")
+    section, _, rest = path.partition(".")
+    if section in {"acquisition_view", "exam_date", "excluded_ambiguous_measurements", "excluded_unconfirmed_measurements"}:
+        actual = snapshot.get(section)
+        if not actual or not _same_value(item.value, actual):
+            return None
+        return {"field": section, "value": ", ".join(actual) if isinstance(actual, list) else str(actual)}
+    if section not in {"current_fields", "report_context", "exam_context", "current_measurements", "acquisition_methods"} or not rest:
+        return None
+    key, _, nested = rest.partition(".")
+    actual = snapshot[section].get(key)
+    if section == "current_measurements" and isinstance(actual, dict):
+        value, unit = str(actual["value"]), actual.get("unit") or ""
+        parent, _, child = nested.partition(".")
+        # A reference range describes a population, not this patient.
+        if parent == "reference":
+            return None
+        cited = actual["value"] if not nested else actual.get(parent)
+        if isinstance(cited, dict):
+            cited = cited.get(child)
+        elif child and not (isinstance(cited, list) and child.isdigit()):
+            return None
+        if cited is None or isinstance(cited, dict) or not _same_value(item.value, cited, unit):
+            return None
+        return {"field": f"{section}.{key}", "value": value}
+    if nested or isinstance(actual, bool):
+        return None
+    if actual is None or not str(actual).strip():
+        excluded = {*snapshot["excluded_ambiguous_measurements"], *snapshot["excluded_unconfirmed_measurements"]}
+        known = (
+            (section == "current_fields" and key in EchoFieldKey.__args__
+             and (snapshot["report_context"]["structured_active"] or key == "conclusao"))
+            or (section == "current_measurements" and key in ECHO_MEASUREMENT_UNITS and key not in excluded)
+            or (section in {"report_context", "exam_context"} and key in snapshot[section])
+        )
+        # Citing a blank field is true, but only shows what is missing.
+        return {"field": f"{section}.{key}", "value": "Não preenchido", "blank": True} if known and _plain(item.value) in _BLANK_CITATIONS else None
+    unit = "kg" if key == "weight_kg" else "bpm" if key == "heart_rate" else ""
+    if not _same_value(item.value, actual, unit):
+        return None
+    return {"field": f"{section}.{key}", "value": str(actual)}
+
+
+def _basis_supports_target(basis: list[dict], field_key: str | None, snapshot: dict) -> bool:
+    fields = {item["field"] for item in basis if not item.get("blank")}
+    if field_key == "conclusao":
         return any(
             field.startswith("current_fields.")
             or field in {"report_context.descriptive_text", "report_context.clinical_history", "report_context.observations"}
@@ -251,35 +312,48 @@ def _basis_supports_target(item: Any, snapshot: dict) -> bool:
                 and snapshot["current_measurements"].get(field.split(".", 1)[1], {}).get("unit") != "qualitativo")
             for field in fields
         )
-    if f"current_fields.{item.field_key}" in fields:
+    if f"current_fields.{field_key}" in fields:
         return True
     return bool(fields.intersection({
-        f"current_measurements.{key}" for key in FIELD_MEASUREMENT_SUPPORT.get(item.field_key, set())
+        f"current_measurements.{key}" for key in FIELD_MEASUREMENT_SUPPORT.get(field_key, set())
     }))
 
 
-def validate_review(output: EchoClinicalReviewOutput, snapshot: dict, sources: list[dict]) -> tuple[list[dict], list[str]]:
+def validate_review(
+    output: EchoClinicalReviewOutput, snapshot: dict, sources: list[dict], discarded: list[dict] | None = None,
+) -> tuple[list[dict], list[str]]:
     source_map = {source["source_id"]: source for source in sources}
-    facts = _fact_values(snapshot)
     findings, limitations = [], []
+
+    def discard(item: Any, code: str, message: str, paths: list[str] | None = None) -> None:
+        limitations.append(message)
+        if discarded is not None:
+            # Say that something was withheld and why, never the rejected claim.
+            discarded.append({
+                "code": code, "message": message, "field_key": item.field_key,
+                "paths": [path for path in paths or [] if _SAFE_PATH.fullmatch(path)],
+            })
+
     for item in output.findings:
-        if not _has_valid_basis(item.basis, facts):
-            limitations.append("Uma sugestão foi descartada por não corresponder aos dados do rascunho.")
+        resolved = [(basis.field, _resolve_basis(basis, snapshot)) for basis in item.basis]
+        invalid = [field for field, value in resolved if value is None]
+        basis = [value for _, value in resolved if value is not None]
+        # Species/age alone and blank fields do not demonstrate a patient-specific finding.
+        if invalid or not any(not value["field"].startswith("exam_context.") and not value.get("blank") for value in basis):
+            discard(item, "basis_mismatch", "Uma sugestão foi descartada por não corresponder aos dados do rascunho.", invalid)
             continue
         cited = [source_map[source_id] for source_id in item.source_ids if source_id in source_map]
         if len(cited) != len(item.source_ids) or any(
             snapshot["exam_context"]["species"] not in source.get("species", [])
             or item.topic not in source.get("topics", []) for source in cited
         ):
-            limitations.append("Uma sugestão foi descartada por referência inexistente ou não aplicável.")
-            continue
-        if item.kind != "alert" and not cited:
-            limitations.append("Uma proposta clínica sem referência científica foi descartada.")
+            discard(item, "source_mismatch", "Uma sugestão foi descartada por referência inexistente ou não aplicável.")
             continue
         supported = any(source.get("origin") == "curated" for source in cited)
         compatible_field = snapshot["report_context"]["structured_active"] or item.field_key == "conclusao"
-        clinical_origin = _basis_supports_target(item, snapshot)
+        clinical_origin = _basis_supports_target(basis, item.field_key, snapshot)
         finding = item.model_dump()
+        finding["basis"] = [{"field": value["field"], "value": value["value"]} for value in basis]
         finding.update({
             "id": str(uuid.uuid4()),
             "original_text": snapshot["current_fields"].get(item.field_key, ""),
@@ -288,15 +362,39 @@ def validate_review(output: EchoClinicalReviewOutput, snapshot: dict, sources: l
                 and supported and compatible_field and clinical_origin
             ),
         })
-        if item.suggested_text and not supported:
+        if item.kind != "alert" and not cited:
+            # An internal contradiction needs no paper to be worth checking, but
+            # without a reference it is only an alert and never offers text.
+            finding.update({"kind": "alert", "suggested_text": None, "apply_allowed": False})
+            finding["evidence_note"] += " Sem referência científica vinculada: exibido apenas como alerta."
+        elif item.suggested_text and not supported:
             finding["suggested_text"] = None
             finding["evidence_note"] += " Sem fonte curada aplicável: proposta de texto indisponível."
         if item.suggested_text and not clinical_origin:
             # Do not retain an unsupported diagnostic assertion even as a passive card.
-            limitations.append("Uma proposta foi descartada por não ter achado ou medida pertinente ao campo-alvo.")
+            discard(item, "target_unsupported", "Uma proposta foi descartada por não ter achado ou medida pertinente ao campo-alvo.")
             continue
         findings.append(finding)
     return findings, list(dict.fromkeys(limitations))
+
+
+# Only plain denials; "não é possível excluir hipertensão pulmonar" must not match.
+_PH_DENIAL = re.compile(
+    r"\b(?:sem|ausencia de|nao ha|nao se observam?|nao foram (?:observad|identificad)[oa]s|baixa)\s+"
+    r"(?:(?:sinais|sinal|evidencias?|achados|indicios|alteracoes|ecocardiografic[oa]s?|diretos?|indiretos?|"
+    r"sugestiv[oa]s?|compativel|compativeis|indicativ[oa]s?|probabilidade|de|com|para)\s+){0,7}hipertensao pulmonar\b"
+    r"|\bhipertensao pulmonar (?:ausente|descartada|excluida)\b"
+)
+
+
+def _pulmonary_contradiction(snapshot: dict) -> list[dict]:
+    """Draft text denying PH against the veterinarian's own reviewed assessment."""
+    assessment = snapshot["current_measurements"].get("HP_avaliacao_revisada") or {}
+    if assessment.get("status") != "classified" or assessment.get("probability") != "alta":
+        return []
+    texts = [(f"current_fields.{key}", value) for key, value in snapshot["current_fields"].items()]
+    texts.append(("report_context.descriptive_text", snapshot["report_context"]["descriptive_text"]))
+    return [{"field": field, "value": value} for field, value in texts if value and _PH_DENIAL.search(_plain(value))]
 
 
 def deterministic_findings(snapshot: dict) -> list[dict]:
@@ -326,6 +424,12 @@ def deterministic_findings(snapshot: dict) -> list[dict]:
         basis = [{"field": f"current_measurements.{key}", "value": item["value"]}]
         if value < 0 or (item.get("unit") == "%" and value > 100):
             add("Medida fora do domínio esperado", f"Revise {key}: {item['value']} {item.get('unit', '')}. O valor não foi corrigido.", basis, "critical")
+    denials = _pulmonary_contradiction(snapshot)
+    if denials:
+        assessment = {"field": "current_measurements.HP_avaliacao_revisada", "value": measures["HP_avaliacao_revisada"]["value"]}
+        add("Texto nega hipertensão pulmonar, mas a avaliação revisada indica probabilidade alta",
+            "A avaliação de probabilidade revisada por você e o texto do laudo estão em desacordo. Confira qual dos dois deve prevalecer.",
+            [assessment, *denials])
     return findings
 
 
@@ -354,7 +458,8 @@ def review_report(db: Session, *, user: User, payload: EchoClinicalReviewRequest
             sources.extend(search_result["sources"])
             literature = {key: value for key, value in search_result.items() if key != "sources"}
         output, metadata = generate_review(snapshot, sources, user.id)
-        findings, limitations = validate_review(output, snapshot, sources)
+        discarded: list[dict] = []
+        findings, limitations = validate_review(output, snapshot, sources, discarded)
         checks = deterministic_findings(snapshot)
         if any(item["severity"] == "critical" for item in checks):
             for finding in findings:
@@ -374,16 +479,18 @@ def review_report(db: Session, *, user: User, payload: EchoClinicalReviewRequest
                 + ", ".join(snapshot["excluded_unconfirmed_measurements"]) + "."
             )
         _finish_review(db, event, status="completed", source_ids=[source["source_id"] for source in sources],
-                       findings_count=len(findings), literature_status=literature["status"], **metadata)
+                       findings_count=len(findings), discarded=[{"code": item["code"], "paths": item["paths"]} for item in discarded],
+                       literature_status=literature["status"], **metadata)
         return {
             "request_id": payload.request_id, "review_id": event.entidade_id,
             "snapshot_hash": digest, "generated_at": datetime.now(timezone.utc).isoformat(),
             # A model summary could reintroduce a diagnosis rejected by card validation.
             "summary": (
                 f"Revisão concluída: {len(findings)} ponto(s) para conferência do médico-veterinário. "
+                + (f"{len(discarded)} sugestão(ões) da IA não exibida(s) por falha de validação. " if discarded else "") +
                 "A ausência de alertas não confirma normalidade nem valida o laudo."
             ), "findings": findings, "missing_information": output.missing_information,
-            "sources": sources, "literature": literature, "limitations": limitations,
+            "sources": sources, "literature": literature, "limitations": limitations, "discarded": discarded,
             "prompt_version": REVIEW_PROMPT_VERSION, "catalog_version": EVIDENCE_CATALOG_VERSION,
         }
     except Exception as exc:
