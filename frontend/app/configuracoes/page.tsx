@@ -7,18 +7,7 @@ import api from "@/lib/axios";
 import GoogleMapsAdminPanel from "@/components/google-maps/GoogleMapsAdminPanel";
 import ChavesApiPanel from "@/components/configuracoes/ChavesApiPanel";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
-import { formatCalendarDate } from "@/lib/calendar-date";
-import {
-  PUBLICOS_CONHECIMENTO,
-  formatarCusto,
-  formatarInteiro,
-  formatarLatencia,
-  formatarTaxa,
-  linhasDoChecklist,
-  ordenarPorPendencia,
-  resumirProntidao,
-  validarConteudoBot,
-} from "@/lib/whatsapp-bot-painel";
+import { validarConteudoBot } from "@/lib/whatsapp-bot-painel";
 import { requestPushSync, syncPushNotificationsNow } from "@/lib/usePushNotifications";
 import { parseHistorico } from "@/lib/whatsapp-bot-historico";
 import {
@@ -26,7 +15,6 @@ import {
   AgendaFeriadoConfig,
   AgendaSemanalConfig,
   DEFAULT_AGENDA_SEMANAL,
-  DIAS_SEMANA_LABELS,
   normalizarAgendaExcecoes,
   normalizarAgendaFeriados,
   normalizarAgendaSemanal,
@@ -35,7 +23,6 @@ import {
   AgendaRotaClinicOverrideConfig,
   AgendaRotaRegrasConfig,
   DEFAULT_AGENDA_ROTA_REGRAS,
-  formatarDiasAFrenteInput,
   normalizarAgendaRotaRegras,
   normalizarDiasAFrente,
 } from "@/lib/agenda-route-rules";
@@ -43,11 +30,7 @@ import {
   Settings,
   Building2,
   UserCircle,
-  Image as ImageIcon,
-  Signature,
   Save,
-  Upload,
-  Trash2,
   Users,
   Shield,
   Activity,
@@ -81,6 +64,19 @@ import SecaoFormularioUsuario from "./componentes/SecaoFormularioUsuario";
 import SecaoUsuariosCadastrados from "./componentes/SecaoUsuariosCadastrados";
 import SecaoPermissoes from "./componentes/SecaoPermissoes";
 import SecaoAuditoria from "./componentes/SecaoAuditoria";
+import CartaoDadosEmpresa from "./componentes/CartaoDadosEmpresa";
+import CartaoDadosFiscais from "./componentes/CartaoDadosFiscais";
+import JornadaSemanal from "./componentes/JornadaSemanal";
+import JornadaFeriados from "./componentes/JornadaFeriados";
+import JornadaExcecoes from "./componentes/JornadaExcecoes";
+import JornadaRegrasRota from "./componentes/JornadaRegrasRota";
+import CartaoLogomarca from "./componentes/CartaoLogomarca";
+import CartaoAssinaturaSistema from "./componentes/CartaoAssinaturaSistema";
+import CartaoFortinho from "./componentes/CartaoFortinho";
+import CartaoLembreteWhatsapp from "./componentes/CartaoLembreteWhatsapp";
+import CartaoAtendimentoWhatsapp from "./componentes/CartaoAtendimentoWhatsapp";
+import CartaoPainelBot from "./componentes/CartaoPainelBot";
+import CartaoTextoRodape from "./componentes/CartaoTextoRodape";
 
 export default function ConfiguracoesPage() {
   const router = useRouter();
@@ -1502,205 +1498,20 @@ export default function ConfiguracoesPage() {
         {aba === "empresa" && (
           <div className="fc-settings-content fc-settings-company">
             {/* Dados da Empresa */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-teal-600" />
-                Dados da Empresa
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Nome da Empresa
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.nome_empresa ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, nome_empresa: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    E-mail
-                  </label>
-                  <input
-                    type="email"
-                    value={configEmpresa.email ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Telefone
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.telefone ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, telefone: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Website
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.website ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, website: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Endereço
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.endereco ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, endereco: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Cidade
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.cidade ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, cidade: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Estado
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={2}
-                    value={configEmpresa.estado ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, estado: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  />
-                </div>
-              </div>
-              
-              <div className="mt-4">
-                <button
-                  onClick={salvarConfigEmpresa}
-                  disabled={salvando}
-                  className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {salvando ? "Salvando..." : "Salvar Dados da Empresa"}
-                </button>
-              </div>
-            </div>
+            <CartaoDadosEmpresa
+              configEmpresa={configEmpresa}
+              setConfigEmpresa={setConfigEmpresa}
+              salvarConfigEmpresa={salvarConfigEmpresa}
+              salvando={salvando}
+            />
 
             {/* Dados Fiscais (ISS / NFS-e) */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-teal-600" />
-                Dados Fiscais (Prestador de Servicos)
-              </h2>
-              <p className="text-sm text-gray-500 mb-4">
-                Dados do prestador de servicos para emissao de NFS-e e calculo de ISS.
-                Necessarios para exportar relatorios contabeis para o contador.
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Inscricao Municipal (IM)
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.inscricao_municipal ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, inscricao_municipal: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                    placeholder="000000000"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Inscricao Estadual (IE) / CNPJ
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.inscricao_estadual ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, inscricao_estadual: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                    placeholder="00.000.000/0001-00"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    CNAE (Codigo Nacional de Atividade)
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.cnae ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, cnae: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                    placeholder="8622-1/01 (Clinica veterinaria)"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Regime Tributario
-                  </label>
-                  <select
-                    value={configEmpresa.regime_tributario ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, regime_tributario: e.target.value ? Number(e.target.value) : null })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                  >
-                    <option value="">Selecione...</option>
-                    <option value="1">1 - MEI (Microempreendedor Individual)</option>
-                    <option value="2">2 - Simples Nacional</option>
-                    <option value="3">3 - Lucro Presumido</option>
-                    <option value="4">4 - Lucro Real</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Codigo do Municipio (IBGE)
-                  </label>
-                  <input
-                    type="text"
-                    value={configEmpresa.codigo_municipio_servico ?? ""}
-                    onChange={(e) => setConfigEmpresa({ ...configEmpresa, codigo_municipio_servico: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-                    placeholder="230440 (Fortaleza)"
-                  />
-                  <p className="text-xs text-gray-400 mt-1">Codigo IBGE do municipio onde o servico e prestado.</p>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <button
-                  onClick={salvarConfigEmpresa}
-                  disabled={salvando}
-                  className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {salvando ? "Salvando..." : "Salvar Dados Fiscais"}
-                </button>
-              </div>
-            </div>
+            <CartaoDadosFiscais
+              configEmpresa={configEmpresa}
+              setConfigEmpresa={setConfigEmpresa}
+              salvarConfigEmpresa={salvarConfigEmpresa}
+              salvando={salvando}
+            />
 
             {/* Jornada da Agenda */}
             <div className="fc-settings-card">
@@ -1714,803 +1525,57 @@ export default function ConfiguracoesPage() {
                 Defina abertura/fechamento por dia da semana e os feriados (local ou nacional) em que a agenda fica fechada.
               </p>
 
-              <div className="overflow-x-auto mb-6">
-                <table className="min-w-full text-sm border border-gray-200 rounded-lg">
-                  <thead className="bg-gray-50 text-gray-600">
-                    <tr>
-                      <th className="text-left px-3 py-2 font-medium">Dia</th>
-                      <th className="text-left px-3 py-2 font-medium">Aberta</th>
-                      <th className="text-left px-3 py-2 font-medium">Abre</th>
-                      <th className="text-left px-3 py-2 font-medium">Fecha</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {DIAS_SEMANA_LABELS.map((dia) => {
-                      const cfg = agendaSemanalAtual[dia.id];
-                      return (
-                        <tr key={dia.id} className="border-t border-gray-100">
-                          <td className="px-3 py-2 text-gray-800">{dia.nome}</td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="checkbox"
-                              checked={cfg.ativo}
-                              disabled={somenteLeituraAgenda}
-                              onChange={(e) => atualizarJornadaDia(dia.id, "ativo", e.target.checked)}
-                              className="w-4 h-4 text-teal-600"
-                            />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="time"
-                              value={cfg.inicio}
-                              disabled={somenteLeituraAgenda || !cfg.ativo}
-                              onChange={(e) => atualizarJornadaDia(dia.id, "inicio", e.target.value)}
-                              className="px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                            />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="time"
-                              value={cfg.fim}
-                              disabled={somenteLeituraAgenda || !cfg.ativo}
-                              onChange={(e) => atualizarJornadaDia(dia.id, "fim", e.target.value)}
-                              className="px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <JornadaSemanal
+                agendaSemanalAtual={agendaSemanalAtual}
+                somenteLeituraAgenda={somenteLeituraAgenda}
+                atualizarJornadaDia={atualizarJornadaDia}
+              />
 
-              <div className="border border-gray-200 rounded-lg p-4">
-                <h3 className="text-sm font-semibold text-gray-800 mb-3">Feriados com agenda fechada</h3>
+              <JornadaFeriados
+                novoFeriadoData={novoFeriadoData}
+                somenteLeituraAgenda={somenteLeituraAgenda}
+                setNovoFeriadoData={setNovoFeriadoData}
+                novoFeriadoTipo={novoFeriadoTipo}
+                setNovoFeriadoTipo={setNovoFeriadoTipo}
+                novoFeriadoDescricao={novoFeriadoDescricao}
+                setNovoFeriadoDescricao={setNovoFeriadoDescricao}
+                adicionarFeriado={adicionarFeriado}
+                configEmpresa={configEmpresa}
+                removerFeriado={removerFeriado}
+              />
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-                  <input
-                    type="date"
-                    value={novoFeriadoData}
-                    disabled={somenteLeituraAgenda}
-                    onChange={(e) => setNovoFeriadoData(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg"
-                  />
-                  <select
-                    value={novoFeriadoTipo}
-                    disabled={somenteLeituraAgenda}
-                    onChange={(e) => setNovoFeriadoTipo((e.target.value === "nacional" ? "nacional" : "local"))}
-                    className="px-3 py-2 border border-gray-300 rounded-lg"
-                  >
-                    <option value="local">Local</option>
-                    <option value="nacional">Nacional</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={novoFeriadoDescricao}
-                    disabled={somenteLeituraAgenda}
-                    onChange={(e) => setNovoFeriadoDescricao(e.target.value)}
-                    placeholder="Descricao (opcional)"
-                    className="px-3 py-2 border border-gray-300 rounded-lg md:col-span-2"
-                  />
-                </div>
+              <JornadaExcecoes
+                novaExcecaoData={novaExcecaoData}
+                somenteLeituraAgenda={somenteLeituraAgenda}
+                setNovaExcecaoData={setNovaExcecaoData}
+                novaExcecaoAtiva={novaExcecaoAtiva}
+                setNovaExcecaoAtiva={setNovaExcecaoAtiva}
+                novaExcecaoInicio={novaExcecaoInicio}
+                setNovaExcecaoInicio={setNovaExcecaoInicio}
+                novaExcecaoFim={novaExcecaoFim}
+                setNovaExcecaoFim={setNovaExcecaoFim}
+                adicionarExcecao={adicionarExcecao}
+                novaExcecaoMotivo={novaExcecaoMotivo}
+                setNovaExcecaoMotivo={setNovaExcecaoMotivo}
+                configEmpresa={configEmpresa}
+                removerExcecao={removerExcecao}
+              />
 
-                <button
-                  type="button"
-                  onClick={adicionarFeriado}
-                  disabled={somenteLeituraAgenda}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                >
-                  Adicionar feriado
-                </button>
-
-                <div className="mt-4 space-y-2">
-                  {configEmpresa.agenda_feriados.length === 0 ? (
-                    <p className="text-sm text-gray-500">Nenhum feriado cadastrado.</p>
-                  ) : (
-                    configEmpresa.agenda_feriados.map((feriado) => (
-                      <div
-                        key={feriado.data}
-                        className="flex items-center justify-between gap-3 px-3 py-2 border border-gray-200 rounded-lg"
-                      >
-                        <div className="text-sm text-gray-700">
-                          <span className="font-medium">{formatCalendarDate(feriado.data)}</span>
-                          <span className="mx-2 text-gray-400">|</span>
-                          <span className="uppercase text-xs font-semibold text-orange-700">
-                            {feriado.tipo || "local"}
-                          </span>
-                          {(feriado.descricao || "").trim() ? (
-                            <span className="ml-2 text-gray-600">- {feriado.descricao}</span>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={somenteLeituraAgenda}
-                          onClick={() => removerFeriado(feriado.data)}
-                          className="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded"
-                        >
-                          Remover
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="border border-gray-200 rounded-lg p-4 mt-4">
-                <h3 className="text-sm font-semibold text-gray-800 mb-3">Excecoes por data (horario especial)</h3>
-                <p className="text-xs text-gray-500 mb-3">
-                  Use para ampliar ou reduzir horario em um dia especifico. Exemplo: amanha das 08:00 as 18:00.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-3">
-                  <input
-                    type="date"
-                    value={novaExcecaoData}
-                    disabled={somenteLeituraAgenda}
-                    onChange={(e) => setNovaExcecaoData(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg"
-                  />
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={novaExcecaoAtiva}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => setNovaExcecaoAtiva(e.target.checked)}
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Agenda aberta
-                  </label>
-                  <input
-                    type="time"
-                    value={novaExcecaoInicio}
-                    disabled={somenteLeituraAgenda || !novaExcecaoAtiva}
-                    onChange={(e) => setNovaExcecaoInicio(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                  />
-                  <input
-                    type="time"
-                    value={novaExcecaoFim}
-                    disabled={somenteLeituraAgenda || !novaExcecaoAtiva}
-                    onChange={(e) => setNovaExcecaoFim(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={adicionarExcecao}
-                    disabled={somenteLeituraAgenda}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                  >
-                    Adicionar excecao
-                  </button>
-                </div>
-
-                <input
-                  type="text"
-                  value={novaExcecaoMotivo}
-                  disabled={somenteLeituraAgenda}
-                  onChange={(e) => setNovaExcecaoMotivo(e.target.value)}
-                  placeholder="Motivo (opcional)"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg mb-4"
-                />
-
-                <div className="space-y-2">
-                  {configEmpresa.agenda_excecoes.length === 0 ? (
-                    <p className="text-sm text-gray-500">Nenhuma excecao cadastrada.</p>
-                  ) : (
-                    configEmpresa.agenda_excecoes.map((excecao) => (
-                      <div
-                        key={excecao.data}
-                        className="flex items-center justify-between gap-3 px-3 py-2 border border-gray-200 rounded-lg"
-                      >
-                        <div className="text-sm text-gray-700">
-                          <span className="font-medium">{formatCalendarDate(excecao.data)}</span>
-                          <span className="mx-2 text-gray-400">|</span>
-                          {excecao.ativo ? (
-                            <span className="text-emerald-700 font-medium">
-                              Aberta {excecao.inicio} as {excecao.fim}
-                            </span>
-                          ) : (
-                            <span className="text-red-700 font-medium">Fechada</span>
-                          )}
-                          {(excecao.motivo || "").trim() ? (
-                            <span className="ml-2 text-gray-600">- {excecao.motivo}</span>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={somenteLeituraAgenda}
-                          onClick={() => removerExcecao(excecao.data)}
-                          className="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded"
-                        >
-                          Remover
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="border border-gray-200 rounded-lg p-4 mt-4 space-y-4">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-800">Regras de rota e oferta</h3>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Ajuste as regras de sugestao de horario para reduzir deslocamento e melhorar encaixe por regiao.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Nome da base</label>
-                    <input
-                      type="text"
-                      value={agendaRotaRegrasAtual.base.label || ""}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaBase("label", e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Endereco da base</label>
-                    <input
-                      type="text"
-                      value={agendaRotaRegrasAtual.base.address || ""}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaBase("address", e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">CEP da base</label>
-                    <input
-                      type="text"
-                      value={agendaRotaRegrasAtual.base.zip_code || ""}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaBase("zip_code", e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Latitude (opcional)</label>
-                      <input
-                        type="number"
-                        step="0.000001"
-                        value={agendaRotaRegrasAtual.base.lat ?? ""}
-                        disabled={somenteLeituraAgenda}
-                        onChange={(e) => atualizarRegraRotaBase("lat", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Longitude (opcional)</label>
-                      <input
-                        type="number"
-                        step="0.000001"
-                        value={agendaRotaRegrasAtual.base.lng ?? ""}
-                        disabled={somenteLeituraAgenda}
-                        onChange={(e) => atualizarRegraRotaBase("lng", e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 space-y-3">
-                  <div>
-                    <h4 className="text-sm font-semibold text-teal-950">Primeiro atendimento do dia</h4>
-                    <p className="mt-1 text-xs text-teal-900">
-                      O primeiro horario parte da abertura da agenda somada ao trajeto desde a base e a margem segura. Hoje, considera tambem a hora atual. As cidades abaixo exigem seus horarios minimos quando forem posteriores a esse calculo.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {([
-                      ["caucaia", "Caucaia"],
-                      ["maracanau", "Maracanaú"],
-                      ["eusebio", "Eusébio"],
-                      ["itaitinga", "Itaitinga"],
-                    ] as const).map(([cidade, nome]) => (
-                      <div key={cidade}>
-                        <label className="block text-xs font-medium text-teal-950 mb-1" htmlFor={`agenda-primeiro-${cidade}`}>
-                          {nome} a partir de
-                        </label>
-                        <input
-                          id={`agenda-primeiro-${cidade}`}
-                          type="time"
-                          value={agendaRotaRegrasAtual.route_policy.first_appointment_city_floors[cidade]}
-                          disabled={somenteLeituraAgenda}
-                          onChange={(e) => atualizarRegraPrimeiroAtendimentoCidade(cidade, e.target.value)}
-                          className="w-full px-3 py-2 border border-teal-300 rounded-lg"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div className="md:col-span-2 lg:col-span-3 border border-gray-200 rounded-lg p-3 bg-gray-50">
-                      <h4 className="text-sm font-semibold text-gray-800">Renderizacao das grades da agenda</h4>
-                      <p className="text-xs text-gray-500 mt-1 mb-3">
-                        Define o periodo exibido nas visoes de grade e o tamanho de cada slot (Agenda panoramica e FullCalendar).
-                      </p>
-                      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                        <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 md:col-span-2">
-                          <input
-                            type="checkbox"
-                            checked={agendaRotaRegrasAtual.rendering_policy.use_custom_window}
-                            disabled={somenteLeituraAgenda}
-                            onChange={(e) =>
-                              atualizarRegraRenderizacaoAgenda("use_custom_window", e.target.checked)
-                            }
-                            className="w-4 h-4 text-teal-600"
-                          />
-                          Usar periodo fixo de renderizacao
-                        </label>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">Inicio da grade</label>
-                          <input
-                            type="time"
-                            value={agendaRotaRegrasAtual.rendering_policy.window_start}
-                            disabled={
-                              somenteLeituraAgenda || !agendaRotaRegrasAtual.rendering_policy.use_custom_window
-                            }
-                            onChange={(e) =>
-                              atualizarRegraRenderizacaoAgenda("window_start", e.target.value)
-                            }
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">Fim da grade</label>
-                          <input
-                            type="time"
-                            value={agendaRotaRegrasAtual.rendering_policy.window_end}
-                            disabled={
-                              somenteLeituraAgenda || !agendaRotaRegrasAtual.rendering_policy.use_custom_window
-                            }
-                            onChange={(e) =>
-                              atualizarRegraRenderizacaoAgenda("window_end", e.target.value)
-                            }
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-400"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">
-                            Tamanho do slot (min)
-                          </label>
-                          <input
-                            type="number"
-                            min={5}
-                            max={120}
-                            step={5}
-                            value={agendaRotaRegrasAtual.rendering_policy.slot_interval_min}
-                            disabled={somenteLeituraAgenda}
-                            onChange={(e) =>
-                              atualizarRegraRenderizacaoAgenda(
-                                "slot_interval_min",
-                                Number(e.target.value || 0)
-                              )
-                            }
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Ancora proxima (min)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={240}
-                      value={agendaRotaRegrasAtual.thresholds.nearby_anchor_max_travel_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold(
-                          "nearby_anchor_max_travel_min",
-                          Number(e.target.value || 0)
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Clinica distante da base (min)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={360}
-                      value={agendaRotaRegrasAtual.thresholds.distant_clinic_min_travel_from_base_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold(
-                          "distant_clinic_min_travel_from_base_min",
-                          Number(e.target.value || 0)
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Baixa frequencia (agend. 30d)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={agendaRotaRegrasAtual.thresholds.low_frequency_max_bookings_30d}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold(
-                          "low_frequency_max_bookings_30d",
-                          Number(e.target.value || 0)
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Desvio maximo insercao (min)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={360}
-                      value={agendaRotaRegrasAtual.thresholds.max_insertion_detour_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold(
-                          "max_insertion_detour_min",
-                          Number(e.target.value || 0)
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">
-                      Deslocamento maximo entre atendimentos (min)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={360}
-                      value={agendaRotaRegrasAtual.thresholds.max_neighbor_travel_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold(
-                          "max_neighbor_travel_min",
-                          Number(e.target.value || 0)
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Margem segura deslocamento (min)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={agendaRotaRegrasAtual.thresholds.safe_margin_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaThreshold("safe_margin_min", Number(e.target.value || 0))
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Intervalo entre pacientes na mesma clínica (min)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={agendaRotaRegrasAtual.thresholds.same_location_transition_min}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaThreshold("same_location_transition_min", Number(e.target.value || 0))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Tempo entre atendimentos no mesmo local. Não altera a duração do serviço nem a margem de deslocamento.</p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Inicio da janela fim de rota</label>
-                    <input
-                      type="time"
-                      value={agendaRotaRegrasAtual.route_policy.end_of_route_window_start}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaPolicy("end_of_route_window_start", e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-teal-200 bg-teal-50 p-3">
-                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-800">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.route_policy.regional_transition_enabled}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaPolicy("regional_transition_enabled", e.target.checked)}
-                      className="h-4 w-4 text-teal-600"
-                    />
-                    Permitir uma transição regional por dia
-                  </label>
-                  <p className="mt-1 text-xs text-gray-600">
-                    Permite um único deslocamento acima do limite normal de {agendaRotaRegrasAtual.thresholds.max_neighbor_travel_min} min,
-                    com tempo de viagem e margem reservados. Os demais trechos seguem o limite normal.
-                  </p>
-                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div>
-                      <label htmlFor="transicao-regional-deslocamento" className="mb-1 block text-xs font-medium text-gray-600">
-                        Viagem máxima da transição (min)
-                      </label>
-                      <input
-                        id="transicao-regional-deslocamento"
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={agendaRotaRegrasAtual.route_policy.regional_transition_max_travel_min}
-                        disabled={somenteLeituraAgenda || !agendaRotaRegrasAtual.route_policy.regional_transition_enabled}
-                        onChange={(e) => atualizarRegraRotaPolicy("regional_transition_max_travel_min", Number(e.target.value || 0))}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:bg-gray-100 disabled:text-gray-400"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="transicao-regional-margem" className="mb-1 block text-xs font-medium text-gray-600">
-                        Margem total além da viagem (min)
-                      </label>
-                      <input
-                        id="transicao-regional-margem"
-                        type="number"
-                        min={15}
-                        max={120}
-                        value={agendaRotaRegrasAtual.route_policy.regional_transition_margin_min}
-                        disabled={somenteLeituraAgenda || !agendaRotaRegrasAtual.route_policy.regional_transition_enabled}
-                        onChange={(e) => atualizarRegraRotaPolicy("regional_transition_margin_min", Number(e.target.value || 0))}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:bg-gray-100 disabled:text-gray-400"
-                      />
-                    </div>
-                  </div>
-                  <p className="mt-2 text-xs text-gray-600">
-                    Limite fixo de uma transição por dia, com viagem de até 50 min e margem mínima de 15 min.
-                    A recorrência considera os últimos 60 dias para priorizar clínicas, sem excluir as demais.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">
-                      Oferta padrao (dias a frente)
-                    </label>
-                    <input
-                      type="text"
-                      value={formatarDiasAFrenteInput(
-                        agendaRotaRegrasAtual.offer_policy.default_first_offer_days_ahead
-                      )}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaOfferDias("default_first_offer_days_ahead", e.target.value)
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      placeholder="Ex.: 2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">
-                      Oferta distantes/baixa freq. (dias)
-                    </label>
-                    <input
-                      type="text"
-                      value={formatarDiasAFrenteInput(
-                        agendaRotaRegrasAtual.offer_policy.distant_low_frequency_first_offer_days_ahead
-                      )}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaOfferDias(
-                          "distant_low_frequency_first_offer_days_ahead",
-                          e.target.value
-                        )
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      placeholder="Ex.: 3, 4"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">
-                      Emergencia (dias a frente)
-                    </label>
-                    <input
-                      type="text"
-                      value={formatarDiasAFrenteInput(
-                        agendaRotaRegrasAtual.offer_policy.emergency_first_offer_days_ahead
-                      )}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaOfferDias("emergency_first_offer_days_ahead", e.target.value)
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      placeholder="Ex.: 1, 2"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.offer_policy.allow_d2_if_anchor_exists}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaOfferBool("allow_d2_if_anchor_exists", e.target.checked)}
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Permitir D+2 quando houver ancora
-                  </label>
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.route_policy.prefer_near_base_at_end_of_route}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaPolicy("prefer_near_base_at_end_of_route", e.target.checked)}
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Priorizar proximas da base no fim da rota
-                  </label>
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.route_policy.reject_clear_inefficiency}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) => atualizarRegraRotaPolicy("reject_clear_inefficiency", e.target.checked)}
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Bloquear encaixe ineficiente
-                  </label>
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.fallback_policy.suggest_alternative_slots_when_blocked}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaFallback(
-                          "suggest_alternative_slots_when_blocked",
-                          e.target.checked
-                        )
-                      }
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Sugerir alternativas quando bloquear
-                  </label>
-                  <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={agendaRotaRegrasAtual.fallback_policy.allow_extra_slot_start_or_end_route_for_emergency}
-                      disabled={somenteLeituraAgenda}
-                      onChange={(e) =>
-                        atualizarRegraRotaFallback(
-                          "allow_extra_slot_start_or_end_route_for_emergency",
-                          e.target.checked
-                        )
-                      }
-                      className="w-4 h-4 text-teal-600"
-                    />
-                    Permitir extra para emergencia
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Bonus perto da base</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={999}
-                        value={agendaRotaRegrasAtual.route_policy.bonus_near_base_score}
-                        disabled={somenteLeituraAgenda}
-                        onChange={(e) =>
-                          atualizarRegraRotaPolicy("bonus_near_base_score", Number(e.target.value || 0))
-                        }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Penalty longe da base</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={999}
-                        value={agendaRotaRegrasAtual.route_policy.penalty_far_base_score}
-                        disabled={somenteLeituraAgenda}
-                        onChange={(e) =>
-                          atualizarRegraRotaPolicy("penalty_far_base_score", Number(e.target.value || 0))
-                        }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-sm font-semibold text-gray-800">Overrides por clinica</h4>
-                    <button
-                      type="button"
-                      onClick={adicionarOverrideRota}
-                      disabled={somenteLeituraAgenda}
-                      className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                    >
-                      Adicionar override
-                    </button>
-                  </div>
-
-                  {agendaRotaRegrasAtual.clinic_overrides.length === 0 ? (
-                    <p className="text-sm text-gray-500">Nenhuma clinica com regra especifica.</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {agendaRotaRegrasAtual.clinic_overrides.map((item, index) => (
-                        <div key={`override-${index}`} className="border border-gray-200 rounded-lg p-3">
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <div>
-                              <label className="block text-xs font-medium text-gray-600 mb-1">Clinica</label>
-                              <input
-                                type="text"
-                                value={item.clinic_name}
-                                disabled={somenteLeituraAgenda}
-                                onChange={(e) => atualizarOverrideRota(index, "clinic_name", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium text-gray-600 mb-1">
-                                Dias a frente (csv)
-                              </label>
-                              <input
-                                type="text"
-                                value={formatarDiasAFrenteInput(item.force_days_ahead)}
-                                disabled={somenteLeituraAgenda}
-                                onChange={(e) => atualizarOverrideRota(index, "force_days_ahead", e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                placeholder="Ex.: 3, 4"
-                              />
-                            </div>
-                            <div className="flex items-end justify-between gap-3">
-                              <label className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700">
-                                <input
-                                  type="checkbox"
-                                  checked={item.prefer_only_when_anchor_exists}
-                                  disabled={somenteLeituraAgenda}
-                                  onChange={(e) =>
-                                    atualizarOverrideRota(
-                                      index,
-                                      "prefer_only_when_anchor_exists",
-                                      e.target.checked
-                                    )
-                                  }
-                                  className="w-4 h-4 text-teal-600"
-                                />
-                                Exigir ancora proxima
-                              </label>
-                              <button
-                                type="button"
-                                disabled={somenteLeituraAgenda}
-                                onClick={() => removerOverrideRota(index)}
-                                className="px-3 py-2 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
-                              >
-                                Remover
-                              </button>
-                            </div>
-                          </div>
-                          <div className="mt-3">
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Observacao</label>
-                            <input
-                              type="text"
-                              value={item.notes || ""}
-                              disabled={somenteLeituraAgenda}
-                              onChange={(e) => atualizarOverrideRota(index, "notes", e.target.value)}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <JornadaRegrasRota
+                agendaRotaRegrasAtual={agendaRotaRegrasAtual}
+                somenteLeituraAgenda={somenteLeituraAgenda}
+                atualizarRegraRotaBase={atualizarRegraRotaBase}
+                atualizarRegraPrimeiroAtendimentoCidade={atualizarRegraPrimeiroAtendimentoCidade}
+                atualizarRegraRenderizacaoAgenda={atualizarRegraRenderizacaoAgenda}
+                atualizarRegraRotaThreshold={atualizarRegraRotaThreshold}
+                atualizarRegraRotaPolicy={atualizarRegraRotaPolicy}
+                atualizarRegraRotaOfferDias={atualizarRegraRotaOfferDias}
+                atualizarRegraRotaOfferBool={atualizarRegraRotaOfferBool}
+                atualizarRegraRotaFallback={atualizarRegraRotaFallback}
+                adicionarOverrideRota={adicionarOverrideRota}
+                atualizarOverrideRota={atualizarOverrideRota}
+                removerOverrideRota={removerOverrideRota}
+              />
 
               <div className="mt-4">
                 <button
@@ -2525,608 +1590,86 @@ export default function ConfiguracoesPage() {
             </div>
 
             {/* Logomarca */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <ImageIcon className="w-5 h-5 text-teal-600" />
-                Logomarca
-              </h2>
-              
-              <div className="flex items-center gap-6">
-                <div className="w-40 h-32 bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 overflow-hidden">
-                  {previewLogo ? (
-                    <img src={previewLogo} alt="Logomarca" className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="text-gray-400 text-sm">Sem logomarca</span>
-                  )}
-                </div>
-                
-                <div className="space-y-3">
-                  <label className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    Upload Logomarca
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadLogo}
-                      className="hidden"
-                    />
-                  </label>
-                  
-                  {previewLogo && (
-                    <button
-                      onClick={removerLogo}
-                      className="flex items-center gap-2 px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Remover
-                    </button>
-                  )}
-                </div>
-              </div>
-              
-              <div className="mt-4 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="mostrar_logomarca"
-                  checked={configEmpresa.mostrar_logomarca}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, mostrar_logomarca: e.target.checked })}
-                  className="w-4 h-4 text-teal-600"
-                />
-                <label htmlFor="mostrar_logomarca" className="text-sm text-gray-700">
-                  Mostrar logomarca nos laudos
-                </label>
-              </div>
-            </div>
+            <CartaoLogomarca
+              previewLogo={previewLogo}
+              handleUploadLogo={handleUploadLogo}
+              removerLogo={removerLogo}
+              configEmpresa={configEmpresa}
+              setConfigEmpresa={setConfigEmpresa}
+            />
 
             {/* Assinatura do Sistema */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Signature className="w-5 h-5 text-teal-600" />
-                Assinatura Padrão do Sistema
-              </h2>
-              
-              <div className="flex items-center gap-6">
-                <div className="w-40 h-24 bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 overflow-hidden">
-                  {previewAssinaturaSistema ? (
-                    <img src={previewAssinaturaSistema} alt="Assinatura" className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="text-gray-400 text-sm">Sem assinatura</span>
-                  )}
-                </div>
-                
-                <div className="space-y-3">
-                  <label className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    Upload Assinatura
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadAssinaturaSistema}
-                      className="hidden"
-                    />
-                  </label>
-                  
-                  {previewAssinaturaSistema && (
-                    <button
-                      onClick={removerAssinaturaSistema}
-                      className="flex items-center gap-2 px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Remover
-                    </button>
-                  )}
-                </div>
-              </div>
-              
-              <p className="mt-3 text-sm text-gray-500">
-                Esta assinatura será usada como padrão quando o usuário não tiver assinatura própria.
-              </p>
-              
-              <div className="mt-4 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="mostrar_assinatura"
-                  checked={configEmpresa.mostrar_assinatura}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, mostrar_assinatura: e.target.checked })}
-                  className="w-4 h-4 text-teal-600"
-                />
-                <label htmlFor="mostrar_assinatura" className="text-sm text-gray-700">
-                  Mostrar assinatura nos laudos
-                </label>
-              </div>
-            </div>
+            <CartaoAssinaturaSistema
+              previewAssinaturaSistema={previewAssinaturaSistema}
+              handleUploadAssinaturaSistema={handleUploadAssinaturaSistema}
+              removerAssinaturaSistema={removerAssinaturaSistema}
+              configEmpresa={configEmpresa}
+              setConfigEmpresa={setConfigEmpresa}
+            />
 
             {/* Fortinho */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-2">Fortinho</h2>
-              <p className="text-sm text-gray-500 mb-4">
-                Controle global do assistente Fortinho para todo o sistema.
-              </p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="fortinho_habilitado"
-                  checked={configEmpresa.fortinho_habilitado}
-                  disabled={!isAdmin}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, fortinho_habilitado: e.target.checked })}
-                  className="w-4 h-4 text-teal-600 disabled:opacity-50"
-                />
-                <label htmlFor="fortinho_habilitado" className="text-sm text-gray-700">
-                  Ativar Fortinho no sistema
-                </label>
-              </div>
-              {!isAdmin && (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                  Somente administradores podem ativar ou desativar o Fortinho.
-                </p>
-              )}
-            </div>
+            <CartaoFortinho
+              configEmpresa={configEmpresa}
+              isAdmin={isAdmin}
+              setConfigEmpresa={setConfigEmpresa}
+            />
 
             {/* Lembrete automatico WhatsApp */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-2">Lembrete automático de consulta (WhatsApp)</h2>
-              <p className="text-sm text-gray-500 mb-4">
-                Quando ativo, envia automaticamente o lembrete de consulta para a clínica
-                parceira, 24h antes do horário agendado — sem precisar clicar manualmente
-                na Agenda.
-              </p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="whatsapp_lembrete_automatico_habilitado"
-                  checked={configEmpresa.whatsapp_lembrete_automatico_habilitado}
-                  disabled={!isAdmin}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, whatsapp_lembrete_automatico_habilitado: e.target.checked })}
-                  className="w-4 h-4 text-teal-600 disabled:opacity-50"
-                />
-                <label htmlFor="whatsapp_lembrete_automatico_habilitado" className="text-sm text-gray-700">
-                  Ativar lembrete automático de consulta
-                </label>
-              </div>
-              {!isAdmin && (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                  Somente administradores podem ativar ou desativar o lembrete automático.
-                </p>
-              )}
-
-              <div className="mt-4 pt-4 border-t border-gray-200">
-                <button
-                  type="button"
-                  onClick={() => void verificarProntidaoClinicas()}
-                  disabled={prontidaoClinicasStatus === "loading"}
-                  className="text-sm text-teal-700 hover:text-teal-800 underline disabled:opacity-50"
-                >
-                  {prontidaoClinicasStatus === "loading"
-                    ? "Verificando clínicas..."
-                    : "Verificar números de WhatsApp das clínicas antes de habilitar"}
-                </button>
-
-                {prontidaoClinicasStatus === "error" && (
-                  <p className="mt-2 text-xs text-red-700">Erro ao verificar. Tentar de novo.</p>
-                )}
-
-                {prontidaoClinicas && (
-                  <div className="mt-3">
-                    <p className="text-sm text-gray-700">
-                      {prontidaoClinicas.total_prontas} de {prontidaoClinicas.total_clinicas_ativas} clínicas ativas
-                      prontas para o lembrete automático. Ordenadas por quantidade de agendamentos solicitados nos
-                      últimos {prontidaoClinicas.janela_dias} dias, da maior para a menor — priorize a revisão pelo topo.
-                    </p>
-                    {prontidaoClinicas.clinicas.length > 0 && (
-                      <ul className="mt-2 space-y-1">
-                        {prontidaoClinicas.clinicas.map((clinica) => (
-                          <li
-                            key={clinica.clinica_id}
-                            className={`text-xs rounded px-3 py-2 flex items-center justify-between gap-2 border ${
-                              clinica.motivo ? "text-amber-800 bg-amber-50 border-amber-200" : "text-emerald-800 bg-emerald-50 border-emerald-200"
-                            }`}
-                          >
-                            <span>
-                              <strong>{clinica.agendamentos_60_dias}</strong> agendamento(s) —{" "}
-                              <strong>{clinica.clinica_nome}</strong>
-                              {" — "}
-                              {clinica.motivo === "sem_numero"
-                                ? "sem WhatsApp cadastrado"
-                                : clinica.motivo === "numero_invalido"
-                                  ? `número inválido (${clinica.valor_cadastrado})`
-                                  : "pronta"}
-                            </span>
-                            {clinica.motivo && (
-                              <a href={`/clinicas/${clinica.clinica_id}`} className="text-teal-700 underline whitespace-nowrap">
-                                Corrigir
-                              </a>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+            <CartaoLembreteWhatsapp
+              configEmpresa={configEmpresa}
+              isAdmin={isAdmin}
+              setConfigEmpresa={setConfigEmpresa}
+              verificarProntidaoClinicas={verificarProntidaoClinicas}
+              prontidaoClinicasStatus={prontidaoClinicasStatus}
+              prontidaoClinicas={prontidaoClinicas}
+            />
 
             {/* Atendimento automatico WhatsApp */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-2">Atendimento automático (WhatsApp)</h2>
-              <p className="text-sm text-gray-500 mb-4">
-                Controla o copiloto da Central de WhatsApp. Em modo sugerir, as respostas ficam
-                como rascunho e só chegam ao contato depois da revisão de um atendente.
-              </p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="whatsapp_bot_atendimento_habilitado"
-                  checked={configEmpresa.whatsapp_bot_atendimento_habilitado}
-                  disabled={!isAdmin}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, whatsapp_bot_atendimento_habilitado: e.target.checked })}
-                  className="w-4 h-4 text-teal-600 disabled:opacity-50"
-                />
-                <label htmlFor="whatsapp_bot_atendimento_habilitado" className="text-sm text-gray-700">
-                  Ativar copiloto de atendimento
-                </label>
-              </div>
-              <label className="mt-4 block text-sm text-gray-700">
-                <span className="mb-1 block font-medium">Modo padrão</span>
-                <select
-                  value={configEmpresa.whatsapp_bot_modo}
-                  disabled={!isAdmin}
-                  onChange={(e) => setConfigEmpresa({ ...configEmpresa, whatsapp_bot_modo: e.target.value as "off" | "suggest" | "auto" })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white disabled:opacity-50"
-                >
-                  <option value="off">Desligado</option>
-                  <option value="suggest">Sugerir rascunho para revisão</option>
-                  <option value="auto" disabled>Automático (aguarda rollout)</option>
-                </select>
-              </label>
-              <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                O modo automático permanece bloqueado até a fase de observação em stage. Use “Sugerir” durante a validação.
-              </p>
-              {!isAdmin ? (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                  Somente administradores podem alterar o controle institucional.
-                </p>
-              ) : (
-                <button type="button" onClick={salvarConfigEmpresa} disabled={salvando}
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50">
-                  <Save className="w-4 h-4" /> {salvando ? "Salvando..." : "Salvar atendimento automático"}
-                </button>
-              )}
-            </div>
+            <CartaoAtendimentoWhatsapp
+              configEmpresa={configEmpresa}
+              isAdmin={isAdmin}
+              setConfigEmpresa={setConfigEmpresa}
+              salvarConfigEmpresa={salvarConfigEmpresa}
+              salvando={salvando}
+            />
 
             {/* Painel do bot de atendimento (Fase 6) */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-1">Painel do atendimento automático</h2>
-              <p className="text-xs text-gray-500 mb-4">
-                Prontidão, conteúdo, observação e teste. Tudo aqui é leitura ou cadastro:
-                nada envia mensagem a cliente.
-              </p>
-
-              {botErro ? (
-                <p className="mb-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">{botErro}</p>
-              ) : null}
-
-              {/* Participação por clínica (piloto) */}
-              <div className="mb-6">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="text-sm font-semibold text-gray-800">Quem o bot atende</h3>
-                  <button type="button" onClick={carregarBotClinicas} disabled={botCarregando === "clinicas"}
-                    className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                    {botCarregando === "clinicas" ? "Carregando..." : "Listar clínicas"}
-                  </button>
-                </div>
-
-                {!botClinicas ? (
-                  <p className="text-xs text-gray-400">
-                    Clique em Listar para liberar o bot clínica por clínica.
-                  </p>
-                ) : (
-                  <>
-                    <div className="mb-3 flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-gray-600">Postura:</span>
-                      {["todos", "piloto"].map((opcao) => (
-                        <button key={opcao} type="button"
-                          onClick={() => void alterarParticipacao(opcao)}
-                          disabled={botCarregando === "participacao" || botClinicas.participacao === opcao}
-                          className={`text-xs px-3 py-1.5 rounded-lg border ${botClinicas.participacao === opcao ? "border-vital-400 bg-vital-50 font-semibold text-vital-800" : "border-gray-300 hover:bg-gray-50"} disabled:opacity-60`}>
-                          {opcao === "todos" ? "Todos" : "Só o piloto"}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mb-3 text-[11px] text-gray-500">
-                      {botClinicas.participacao === "piloto"
-                        ? "No piloto, só quem foi habilitado aqui é atendido — inclusive tutor, que entra apenas por conversa. Alterar a postura exige admin."
-                        : "Em Todos, quem não tem marcação segue o modo padrão. Marcar uma clínica como Desligado vale mesmo aqui."}
-                    </p>
-
-                    <input type="text" value={botClinicaBusca}
-                      onChange={(e) => setBotClinicaBusca(e.target.value)}
-                      placeholder="Filtrar por nome da clínica"
-                      className="mb-2 w-full text-xs border border-gray-300 rounded-lg px-3 py-2" />
-
-                    <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-lg">
-                      {(botClinicas.clinicas || [])
-                        .filter((c: any) => !botClinicaBusca.trim() || String(c.nome || "").toLowerCase().includes(botClinicaBusca.trim().toLowerCase()))
-                        .map((c: any) => (
-                        <div key={c.clinica_id} className="flex items-center justify-between gap-3 px-3 py-2">
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium text-gray-800 truncate">{c.nome}</p>
-                            <p className="text-[10px] text-gray-500">
-                              {c.participa ? "atendida pelo bot" : "fora do atendimento"}
-                              {c.modo ? ` · marcada como ${c.modo}` : " · sem marcação"}
-                            </p>
-                          </div>
-                          <div className="flex gap-1 shrink-0">
-                            {["off", "suggest"].map((m) => (
-                              <button key={m} type="button"
-                                onClick={() => void alterarModoDaClinica(c.clinica_id, m)}
-                                disabled={botCarregando === `clinica-${c.clinica_id}` || c.modo === m}
-                                className={`text-[11px] px-2 py-1 rounded border ${c.modo === m ? "border-vital-400 bg-vital-50 font-semibold text-vital-800" : "border-gray-300 hover:bg-gray-50"} disabled:opacity-60`}>
-                                {m === "off" ? "Desligado" : "Sugerir"}
-                              </button>
-                            ))}
-                            {/* So aparece quando ha o que desfazer. "Sem marcacao"
-                                nao e um terceiro modo: e a ausencia dos dois, e em
-                                `todos` ela INCLUI a clinica, ao contrario de Desligado. */}
-                            {c.modo ? (
-                              <button type="button"
-                                onClick={() => void removerMarcacaoDaClinica(c.clinica_id)}
-                                disabled={botCarregando === `clinica-${c.clinica_id}`}
-                                title="Volta ao padrão: em Todos a clínica é atendida; no piloto, fica de fora"
-                                className="text-[11px] px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-60">
-                                Sem marcação
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                      ))}
-                      {(botClinicas.clinicas || []).length === 0 ? (
-                        <p className="px-3 py-3 text-xs text-gray-400">Nenhuma clínica ativa cadastrada.</p>
-                      ) : null}
-                    </div>
-                    <p className="mt-2 text-[10px] text-gray-400">
-                      &quot;Automático&quot; não aparece aqui de propósito: o envio automático ainda não existe.
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Prontidão */}
-              <div className="mb-6">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="text-sm font-semibold text-gray-800">O bot consegue responder?</h3>
-                  <button type="button" onClick={carregarBotProntidao} disabled={botCarregando === "prontidao"}
-                    className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                    {botCarregando === "prontidao" ? "Verificando..." : "Verificar"}
-                  </button>
-                </div>
-                {!botProntidao ? (
-                  <p className="text-xs text-gray-400">Clique em Verificar. A checagem não usa IA e não custa nada.</p>
-                ) : (
-                  <>
-                    {(() => {
-                      const r = resumirProntidao(botProntidao.personas);
-                      return (
-                        <p className="text-xs text-gray-600 mb-3">
-                          {r.prontos} de {r.total} prontos
-                          {r.acionaveis > 0 ? ` · ${r.acionaveis} dependem de configuração sua` : " · nada pendente de configuração"}
-                        </p>
-                      );
-                    })()}
-                    <div className="grid gap-4 md:grid-cols-2">
-                      {(["tutor", "clinica"] as const).map((persona) => (
-                        <div key={persona}>
-                          <p className="text-xs font-semibold text-gray-700 mb-1 capitalize">
-                            {persona === "tutor" ? "Tutor" : "Clínica parceira"}
-                          </p>
-                          <ul className="space-y-1">
-                            {ordenarPorPendencia(botProntidao.personas?.[persona]?.itens ?? []).map((item) => (
-                              <li key={item.intent} className="text-xs">
-                                <span className={item.pronto ? "text-emerald-700" : item.depende_da_conversa ? "text-gray-500" : "text-amber-700"}>
-                                  {item.pronto ? "✓" : item.depende_da_conversa ? "•" : "!"} {item.rotulo}
-                                </span>
-                                {item.diagnostico ? (
-                                  <span className="block text-gray-500 pl-4">{item.diagnostico}</span>
-                                ) : null}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="mt-3 text-[11px] text-gray-400">{botProntidao.resumo?.observacao}</p>
-                  </>
-                )}
-              </div>
-
-              {/* Conteúdo */}
-              <div className="mb-6 border-t border-gray-100 pt-4">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="text-sm font-semibold text-gray-800">Conteúdo que o bot usa</h3>
-                  <button type="button" onClick={carregarBotConteudo} disabled={botCarregando === "conteudo"}
-                    className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                    {botCarregando === "conteudo" ? "Carregando..." : "Listar"}
-                  </button>
-                </div>
-                {botConteudo ? (
-                  <p className="text-xs text-gray-600 mb-3">
-                    {botConteudo.total_visiveis} visível(is) para o bot
-                    {botConteudo.total_ignorados > 0
-                      ? ` · ${botConteudo.total_ignorados} na base que o bot ignora (categoria fora da audiência dele)`
-                      : ""}
-                  </p>
-                ) : null}
-                {isAdmin ? (
-                  <div className="space-y-2">
-                    <input value={botForm.titulo} onChange={(e) => setBotForm({ ...botForm, titulo: e.target.value })}
-                      placeholder="Título (ex.: Como agendar na FortCordis)"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <select value={botForm.publico} onChange={(e) => setBotForm({ ...botForm, publico: e.target.value })}
-                        className="px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                        {PUBLICOS_CONHECIMENTO.map((p) => (
-                          <option key={p.valor} value={p.valor}>{p.rotulo}</option>
-                        ))}
-                      </select>
-                      <input value={botForm.fonte} onChange={(e) => setBotForm({ ...botForm, fonte: e.target.value })}
-                        placeholder="Fonte (obrigatória)"
-                        className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-                    </div>
-                    <textarea value={botForm.conteudo} onChange={(e) => setBotForm({ ...botForm, conteudo: e.target.value })}
-                      rows={5} placeholder="O que o bot deve saber. Escreva como você responderia ao cliente."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-                    <label className="flex items-start gap-2 text-xs text-gray-600">
-                      <input type="checkbox" checked={botForm.indexar_semanticamente}
-                        onChange={(e) => setBotForm({ ...botForm, indexar_semanticamente: e.target.checked })}
-                        className="mt-0.5" />
-                      <span>Ativar busca semântica (o texto vai à OpenAI só para gerar vetores)</span>
-                    </label>
-                    {botFormErros.length > 0 ? (
-                      <ul className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                        {botFormErros.map((erro) => <li key={erro}>• {erro}</li>)}
-                      </ul>
-                    ) : null}
-                    <button type="button" onClick={salvarBotConteudo} disabled={botCarregando === "salvar-conteudo"}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50 text-sm">
-                      <Save className="w-4 h-4" /> {botCarregando === "salvar-conteudo" ? "Salvando..." : "Adicionar conteúdo"}
-                    </button>
-                    <p className="text-[11px] text-gray-400">
-                      A categoria é definida pelo público escolhido, e a fonte é obrigatória — as duas coisas
-                      que antes tornavam um documento invisível para o bot sem avisar.
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-                    Somente administradores podem cadastrar conteúdo do bot.
-                  </p>
-                )}
-              </div>
-
-              {/* Observação */}
-              <div className="mb-6 border-t border-gray-100 pt-4">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="text-sm font-semibold text-gray-800">Observação (últimos 7 dias)</h3>
-                  <button type="button" onClick={carregarBotMetricas} disabled={botCarregando === "metricas"}
-                    className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                    {botCarregando === "metricas" ? "Carregando..." : "Carregar"}
-                  </button>
-                </div>
-                {!botMetricas ? (
-                  <p className="text-xs text-gray-400">Sem dados carregados.</p>
-                ) : (
-                  <>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="text-gray-500 text-left">
-                            <th className="py-1 pr-3">Recorte</th>
-                            <th className="py-1 pr-3">Aceite</th>
-                            <th className="py-1 pr-3">Sem edição</th>
-                            <th className="py-1 pr-3">Descarte</th>
-                            <th className="py-1 pr-3">Bloqueio</th>
-                            <th className="py-1 pr-3">p95</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {[
-                            ["Geral", botMetricas.geral],
-                            ...Object.entries(botMetricas.por_persona ?? {}),
-                            ...Object.entries(botMetricas.por_faixa_horario ?? {}),
-                          ].map(([rotulo, b]: any) => (
-                            <tr key={rotulo} className="border-t border-gray-100">
-                              <td className="py-1 pr-3 capitalize">{String(rotulo).replace(/_/g, " ")}</td>
-                              <td className="py-1 pr-3">{formatarTaxa(b?.taxa_aceite)}</td>
-                              <td className="py-1 pr-3">{formatarTaxa(b?.taxa_aceite_sem_edicao)}</td>
-                              <td className="py-1 pr-3">{formatarTaxa(b?.taxa_descarte)}</td>
-                              <td className="py-1 pr-3">{formatarTaxa(b?.taxa_bloqueio)}</td>
-                              <td className="py-1 pr-3">{formatarLatencia(b?.latencia_p95_ms)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="mt-2 text-xs text-gray-600">
-                      Custo: {formatarCusto(botMetricas.geral?.custo_total, botMetricas.geral?.custo_configurado)}
-                      {" · "}rascunhos decididos: {formatarInteiro(botMetricas.geral?.decididos)}
-                    </p>
-                    {Object.keys(botMetricas.geral?.bloqueios_por_motivo ?? {}).length > 0 ? (
-                      <p className="mt-1 text-xs text-gray-600">
-                        Bloqueios: {Object.entries(botMetricas.geral.bloqueios_por_motivo)
-                          .map(([m, n]) => `${m} ${n}`).join(" · ")}
-                      </p>
-                    ) : null}
-                    <div className="mt-3 rounded border border-gray-200 bg-gray-50 p-3">
-                      <p className="text-xs font-semibold text-gray-700 mb-1">Amostra para decidir o modo automático</p>
-                      <ul className="space-y-0.5">
-                        {linhasDoChecklist(botMetricas.pronto_para_decidir_auto).map((linha) => (
-                          <li key={linha.rotulo} className="text-xs text-gray-600">
-                            {linha.atendido ? "✓" : "○"} {linha.rotulo}
-                            {linha.detalhe ? <span className="text-gray-400"> — {linha.detalhe}</span> : null}
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-2 text-[11px] text-gray-500">
-                        {botMetricas.pronto_para_decidir_auto?.observacao}
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Teste */}
-              <div className="border-t border-gray-100 pt-4">
-                <h3 className="text-sm font-semibold text-gray-800 mb-2">Testar sem enviar</h3>
-                <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)]">
-                  <select value={botSimPersona} onChange={(e) => setBotSimPersona(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                    <option value="tutor">Como tutor</option>
-                    <option value="clinica">Como clínica</option>
-                  </select>
-                  <input value={botSimMensagem} onChange={(e) => setBotSimMensagem(e.target.value)}
-                    placeholder="Digite a pergunta de um cliente"
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-                </div>
-                <textarea value={botSimHistorico} onChange={(e) => setBotSimHistorico(e.target.value)}
-                  rows={3}
-                  placeholder={"Conversa anterior (opcional), uma mensagem por linha:\ncliente: quanto custa o eco?\nnos: Ecocardiograma custa R$ 180,00."}
-                  className="mt-2 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" />
-                <p className="mt-1 text-[11px] text-gray-400">
-                  Sem prefixo, a linha conta como mensagem do cliente. Serve para testar se o bot
-                  entende &quot;e domiciliar?&quot; ou &quot;quanto fica entao?&quot; sem repetir o assunto.
-                </p>
-                <button type="button" onClick={simularBot}
-                  disabled={botCarregando === "simular" || botSimMensagem.trim().length < 3}
-                  className="mt-2 text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                  {botCarregando === "simular" ? "Simulando..." : "Ver o que o bot responderia"}
-                </button>
-                <p className="mt-1 text-[11px] text-gray-400">
-                  Faz chamada real de IA, então consome tokens. Nada é enviado ao cliente e nada entra nas métricas.
-                </p>
-                {botSimulacao ? (
-                  <div className="mt-3 rounded border border-gray-200 p-3 text-xs space-y-1">
-                    <p><span className="text-gray-500">decisão:</span> {botSimulacao.decisao} · <span className="text-gray-500">motivo:</span> {botSimulacao.motivo || "—"}</p>
-                    {botSimulacao.texto_gerado ? (
-                      <p className="whitespace-pre-wrap text-gray-800 bg-gray-50 rounded p-2">{botSimulacao.texto_gerado}</p>
-                    ) : (
-                      <p className="text-gray-500">Nenhum texto gerado — veja o motivo acima.</p>
-                    )}
-                    <p className="text-gray-400">
-                      {formatarInteiro(botSimulacao.input_tokens)} tokens entrada · {formatarInteiro(botSimulacao.output_tokens)} saída · {formatarLatencia(botSimulacao.latencia_ms)}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
+            <CartaoPainelBot
+              botErro={botErro}
+              carregarBotClinicas={carregarBotClinicas}
+              botCarregando={botCarregando}
+              botClinicas={botClinicas}
+              alterarParticipacao={alterarParticipacao}
+              botClinicaBusca={botClinicaBusca}
+              setBotClinicaBusca={setBotClinicaBusca}
+              alterarModoDaClinica={alterarModoDaClinica}
+              removerMarcacaoDaClinica={removerMarcacaoDaClinica}
+              carregarBotProntidao={carregarBotProntidao}
+              botProntidao={botProntidao}
+              carregarBotConteudo={carregarBotConteudo}
+              botConteudo={botConteudo}
+              isAdmin={isAdmin}
+              botForm={botForm}
+              setBotForm={setBotForm}
+              botFormErros={botFormErros}
+              salvarBotConteudo={salvarBotConteudo}
+              carregarBotMetricas={carregarBotMetricas}
+              botMetricas={botMetricas}
+              botSimPersona={botSimPersona}
+              setBotSimPersona={setBotSimPersona}
+              botSimMensagem={botSimMensagem}
+              setBotSimMensagem={setBotSimMensagem}
+              botSimHistorico={botSimHistorico}
+              setBotSimHistorico={setBotSimHistorico}
+              simularBot={simularBot}
+              botSimulacao={botSimulacao}
+            />
 
             {/* Texto do Rodapé */}
-            <div className="fc-settings-card">
-              <h2 className="text-lg font-semibold mb-4">Texto do Rodapé do Laudo</h2>
-              <textarea
-                value={configEmpresa.texto_rodape_laudo ?? ""}
-                onChange={(e) => setConfigEmpresa({ ...configEmpresa, texto_rodape_laudo: e.target.value })}
-                rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
+            <CartaoTextoRodape
+              configEmpresa={configEmpresa}
+              setConfigEmpresa={setConfigEmpresa}
+            />
           </div>
         )}
 
