@@ -263,7 +263,10 @@ def _resolve_basis(item: Any, snapshot: dict) -> dict | None:
     section, _, rest = path.partition(".")
     if section in {"acquisition_view", "exam_date", "excluded_ambiguous_measurements", "excluded_unconfirmed_measurements"}:
         actual = snapshot.get(section)
-        if not actual or not _same_value(item.value, actual):
+        if not actual:
+            blank = _plain(item.value.strip("[]")) in _BLANK_CITATIONS
+            return {"field": section, "value": "Não preenchido", "blank": True} if blank else None
+        if not _same_value(item.value, actual):
             return None
         return {"field": section, "value": ", ".join(actual) if isinstance(actual, list) else str(actual)}
     if section not in {"current_fields", "report_context", "exam_context", "current_measurements", "acquisition_methods"} or not rest:

@@ -328,6 +328,10 @@ class ClinicalReviewContractsTest(unittest.TestCase):
         fact = {"field": "current_fields.conclusao", "value": "Revisar integração clínica."}
         findings, _ = review.validate_review(output_with(finding_data(kind="alert", field_key="conclusao", suggested_text=None, basis=[fact, blank])), self.snapshot, self.sources)
         self.assertEqual(findings[0]["basis"][1], {"field": "current_fields.valva_mitral", "value": "Não preenchido"})
+        for section, value, accepted in [("acquisition_view", "vazio", 1), ("excluded_ambiguous_measurements", "[]", 1), ("acquisition_view", "eixo_curto", 0)]:
+            with self.subTest(section=section, value=value):
+                findings, _ = review.validate_review(output_with(finding_data(kind="alert", suggested_text=None, basis=[fact, {"field": section, "value": value}])), self.snapshot, self.sources)
+                self.assertEqual(len(findings), accepted)
         findings, _ = review.validate_review(output_with(finding_data(field_key="valva_mitral", suggested_text="Valva mitral normal.", basis=[fact, blank])), self.snapshot, self.sources)
         self.assertEqual(findings, [])
 
