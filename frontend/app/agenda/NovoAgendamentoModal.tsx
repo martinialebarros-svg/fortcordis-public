@@ -46,19 +46,6 @@ import {
   prepararWhatsappsFormulario,
 } from "@/lib/clinica-whatsapp";
 import {
-  addRacaCustomPorEspecie,
-  editarRacaCatalogo,
-  excluirRacaCatalogo,
-  getRacaOptions,
-  getRacasCatalogo,
-  loadAjustesRacasPorEspecie,
-  loadRacasCustomPorEspecie,
-  saveAjustesRacasPorEspecie,
-  saveRacasCustomPorEspecie,
-  type AjustesRacasPorEspecie,
-  type RacasCustomPorEspecie,
-} from "@/lib/racas";
-import {
   AGENDA_WHATSAPP_TEMPLATES,
   isValidAgendaWhatsAppServiceName,
   normalizeAgendaWhatsAppServiceName,
@@ -106,6 +93,19 @@ import {
   clinicaTemGeorreferenciamento,
   resumoEnderecoTutor,
   detalharComposicaoDeslocamento,
+  parseApiDateTime,
+  toInputDate,
+  agoraFortalezaIso,
+  toBrDate,
+  isDataPassada,
+  getDiaRelativo,
+  toInputTime,
+  toApiDateTime,
+  extrairHoraDataHora,
+  extrairMensagemErro,
+  extrairConflitoDeslocamento,
+  extrairReservaExpirada,
+  motivoAgendaFechadaConfirmavel,
 } from "./novo-agendamento/utilitarios";
 import SecaoTutor from "./novo-agendamento/SecaoTutor";
 import SecaoAnimal from "./novo-agendamento/SecaoAnimal";
@@ -119,6 +119,7 @@ import AvisoBloqueioManual from "./novo-agendamento/AvisoBloqueioManual";
 import PainelAssistente from "./novo-agendamento/PainelAssistente";
 import SecaoReserva from "./novo-agendamento/SecaoReserva";
 import CampoObservacoes from "./novo-agendamento/CampoObservacoes";
+import { useRacasAnimal } from "./novo-agendamento/useRacasAnimal";
 
 
 export default function NovoAgendamentoModal({ 
@@ -188,13 +189,22 @@ export default function NovoAgendamentoModal({
   const [salvandoAnimal, setSalvandoAnimal] = useState(false);
   const [novoTutor, setNovoTutor] = useState<NovoTutorForm>(buildInitialTutorForm());
   const [novoAnimal, setNovoAnimal] = useState<NovoAnimalForm>(buildInitialAnimalForm());
-  const [novaRaca, setNovaRaca] = useState("");
-  const [racasCustomPorEspecie, setRacasCustomPorEspecie] = useState<RacasCustomPorEspecie>({});
-  const [ajustesRacasPorEspecie, setAjustesRacasPorEspecie] = useState<AjustesRacasPorEspecie>({});
-  const [racasLoaded, setRacasLoaded] = useState(false);
-  const [gestaoRacasAberta, setGestaoRacasAberta] = useState(false);
-  const [racaEmEdicaoId, setRacaEmEdicaoId] = useState("");
-  const [nomeRacaEmEdicao, setNomeRacaEmEdicao] = useState("");
+  const {
+    novaRaca,
+    gestaoRacasAberta,
+    racaEmEdicaoId,
+    nomeRacaEmEdicao,
+    setNovaRaca,
+    setGestaoRacasAberta,
+    setRacaEmEdicaoId,
+    setNomeRacaEmEdicao,
+    opcoesRacaAnimal,
+    racaSelecionadaNoCatalogo,
+    cadastrarRacaAnimal,
+    iniciarEdicaoRacaAnimal,
+    salvarEdicaoRacaAnimal,
+    excluirRacaAnimal,
+  } = useRacasAnimal(novoAnimal, setNovoAnimal, fortinho);
   const [consultandoCepTutor, setConsultandoCepTutor] = useState(false);
   const [geocodificandoTutor, setGeocodificandoTutor] = useState(false);
   const [statusEnderecoTutor, setStatusEnderecoTutor] = useState("");
@@ -220,21 +230,6 @@ export default function NovoAgendamentoModal({
     buildInitialFormData(defaultDate, defaultTime)
   );
 
-  const racasCatalogo = getRacasCatalogo(
-    novoAnimal.especie,
-    racasCustomPorEspecie[novoAnimal.especie] || [],
-    ajustesRacasPorEspecie,
-  );
-  const opcoesRacaAnimal = getRacaOptions(
-    novoAnimal.especie,
-    novoAnimal.raca,
-    racasCustomPorEspecie[novoAnimal.especie] || [],
-    ajustesRacasPorEspecie,
-  );
-  const racaSelecionadaNoCatalogo = racasCatalogo.find(
-    (raca) => raca.nome === novoAnimal.raca,
-  );
-
   const isEditando = !!agendamento;
   const statusFormulario = isEditando
     ? (agendamento?.status || "Agendado")
@@ -249,33 +244,6 @@ export default function NovoAgendamentoModal({
     excecaoConcedida,
   };
   const excecaoManualAtiva = excecaoManualEstaLiberada(estadoExcecaoManual);
-
-  const parseApiDateTime = (value?: string): Date | null => {
-    if (!value) return null;
-
-    const match = value
-      .trim()
-      .match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?/);
-    if (match) {
-      const [, ano, mes, dia, hora, minuto, segundo = "0"] = match;
-      const local = new Date(
-        Number(ano),
-        Number(mes) - 1,
-        Number(dia),
-        Number(hora),
-        Number(minuto),
-        Number(segundo),
-        0
-      );
-      if (!Number.isNaN(local.getTime())) {
-        return local;
-      }
-    }
-
-    const normalized = value.includes("T") ? value : value.replace(" ", "T");
-    const parsed = new Date(normalized);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  };
 
   const parseAgendamentoInicio = (ag: any): Date | null => {
     if (ag?.data && ag?.hora) {
@@ -298,106 +266,10 @@ export default function NovoAgendamentoModal({
     return parseApiDateTime(ag?.inicio);
   };
 
-  const toInputDate = (date: Date): string => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
-
   const hojeLocalIso = (): string => {
     const agora = new Date();
     return toInputDate(agora);
   };
-
-  const agoraFortalezaIso = (): string => {
-    const partes = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Fortaleza",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date());
-    const valor = Object.fromEntries(partes.map((parte) => [parte.type, parte.value]));
-    return `${valor.year}-${valor.month}-${valor.day}T${valor.hour}:${valor.minute}:${valor.second}`;
-  };
-
-  const toBrDate = (isoDate?: string): string => {
-    const match = String(isoDate || "")
-      .trim()
-      .match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!match) return String(isoDate || "").trim();
-    const [, year, month, day] = match;
-    return `${day}/${month}/${year}`;
-  };
-
-  const isDataPassada = (isoDate?: string): boolean => {
-    const match = String(isoDate || "")
-      .trim()
-      .match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!match) return false;
-    const [, year, month, day] = match;
-    const dataSelecionada = new Date(Number(year), Number(month) - 1, Number(day), 0, 0, 0, 0);
-    if (Number.isNaN(dataSelecionada.getTime())) return false;
-    const agora = new Date();
-    const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 0, 0, 0, 0);
-    return dataSelecionada.getTime() < hoje.getTime();
-  };
-
-  const getDiaRelativo = (isoDate?: string): string => {
-    const match = String(isoDate || "")
-      .trim()
-      .match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!match) return "";
-
-    const [, year, month, day] = match;
-    const dataReferencia = new Date(Number(year), Number(month) - 1, Number(day), 0, 0, 0, 0);
-    if (Number.isNaN(dataReferencia.getTime())) return "";
-
-    const agora = new Date();
-    const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 0, 0, 0, 0);
-    const diffDias = Math.round((dataReferencia.getTime() - hoje.getTime()) / (24 * 60 * 60 * 1000));
-
-    if (diffDias === 0) return "hoje";
-    if (diffDias === 1) return "amanhã";
-    if (diffDias === 2) return "depois de amanhã";
-    return "";
-  };
-
-  const toInputTime = (date: Date): string => {
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
-    return `${hours}:${minutes}`;
-  };
-
-  const toApiDateTime = (date: Date): string => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
-    const seconds = String(date.getSeconds()).padStart(2, "0");
-    return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
-  };
-
-  useEffect(() => {
-    setRacasCustomPorEspecie(loadRacasCustomPorEspecie());
-    setAjustesRacasPorEspecie(loadAjustesRacasPorEspecie());
-    setRacasLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    if (!racasLoaded) return;
-    saveRacasCustomPorEspecie(racasCustomPorEspecie);
-  }, [racasCustomPorEspecie, racasLoaded]);
-
-  useEffect(() => {
-    if (!racasLoaded) return;
-    saveAjustesRacasPorEspecie(ajustesRacasPorEspecie);
-  }, [ajustesRacasPorEspecie, racasLoaded]);
 
   // Inicializa formulario ao abrir no modo "novo" sem resetar quando pacientes/tutores atualizam.
   useEffect(() => {
@@ -1807,11 +1679,6 @@ export default function NovoAgendamentoModal({
     );
   };
 
-  const extrairHoraDataHora = (value: string): string => {
-    const [, hora] = String(value || "").split(" ");
-    return hora || value;
-  };
-
   const buscarSugestoesHorario = async () => {
     if (preferenciaResolvida.erro) {
       setErroSugestoes(preferenciaResolvida.erro);
@@ -1918,49 +1785,6 @@ export default function NovoAgendamentoModal({
     }
   };
 
-  const extrairMensagemErro = (detail: any, fallback = "Falha inesperada."): string => {
-    if (typeof detail === "string" && detail.trim()) return detail;
-    if (detail && typeof detail === "object") {
-      if (typeof detail.mensagem === "string" && detail.mensagem.trim()) return detail.mensagem;
-      if (typeof detail.message === "string" && detail.message.trim()) return detail.message;
-      if (typeof detail.detail === "string" && detail.detail.trim()) return detail.detail;
-    }
-    return fallback;
-  };
-
-  const extrairConflitoDeslocamento = (error: any): ConflitoDeslocamentoDetail | null => {
-    if (error?.response?.status !== 409) return null;
-    const detail = error?.response?.data?.detail;
-    if (
-      detail && typeof detail === "object" &&
-      ["CONFLITO_DESLOCAMENTO", "PRIMEIRA_SAIDA_INVIAVEL"].includes(detail.codigo)
-    ) {
-      return detail as ConflitoDeslocamentoDetail;
-    }
-
-    const detailStr = String(detail || "");
-    if (detailStr.toLowerCase().includes("deslocamento")) {
-      return { mensagem: detailStr, confirmavel: false };
-    }
-    return null;
-  };
-
-  const extrairReservaExpirada = (error: any): ReservaExpiradaDetail | null => {
-    if (error?.response?.status !== 409) return null;
-    const detail = error?.response?.data?.detail;
-    if (
-      detail &&
-      typeof detail === "object" &&
-      [
-        "CONFIRMACAO_SLOT_RESERVA_EXPIRADA",
-        "CONFIRMACAO_REATIVACAO_RESERVA_EXPIRADA",
-      ].includes(detail.codigo)
-    ) {
-      return detail as ReservaExpiradaDetail;
-    }
-    return null;
-  };
-
   const confirmarRevisaoReservaExpirada = async (
     detail: ReservaExpiradaDetail
   ): Promise<boolean> => {
@@ -1995,15 +1819,6 @@ export default function NovoAgendamentoModal({
         : "Revisei as mensagens e quero agendar",
       cancelLabel: reativandoMesmaReserva ? "Cancelar" : "Voltar e verificar WhatsApp",
     });
-  };
-
-  const motivoAgendaFechadaConfirmavel = (motivo?: string | null): boolean => {
-    const texto = String(motivo || "").trim();
-    return [
-      "Agenda fechada",
-      "Horario fora do funcionamento da agenda",
-      "Horario fora da excecao desta data",
-    ].some((prefixo) => texto.startsWith(prefixo));
   };
 
   const confirmarAgendamentoAgendaFechadaAdmin = async (motivo: string): Promise<boolean> =>
@@ -2056,97 +1871,6 @@ export default function NovoAgendamentoModal({
     setRacaEmEdicaoId("");
     setNomeRacaEmEdicao("");
     setModalAnimalAberto(true);
-  };
-
-  const nomesDeRacaIguais = (primeira: string, segunda: string): boolean =>
-    primeira.localeCompare(segunda, "pt-BR", { sensitivity: "base" }) === 0;
-
-  const cadastrarRacaAnimal = () => {
-    const nome = novaRaca.trim();
-    if (!nome) return;
-
-    const racaExistente = racasCatalogo.find((raca) => nomesDeRacaIguais(raca.nome, nome));
-    if (racaExistente) {
-      setNovoAnimal((prev) => ({ ...prev, raca: racaExistente.nome }));
-      setNovaRaca("");
-      fortinho.notify({
-        title: "Raça já cadastrada",
-        message: `${racaExistente.nome} já está disponível para ${novoAnimal.especie.toLowerCase()}.`,
-        mood: "happy",
-        gesture: "idle",
-      });
-      return;
-    }
-
-    setRacasCustomPorEspecie((prev) => addRacaCustomPorEspecie(prev, novoAnimal.especie, nome));
-    setNovoAnimal((prev) => ({ ...prev, raca: nome }));
-    setNovaRaca("");
-  };
-
-  const iniciarEdicaoRacaAnimal = () => {
-    if (!racaSelecionadaNoCatalogo) return;
-    setRacaEmEdicaoId(racaSelecionadaNoCatalogo.id);
-    setNomeRacaEmEdicao(racaSelecionadaNoCatalogo.nome);
-  };
-
-  const salvarEdicaoRacaAnimal = () => {
-    const nome = nomeRacaEmEdicao.trim();
-    const racaEmEdicao = racasCatalogo.find((raca) => raca.id === racaEmEdicaoId);
-    if (!nome || !racaEmEdicao) return;
-
-    const duplicada = racasCatalogo.some(
-      (raca) => raca.id !== racaEmEdicao.id && nomesDeRacaIguais(raca.nome, nome),
-    );
-    if (duplicada) {
-      fortinho.notify({
-        title: "Raça já cadastrada",
-        message: "Escolha um nome diferente para a raça.",
-        mood: "alert",
-        gesture: "idle",
-      });
-      return;
-    }
-
-    const atualizado = editarRacaCatalogo(
-      racasCustomPorEspecie,
-      ajustesRacasPorEspecie,
-      novoAnimal.especie,
-      racaEmEdicao,
-      nome,
-    );
-    setRacasCustomPorEspecie(atualizado.racasCustomPorEspecie);
-    setAjustesRacasPorEspecie(atualizado.ajustesPorEspecie);
-    setNovoAnimal((prev) => ({ ...prev, raca: nome }));
-    setRacaEmEdicaoId("");
-    setNomeRacaEmEdicao("");
-  };
-
-  const excluirRacaAnimal = async () => {
-    if (!racaSelecionadaNoCatalogo) return;
-
-    const confirmou = await fortinho.confirm({
-      title: "Excluir raça do catálogo",
-      message:
-        `Deseja excluir ${racaSelecionadaNoCatalogo.nome} das opções de ${novoAnimal.especie.toLowerCase()}? ` +
-        "Os animais já cadastrados não serão alterados.",
-      mood: "alert",
-      gesture: "idle",
-      confirmLabel: "Excluir raça",
-      cancelLabel: "Cancelar",
-    });
-    if (!confirmou) return;
-
-    const atualizado = excluirRacaCatalogo(
-      racasCustomPorEspecie,
-      ajustesRacasPorEspecie,
-      novoAnimal.especie,
-      racaSelecionadaNoCatalogo,
-    );
-    setRacasCustomPorEspecie(atualizado.racasCustomPorEspecie);
-    setAjustesRacasPorEspecie(atualizado.ajustesPorEspecie);
-    setNovoAnimal((prev) => ({ ...prev, raca: "" }));
-    setRacaEmEdicaoId("");
-    setNomeRacaEmEdicao("");
   };
 
   const salvarNovoTutor = async () => {

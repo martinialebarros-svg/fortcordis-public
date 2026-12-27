@@ -18,6 +18,8 @@ import type {
   FormDataAgenda,
   NovoTutorForm,
   NovoAnimalForm,
+  ConflitoDeslocamentoDetail,
+  ReservaExpiradaDetail,
 } from "./tipos";
 
 export const LIMITE_MINUTOS_PROXIMIDADE = 25;
@@ -335,3 +337,173 @@ export const resumirPrimeiraSaidaSugestao = (item: SugestaoHorarioItem): string 
     : "";
   return `${viagem}${fonte}.${horarioMinimo}`;
 };
+
+// Funções de datas, horários e mensagens de erro da API, sem estado.
+// Antes ficavam dentro do componente NovoAgendamentoModal; o corpo de cada uma é o mesmo.
+
+export const parseApiDateTime = (value?: string): Date | null => {
+  if (!value) return null;
+
+  const match = value
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (match) {
+    const [, ano, mes, dia, hora, minuto, segundo = "0"] = match;
+    const local = new Date(
+      Number(ano),
+      Number(mes) - 1,
+      Number(dia),
+      Number(hora),
+      Number(minuto),
+      Number(segundo),
+      0
+    );
+    if (!Number.isNaN(local.getTime())) {
+      return local;
+    }
+  }
+
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+export const toInputDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+export const agoraFortalezaIso = (): string => {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Fortaleza",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const valor = Object.fromEntries(partes.map((parte) => [parte.type, parte.value]));
+  return `${valor.year}-${valor.month}-${valor.day}T${valor.hour}:${valor.minute}:${valor.second}`;
+};
+
+export const toBrDate = (isoDate?: string): string => {
+  const match = String(isoDate || "")
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return String(isoDate || "").trim();
+  const [, year, month, day] = match;
+  return `${day}/${month}/${year}`;
+};
+
+export const isDataPassada = (isoDate?: string): boolean => {
+  const match = String(isoDate || "")
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const [, year, month, day] = match;
+  const dataSelecionada = new Date(Number(year), Number(month) - 1, Number(day), 0, 0, 0, 0);
+  if (Number.isNaN(dataSelecionada.getTime())) return false;
+  const agora = new Date();
+  const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 0, 0, 0, 0);
+  return dataSelecionada.getTime() < hoje.getTime();
+};
+
+export const getDiaRelativo = (isoDate?: string): string => {
+  const match = String(isoDate || "")
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return "";
+
+  const [, year, month, day] = match;
+  const dataReferencia = new Date(Number(year), Number(month) - 1, Number(day), 0, 0, 0, 0);
+  if (Number.isNaN(dataReferencia.getTime())) return "";
+
+  const agora = new Date();
+  const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 0, 0, 0, 0);
+  const diffDias = Math.round((dataReferencia.getTime() - hoje.getTime()) / (24 * 60 * 60 * 1000));
+
+  if (diffDias === 0) return "hoje";
+  if (diffDias === 1) return "amanhã";
+  if (diffDias === 2) return "depois de amanhã";
+  return "";
+};
+
+export const toInputTime = (date: Date): string => {
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+};
+
+export const toApiDateTime = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
+};
+
+export const extrairHoraDataHora = (value: string): string => {
+  const [, hora] = String(value || "").split(" ");
+  return hora || value;
+};
+
+export const extrairMensagemErro = (detail: any, fallback = "Falha inesperada."): string => {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (detail && typeof detail === "object") {
+    if (typeof detail.mensagem === "string" && detail.mensagem.trim()) return detail.mensagem;
+    if (typeof detail.message === "string" && detail.message.trim()) return detail.message;
+    if (typeof detail.detail === "string" && detail.detail.trim()) return detail.detail;
+  }
+  return fallback;
+};
+
+export const extrairConflitoDeslocamento = (error: any): ConflitoDeslocamentoDetail | null => {
+  if (error?.response?.status !== 409) return null;
+  const detail = error?.response?.data?.detail;
+  if (
+    detail && typeof detail === "object" &&
+    ["CONFLITO_DESLOCAMENTO", "PRIMEIRA_SAIDA_INVIAVEL"].includes(detail.codigo)
+  ) {
+    return detail as ConflitoDeslocamentoDetail;
+  }
+
+  const detailStr = String(detail || "");
+  if (detailStr.toLowerCase().includes("deslocamento")) {
+    return { mensagem: detailStr, confirmavel: false };
+  }
+  return null;
+};
+
+export const extrairReservaExpirada = (error: any): ReservaExpiradaDetail | null => {
+  if (error?.response?.status !== 409) return null;
+  const detail = error?.response?.data?.detail;
+  if (
+    detail &&
+    typeof detail === "object" &&
+    [
+      "CONFIRMACAO_SLOT_RESERVA_EXPIRADA",
+      "CONFIRMACAO_REATIVACAO_RESERVA_EXPIRADA",
+    ].includes(detail.codigo)
+  ) {
+    return detail as ReservaExpiradaDetail;
+  }
+  return null;
+};
+
+export const motivoAgendaFechadaConfirmavel = (motivo?: string | null): boolean => {
+  const texto = String(motivo || "").trim();
+  return [
+    "Agenda fechada",
+    "Horario fora do funcionamento da agenda",
+    "Horario fora da excecao desta data",
+  ].some((prefixo) => texto.startsWith(prefixo));
+};
+
+export const nomesDeRacaIguais = (primeira: string, segunda: string): boolean =>
+  primeira.localeCompare(segunda, "pt-BR", { sensitivity: "base" }) === 0;
