@@ -5,14 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   X,
   Calendar,
-  Clock,
-  Sparkles,
   Check,
   Copy,
   MessageCircle,
-  Pencil,
-  Plus,
-  Trash2,
   Send,
   Loader2,
 } from "lucide-react";
@@ -41,7 +36,6 @@ import { normalizarCoordenadaOpcional } from "@/lib/coordinates";
 import { validarHorarioAgendamento } from "@/lib/agenda-config";
 import {
   criarPrazoPadraoReserva,
-  criarPrazoReservaPorHoras,
   formatarPrazoReserva,
   montarLinkWhatsAppReserva,
 } from "@/lib/agenda-reserva-manual";
@@ -111,10 +105,7 @@ import {
   tutorTemGeorreferenciamento,
   clinicaTemGeorreferenciamento,
   resumoEnderecoTutor,
-  formatarMoedaBRL,
   detalharComposicaoDeslocamento,
-  resumirDeslocamentoSugestao,
-  resumirPrimeiraSaidaSugestao,
 } from "./novo-agendamento/utilitarios";
 import SecaoTutor from "./novo-agendamento/SecaoTutor";
 import SecaoAnimal from "./novo-agendamento/SecaoAnimal";
@@ -122,6 +113,12 @@ import SecaoClinica from "./novo-agendamento/SecaoClinica";
 import SecaoServico from "./novo-agendamento/SecaoServico";
 import ModalCadastroTutor from "./novo-agendamento/ModalCadastroTutor";
 import ModalCadastroAnimal from "./novo-agendamento/ModalCadastroAnimal";
+import CamposDataHora from "./novo-agendamento/CamposDataHora";
+import BarraAssistente from "./novo-agendamento/BarraAssistente";
+import AvisoBloqueioManual from "./novo-agendamento/AvisoBloqueioManual";
+import PainelAssistente from "./novo-agendamento/PainelAssistente";
+import SecaoReserva from "./novo-agendamento/SecaoReserva";
+import CampoObservacoes from "./novo-agendamento/CampoObservacoes";
 
 
 export default function NovoAgendamentoModal({ 
@@ -3481,542 +3478,88 @@ export default function NovoAgendamentoModal({
           />
 
           {/* Data e Hora */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                <Calendar className="w-4 h-4 inline mr-1" />
-                Data *
-              </label>
-              <input
-                type="date"
-                required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                value={formData.data}
-                onChange={(e) => handleDataChange(e.target.value)}
-                disabled={bloquearDataManual}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                <Clock className="w-4 h-4 inline mr-1" />
-                Hora *
-              </label>
-              <input
-                type="time"
-                required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                value={formData.hora}
-                onChange={(e) => setFormData({...formData, hora: e.target.value})}
-                disabled={bloquearHoraManual}
-              />
-            </div>
-          </div>
-          <div className="fc-appointment-assistant rounded-lg border px-3 py-3">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-blue-900 flex items-center gap-2">
-                  <Sparkles className="h-4 w-4" />
-                  {tituloAssistente}
-                </div>
-                <p className="text-xs text-blue-800">
-                  {descricaoAssistente}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={buscarSugestoesHorario}
-                disabled={carregandoSugestoes || Boolean(preferenciaResolvida.erro) || (!isEditando && !assistenteProntoParaSugerir)}
-                className="w-full md:w-auto px-3 py-2 rounded-md bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-60"
-              >
-                {rotuloBotaoAssistente}
-              </button>
-            </div>
-          </div>
-          {!isEditando && bloqueioManualAssistenteAtivo && (
-            <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-              {decisaoAssistente !== "sem_opcao" && (
-                <span>
-                  {isAdmin
-                    ? "Data/hora manuais ficam bloqueadas até você conceder a exceção administrativa acima."
-                    : "Data/hora manuais ficam bloqueadas enquanto o assistente guiado estiver ativo. Se nenhuma oferta atender, marque a recusa para seguir o fluxo de excecao."}
-                </span>
-              )}
-              {decisaoAssistente === "sem_opcao" && isAdmin && !excecaoConcedida && (
-                <span>
-                  Como admin, registre o motivo e clique em <strong>Conceder excecao</strong> para liberar ajuste manual.
-                </span>
-              )}
-              {decisaoAssistente === "sem_opcao" && !isAdmin && (
-                <span>
-                  Seu perfil nao pode liberar horario manual. Registre o motivo e solicite excecao ao administrador.
-                </span>
-              )}
-            </div>
-          )}
+          <CamposDataHora
+            formData={formData}
+            handleDataChange={handleDataChange}
+            bloquearDataManual={bloquearDataManual}
+            setFormData={setFormData}
+            bloquearHoraManual={bloquearHoraManual}
+          />
+          <BarraAssistente
+            tituloAssistente={tituloAssistente}
+            descricaoAssistente={descricaoAssistente}
+            buscarSugestoesHorario={buscarSugestoesHorario}
+            carregandoSugestoes={carregandoSugestoes}
+            preferenciaResolvida={preferenciaResolvida}
+            isEditando={isEditando}
+            assistenteProntoParaSugerir={assistenteProntoParaSugerir}
+            rotuloBotaoAssistente={rotuloBotaoAssistente}
+          />
+          <AvisoBloqueioManual
+            isEditando={isEditando}
+            bloqueioManualAssistenteAtivo={bloqueioManualAssistenteAtivo}
+            decisaoAssistente={decisaoAssistente}
+            isAdmin={isAdmin}
+            excecaoConcedida={excecaoConcedida}
+          />
 
-          <div className="fc-appointment-assistant-detail rounded-lg border p-3 space-y-3">
-            <div className="text-sm font-medium text-blue-900 flex items-center gap-2">
-              <Sparkles className="h-4 w-4" />
-              Panorama e desfecho do assistente
-            </div>
+          <PainelAssistente
+            descricaoAssistente={descricaoAssistente}
+            mensagemProximidade={mensagemProximidade}
+            isEditando={isEditando}
+            etapaWizardAtual={etapaWizardAtual}
+            indiceEtapaWizardNovo={indiceEtapaWizardNovo}
+            assistenteProntoParaSugerir={assistenteProntoParaSugerir}
+            atendimentoDomiciliar={atendimentoDomiciliar}
+            itensIgnoradosJanela={itensIgnoradosJanela}
+            erroSugestoes={erroSugestoes}
+            mensagemSugestoes={mensagemSugestoes}
+            ofertasPanoramicasConsultadas={ofertasPanoramicasConsultadas}
+            totalSugestoes={totalSugestoes}
+            dataSelecionadaPassada={dataSelecionadaPassada}
+            isAdmin={isAdmin}
+            liberarFluxoRetroativoAdmin={liberarFluxoRetroativoAdmin}
+            sugestoesHorario={sugestoesHorario}
+            toBrDate={toBrDate}
+            extrairHoraDataHora={extrairHoraDataHora}
+            confirmarAceiteSugestao={confirmarAceiteSugestao}
+            indiceOfertaEmValidacao={indiceOfertaEmValidacao}
+            loading={loading}
+            decisaoAssistente={decisaoAssistente}
+            liberarFluxoManual={liberarFluxoManual}
+            carregandoCreditoCliente={carregandoCreditoCliente}
+            erroCreditoCliente={erroCreditoCliente}
+            clienteComCredito={clienteComCredito}
+            saldoCreditoCliente={saldoCreditoCliente}
+            aplicarSugestaoHorario={aplicarSugestaoHorario}
+          />
 
-            <p className="text-xs text-blue-800">
-              {descricaoAssistente}
-            </p>
-
-            {mensagemProximidade && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                <strong>Assistente inteligente:</strong> {mensagemProximidade}
-                {!isEditando && (
-                  <div className="mt-1">
-                    Proximo passo: gerar melhor oferta para visualizar o panorama completo antes de confirmar com o cliente.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {!isEditando && etapaWizardAtual && (
-              <div className="rounded-md border border-blue-200 bg-white px-2 py-2 space-y-2">
-                <div className="text-xs font-semibold text-blue-900">
-                  Etapa atual: {indiceEtapaWizardNovo + 1}/{ETAPAS_WIZARD_NOVO.length} - {etapaWizardAtual.titulo}
-                </div>
-                <div className="text-[11px] text-blue-700">
-                  {etapaWizardAtual.descricao}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ETAPAS_WIZARD_NOVO.map((etapa, idx) => {
-                    const concluida = idx < indiceEtapaWizardNovo;
-                    const ativa = idx === indiceEtapaWizardNovo;
-                    const className = ativa
-                      ? "rounded-md border border-blue-300 bg-blue-50 px-2 py-1"
-                      : concluida
-                        ? "rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1"
-                        : "rounded-md border border-gray-200 bg-gray-50 px-2 py-1";
-                    const tituloClass = ativa
-                      ? "text-[11px] font-semibold text-blue-900"
-                      : concluida
-                        ? "text-[11px] font-semibold text-emerald-900"
-                        : "text-[11px] font-semibold text-gray-600";
-                    const descClass = ativa
-                      ? "text-[11px] text-blue-700"
-                      : concluida
-                        ? "text-[11px] text-emerald-700"
-                        : "text-[11px] text-gray-500";
-
-                    return (
-                      <div key={etapa.id} className={className}>
-                        <div className={tituloClass}>Etapa {idx + 1}: {etapa.titulo}</div>
-                        <div className={descClass}>{etapa.descricao}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {!isEditando && !assistenteProntoParaSugerir && (
-              <div className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs text-blue-700">
-                Preencha {atendimentoDomiciliar ? "tutor georreferenciado" : "clinica georreferenciada"}, servico e data para iniciar o assistente guiado.
-              </div>
-            )}
-
-            {itensIgnoradosJanela > 0 && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                {itensIgnoradosJanela} opcao(oes) foram ignoradas por estarem fora da janela operacional/agenda fechada.
-              </div>
-            )}
-
-            {erroSugestoes && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">
-                {erroSugestoes}
-              </div>
-            )}
-
-            {mensagemSugestoes && !erroSugestoes && (
-              <div className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs text-blue-700">
-                {mensagemSugestoes}
-              </div>
-            )}
-
-            {!isEditando && assistenteProntoParaSugerir && ofertasPanoramicasConsultadas && totalSugestoes === 0 && dataSelecionadaPassada && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 space-y-2">
-                <div className="text-xs text-amber-900">
-                  Data passada detectada sem oferta operacional. Para lancamento retroativo, e obrigatorio registrar justificativa.
-                </div>
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={liberarFluxoRetroativoAdmin}
-                    className="px-3 py-1.5 rounded-md bg-amber-600 text-white text-xs hover:bg-amber-700"
-                  >
-                    Liberar lancamento retroativo (admin)
-                  </button>
-                ) : (
-                  <div className="text-xs text-amber-800">
-                    Seu perfil nao pode liberar lancamento retroativo. Solicite um administrador.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {!isEditando && totalSugestoes > 0 && (
-              <div className="rounded-md border border-blue-300 bg-white px-3 py-3 space-y-2">
-                <div className="text-xs font-semibold text-blue-900">
-                  Panorama de ofertas: {totalSugestoes} opcao(oes) sugerida(s)
-                </div>
-                <div className="space-y-2">
-                  {sugestoesHorario.map((item, idx) => (
-                    <div
-                      key={`${item.inicio}-${idx}`}
-                      className="rounded-md border border-blue-100 bg-blue-50/30 px-2 py-2"
-                    >
-                      <div className="text-sm font-medium text-gray-900">
-                        Oferta {idx + 1}: {toBrDate(String(item.inicio || "").split(" ")[0])} - {extrairHoraDataHora(item.inicio)} a{" "}
-                        {extrairHoraDataHora(item.fim)}
-                      </div>
-                      <div className="text-xs text-gray-600">
-                        Entre atendimentos: {item.tempo_deslocamento_total_min} min | Risco: {item.risco}
-                      </div>
-                      {resumirPrimeiraSaidaSugestao(item) && (
-                        <div className="text-xs font-medium text-teal-800">
-                          {resumirPrimeiraSaidaSugestao(item)}
-                        </div>
-                      )}
-                      <div className="text-xs text-gray-500">
-                        {resumirDeslocamentoSugestao(item)}
-                      </div>
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => void confirmarAceiteSugestao(item, idx)}
-                          disabled={indiceOfertaEmValidacao !== null || loading}
-                          className="px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {indiceOfertaEmValidacao === idx ? "Revalidando oferta..." : "Cliente aceitou esta oferta"}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {!isEditando && assistenteProntoParaSugerir && ofertasPanoramicasConsultadas && totalSugestoes > 0 && decisaoAssistente === "pendente" && (
-              <button
-                type="button"
-                onClick={liberarFluxoManual}
-                disabled={indiceOfertaEmValidacao !== null}
-                className="px-3 py-1.5 rounded-md border border-amber-300 text-amber-700 text-xs hover:bg-amber-50"
-              >
-                Nenhuma oferta atende a necessidade do cliente (recusar todas)
-              </button>
-            )}
-
-            {!isEditando && decisaoAssistente === "aceito" && (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
-                Aceite do cliente registrado. Agora basta salvar o agendamento.
-              </div>
-            )}
-
-            {!isEditando && carregandoCreditoCliente && (
-              <div className="rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-xs text-cyan-800">
-                Verificando se o cliente possui credito disponivel...
-              </div>
-            )}
-
-            {!isEditando && erroCreditoCliente && !carregandoCreditoCliente && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                {erroCreditoCliente}
-              </div>
-            )}
-
-            {clienteComCredito && !carregandoCreditoCliente && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                Cliente com credito ativo: <strong>{formatarMoedaBRL(saldoCreditoCliente)}</strong>. Confirme com
-                o cliente se deseja abater esse valor neste novo agendamento.
-              </div>
-            )}
-
-            {isEditando && sugestoesHorario.length > 0 && (
-              <div className="space-y-2">
-                {sugestoesHorario.map((item, idx) => (
-                  <button
-                    key={`${item.inicio}-${idx}`}
-                    type="button"
-                    onClick={() => aplicarSugestaoHorario(item)}
-                    className="w-full rounded-md border border-blue-200 bg-white px-3 py-2 text-left hover:border-blue-400"
-                  >
-                    <div className="text-sm font-medium text-gray-900">
-                      {extrairHoraDataHora(item.inicio)} - {extrairHoraDataHora(item.fim)}
-                    </div>
-                    <div className="text-xs text-gray-600">
-                      Entre atendimentos: {item.tempo_deslocamento_total_min} min | Risco: {item.risco}
-                    </div>
-                    {resumirPrimeiraSaidaSugestao(item) && (
-                      <div className="mt-1 text-xs font-medium text-teal-800">
-                        {resumirPrimeiraSaidaSugestao(item)}
-                      </div>
-                    )}
-                    <div className="mt-1 text-xs text-gray-500">
-                      {resumirDeslocamentoSugestao(item)}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {!pedidoWhatsApp && (!isEditando || formData.marcar_como_reserva) && (
-            <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-              {!isEditando && (
-                <label className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    checked={formData.marcar_como_reserva}
-                    onChange={(event) => {
-                      const marcada = event.target.checked;
-                      setFormData((prev) => ({
-                        ...prev,
-                        marcar_como_reserva: marcada,
-                        reserva_prazo_horas: marcada ? "3" : prev.reserva_prazo_horas,
-                        reserva_prazo_confirmacao: marcada
-                          ? criarPrazoPadraoReserva()
-                          : prev.reserva_prazo_confirmacao,
-                      }));
-                    }}
-                    className="mt-0.5 h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
-                  />
-                  <span>
-                    Marcar como <strong>reserva de horário</strong> (bloqueia o slot como pendente de confirmação).
-                  </span>
-                </label>
-              )}
-
-              <div className={isEditando ? "space-y-3" : "space-y-3 border-t border-amber-200 pt-3"}>
-                <div>
-                  <div className="mb-1 block text-xs font-semibold uppercase tracking-wide text-amber-800">
-                    Mensagem {isEditando ? "de confirmação" : "após salvar"}
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <label
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                        formData.reserva_destinatario_manual === "clinica"
-                          ? "border-amber-500 bg-white"
-                          : "border-amber-200 bg-amber-50/50"
-                      } ${atendimentoDomiciliar || !formData.clinica_id ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
-                    >
-                      <input
-                        type="radio"
-                        name="reserva_destinatario_manual"
-                        value="clinica"
-                        checked={formData.reserva_destinatario_manual === "clinica"}
-                        disabled={atendimentoDomiciliar || !formData.clinica_id}
-                        onChange={() => setFormData((prev) => ({ ...prev, reserva_destinatario_manual: "clinica" }))}
-                        className="h-4 w-4 border-amber-300 text-amber-600 focus:ring-amber-500"
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-semibold">Clínica</span>
-                        <span className="block truncate text-xs text-amber-800">
-                          {nomeClinicaReservaManual || "Selecione uma clínica"}
-                        </span>
-                      </span>
-                    </label>
-
-                    <label
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                        formData.reserva_destinatario_manual === "tutor"
-                          ? "border-amber-500 bg-white"
-                          : "border-amber-200 bg-amber-50/50"
-                      } ${!formData.tutor_id ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
-                    >
-                      <input
-                        type="radio"
-                        name="reserva_destinatario_manual"
-                        value="tutor"
-                        checked={formData.reserva_destinatario_manual === "tutor"}
-                        disabled={!formData.tutor_id}
-                        onChange={() => setFormData((prev) => ({ ...prev, reserva_destinatario_manual: "tutor" }))}
-                        className="h-4 w-4 border-amber-300 text-amber-600 focus:ring-amber-500"
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-semibold">Tutor/cliente</span>
-                        <span className="block truncate text-xs text-amber-800">
-                          {nomeTutorReservaManual || "Selecione um tutor"}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                </div>
-
-                {!isEditando && (
-                  formData.marcar_como_reserva ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="fc-reserva-prazo-horas" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-amber-800">
-                          Prazo para confirmação
-                        </label>
-                        <div className="flex max-w-xs overflow-hidden rounded-lg border border-amber-300 bg-white focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-200">
-                          <input
-                            id="fc-reserva-prazo-horas"
-                            type="number"
-                            required
-                            min="0.5"
-                            max="72"
-                            step="0.5"
-                            inputMode="decimal"
-                            value={formData.reserva_prazo_horas}
-                            onChange={(event) => {
-                              const valor = event.target.value;
-                              const horas = Number(valor);
-                              setFormData((prev) => ({
-                                ...prev,
-                                reserva_prazo_horas: valor,
-                                reserva_prazo_confirmacao:
-                                  Number.isFinite(horas) && horas >= 0.5 && horas <= 72
-                                    ? criarPrazoReservaPorHoras(horas)
-                                    : prev.reserva_prazo_confirmacao,
-                              }));
-                            }}
-                            className="min-w-0 flex-1 border-0 px-3 py-2 text-gray-900 outline-none"
-                          />
-                          <span className="flex items-center border-l border-amber-200 bg-amber-50 px-3 font-medium text-amber-800">
-                            horas
-                          </span>
-                        </div>
-                        <div className="mt-1 text-xs text-amber-800">
-                          O padrão é 3 horas; ajuste conforme o combinado com o cliente.
-                        </div>
-                      </div>
-                      <div>
-                        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                          Confirmar até
-                        </div>
-                        <div className="rounded-lg border border-amber-200 bg-white/80 px-3 py-2 font-medium text-gray-900">
-                          {formatarPrazoReserva(formData.reserva_prazo_confirmacao)}
-                        </div>
-                        <div className="mt-1 text-xs text-amber-800">
-                          O prazo precisa ser anterior ao horário reservado.
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                      Depois de salvar, o sistema mostrará o botão para avisar que o horário solicitado foi agendado.
-                    </div>
-                  )
-                )}
-
-                <div className="rounded-lg border border-amber-200 bg-white/70 px-3 py-3 text-xs text-amber-900">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      Contato atual: <strong>{destinatarioMensagemNome || "não selecionado"}</strong>
-                      {destinatarioMensagemTelefones.length > 0
-                        ? ` — ${destinatarioMensagemTelefones.map(formatarWhatsAppVisual).join(" / ")}`
-                        : " — sem WhatsApp cadastrado"}.
-                    </div>
-                    {!editandoWhatsappDestinatario ? (
-                      <button
-                        type="button"
-                        onClick={iniciarEdicaoWhatsappDestinatario}
-                        disabled={
-                          formData.reserva_destinatario_manual === "clinica"
-                            ? !formData.clinica_id
-                            : !formData.tutor_id
-                        }
-                        className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        {destinatarioMensagemTelefones.length > 0 ? "Editar WhatsApp" : "Adicionar WhatsApp"}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {editandoWhatsappDestinatario ? (
-                    <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3">
-                      <div className="space-y-2">
-                        {whatsappsDestinatarioEdicao.map((telefone, indice) => (
-                          <div key={`whatsapp-destinatario-${indice}`} className="flex items-end gap-2">
-                            <label className="min-w-0 flex-1">
-                              <span className="mb-1 block font-semibold text-amber-900">
-                                WhatsApp{formData.reserva_destinatario_manual === "clinica" ? ` ${indice + 1}` : ""}
-                              </span>
-                              <input
-                                type="tel"
-                                inputMode="tel"
-                                value={telefone}
-                                onChange={(event) => atualizarWhatsappDestinatarioEdicao(indice, event.target.value)}
-                                placeholder="(85) 99999-9999"
-                                className="w-full rounded-md border border-amber-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200"
-                              />
-                            </label>
-                            {formData.reserva_destinatario_manual === "clinica" && whatsappsDestinatarioEdicao.length > 1 ? (
-                              <button
-                                type="button"
-                                onClick={() => removerWhatsappClinicaEdicao(indice)}
-                                className="rounded-md border border-red-200 p-2 text-red-600 transition hover:bg-red-50"
-                                aria-label={`Remover WhatsApp ${indice + 1}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            ) : null}
-                          </div>
-                        ))}
-                      </div>
-
-                      {formData.reserva_destinatario_manual === "clinica" && whatsappsDestinatarioEdicao.length < 10 ? (
-                        <button
-                          type="button"
-                          onClick={adicionarWhatsappClinicaEdicao}
-                          className="mt-2 inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Adicionar outro número
-                        </button>
-                      ) : null}
-
-                      <div className="mt-3 flex flex-wrap justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={cancelarEdicaoWhatsappDestinatario}
-                          disabled={salvandoWhatsappDestinatario}
-                          className="rounded-md border border-gray-300 bg-white px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void salvarWhatsappDestinatario()}
-                          disabled={salvandoWhatsappDestinatario}
-                          className="rounded-md bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
-                        >
-                          {salvandoWhatsappDestinatario ? "Salvando..." : "Salvar contato"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="mt-2">
-                    A alteração fica salva no cadastro. Se houver mais de um WhatsApp, você escolherá o número antes de abrir a conversa. O envio continua manual enquanto a Meta analisa a empresa.
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          )}
+          <SecaoReserva
+            pedidoWhatsApp={pedidoWhatsApp}
+            isEditando={isEditando}
+            formData={formData}
+            setFormData={setFormData}
+            atendimentoDomiciliar={atendimentoDomiciliar}
+            nomeClinicaReservaManual={nomeClinicaReservaManual}
+            nomeTutorReservaManual={nomeTutorReservaManual}
+            destinatarioMensagemNome={destinatarioMensagemNome}
+            destinatarioMensagemTelefones={destinatarioMensagemTelefones}
+            editandoWhatsappDestinatario={editandoWhatsappDestinatario}
+            iniciarEdicaoWhatsappDestinatario={iniciarEdicaoWhatsappDestinatario}
+            whatsappsDestinatarioEdicao={whatsappsDestinatarioEdicao}
+            atualizarWhatsappDestinatarioEdicao={atualizarWhatsappDestinatarioEdicao}
+            removerWhatsappClinicaEdicao={removerWhatsappClinicaEdicao}
+            adicionarWhatsappClinicaEdicao={adicionarWhatsappClinicaEdicao}
+            cancelarEdicaoWhatsappDestinatario={cancelarEdicaoWhatsappDestinatario}
+            salvandoWhatsappDestinatario={salvandoWhatsappDestinatario}
+            salvarWhatsappDestinatario={salvarWhatsappDestinatario}
+          />
 
           {/* Observações */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Observações
-            </label>
-            <textarea
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              placeholder="Observações sobre o agendamento..."
-              value={formData.observacoes}
-              onChange={(e) => setFormData({...formData, observacoes: e.target.value})}
-            />
-          </div>
+          <CampoObservacoes
+            formData={formData}
+            setFormData={setFormData}
+          />
 
           {/* Botões */}
           {!isEditando && bloquearSalvarNovo && (
