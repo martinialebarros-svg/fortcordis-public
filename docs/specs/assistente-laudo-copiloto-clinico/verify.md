@@ -38,10 +38,17 @@ sugestão descartada pela validação.
 Correção: tolerância apenas de formato na origem citada, aviso de descarte, métodos e
 ondas enviados ao modelo e alerta fixo para HP alta negada no texto.
 
+### Repetição depois da correção (prompt v3)
+
+Os mesmos casos passaram a apontar: conclusão normal sem descrição, AE/Ao contra átrio
+"preservado" e B1 contra remodelamento, HP revisada negada na conclusão (modelo e regra
+fixa), HP pendente sem reclassificação e E/A usada com ondas fundidas. Os descartes restantes tinham uma só causa, a
+citação da vista de aquisição vazia (`acquisition_view`), aceita desde então apenas como
+"Não preenchido" e sem sustentar texto.
+
 ## Não verificado
 
 - Conferência clínica das respostas pelo médico-veterinário.
-- Repetição dos sete casos com o provedor real depois da correção de 2026-12-26.
 - Painel ligado em navegador, em desktop ou celular.
 - Limite de chamadas com vários workers no PostgreSQL.
 

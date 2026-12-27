@@ -75,7 +75,7 @@ textuais integrais, preservando negações/qualificadores, sem provar achado ape
 raça/idade/espécie. Só diferenças de formato são toleradas (vírgula decimal, zeros,
 unidade correta, caixa, acento, espaço, pontuação final) e o painel mostra sempre o valor
 do rascunho, não o escrito pelo modelo. Também podem ser citados o conteúdo real da
-avaliação de HP, protocolos, medidas excluídas e campos vazios; estes nunca sustentam texto. A proposta exige origem pertinente ao campo-alvo;
+avaliação de HP, protocolos, medidas excluídas e campos ou vista vazios; estes nunca sustentam texto. A proposta exige origem pertinente ao campo-alvo;
 ritmo/FC/condição de aquisição isolados não autorizam normalizar uma estrutura vazia.
 Referências inexistentes, incompatíveis ou dados de origem inventados descartam a
 sugestão. O painel informa quantas foram descartadas, o campo e o motivo, sem repetir a
