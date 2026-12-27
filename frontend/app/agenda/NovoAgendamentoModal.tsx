@@ -46,8 +46,6 @@ import type {
   SugestoesHorarioResponse,
   ValidacaoOfertaResponse,
   AssistenteDecisao,
-  ConflitoDeslocamentoDetail,
-  ReservaExpiradaDetail,
   SugestaoProximidadeResponse,
   AssistenteOfertaResponse,
   TutorOption,
@@ -108,6 +106,8 @@ import { useEdicaoWhatsappDestinatario } from "./novo-agendamento/useEdicaoWhats
 import { useMensagemAgendaCriada } from "./novo-agendamento/useMensagemAgendaCriada";
 import TelaMensagemAgendaCriada from "./novo-agendamento/TelaMensagemAgendaCriada";
 import { useAcoesCadastroTutorAnimal } from "./novo-agendamento/useAcoesCadastroTutorAnimal";
+import { useAcoesAdminAssistente } from "./novo-agendamento/useAcoesAdminAssistente";
+import { useConfirmacoesAgendamento } from "./novo-agendamento/useConfirmacoesAgendamento";
 
 
 export default function NovoAgendamentoModal({ 
@@ -1471,128 +1471,6 @@ export default function NovoAgendamentoModal({
     }
   };
 
-  const liberarFluxoManual = () => {
-    if (!ofertasPanoramicasConsultadas) {
-      setErroSugestoes("Gere e visualize as ofertas do assistente antes de registrar recusa.");
-      return;
-    }
-    if (totalSugestoes < 1) {
-      setErroSugestoes("Nao e possivel registrar recusa sem ao menos 1 oferta exibida no panorama.");
-      return;
-    }
-    setDecisaoAssistente("sem_opcao");
-    setExcecaoConcedida(false);
-    setErroSugestoes("");
-    setMensagemSugestoes(
-      isAdmin
-        ? "Nenhuma oferta panoramica atendeu. Registre o motivo e conceda excecao para liberar data/hora manual."
-        : "Nenhuma oferta panoramica atendeu. Registre o motivo e solicite excecao ao administrador."
-    );
-  };
-
-  const liberarFluxoRetroativoAdmin = () => {
-    if (!isAdmin) {
-      setErroSugestoes("Apenas administradores podem registrar agendamento retroativo.");
-      return;
-    }
-    if (!ofertasPanoramicasConsultadas) {
-      setErroSugestoes("Gere as ofertas primeiro para registrar a tentativa do assistente.");
-      return;
-    }
-    if (!isDataPassada(formData.data)) {
-      setErroSugestoes("Fluxo retroativo disponivel apenas para datas passadas.");
-      return;
-    }
-    setDecisaoAssistente("sem_opcao");
-    setExcecaoConcedida(true);
-    if (!(motivoSemOpcao || "").trim()) {
-      setMotivoSemOpcao("Registro retroativo: atendimento realizado e lancado apos a data original.");
-    }
-    setErroSugestoes("");
-    setMensagemSugestoes(
-      "Modo retroativo liberado por admin. Revise data/hora, confirme o motivo e salve o agendamento."
-    );
-  };
-
-  const registrarDesfechoSemAgendamento = async (
-    tipo: "solicitacao_excecao" | "encerramento_sem_agendamento"
-  ) => {
-    const motivo = String(motivoSemOpcao || "").trim();
-    if (!motivo) {
-      setErroSugestoes("Registre o motivo antes de concluir sem agendamento.");
-      return;
-    }
-
-    try {
-      setRegistrandoEncerramento(true);
-      const clinicaId = Number.parseInt(formData.clinica_id || "", 10);
-      const tutorId = Number.parseInt(formData.tutor_id || "", 10);
-      const servicoId = Number.parseInt(formData.servico_id || "", 10);
-      await api.post("/agenda/assistente/encerramento", {
-        tipo,
-        motivo,
-        origem_atendimento: formData.origem_atendimento,
-        clinica_id: atendimentoDomiciliar ? null : (Number.isFinite(clinicaId) ? clinicaId : null),
-        tutor_id: atendimentoDomiciliar && Number.isFinite(tutorId) ? tutorId : null,
-        servico_id: Number.isFinite(servicoId) ? servicoId : null,
-        data_referencia: String(formData.data || "").trim() || null,
-        data_contato: String(dataContatoAssistente || "").trim() || null,
-        contexto: {
-          total_sugestoes: totalSugestoes,
-          indice_sugestao_atual: indiceSugestaoAtual + 1,
-          decisao_assistente: decisaoAssistente,
-          destino_operacional: destinoOperacionalAtualLabel,
-          perfil: isAdmin ? "admin" : "nao_admin",
-        },
-      });
-
-      fortinho.notify({
-        title: tipo === "solicitacao_excecao" ? "Solicitacao registrada" : "Encerramento registrado",
-        message:
-          tipo === "solicitacao_excecao"
-            ? "Solicitacao de excecao enviada para administracao. Atendimento encerrado sem agendamento."
-            : "Atendimento encerrado sem agendamento com motivo registrado.",
-        mood: "happy",
-        gesture: "wave",
-      });
-      onClose();
-    } catch (error: any) {
-      const detail = error?.response?.data?.detail ?? error?.message;
-      setErroSugestoes(extrairMensagemErro(detail, "Nao foi possivel registrar este desfecho agora."));
-    } finally {
-      setRegistrandoEncerramento(false);
-    }
-  };
-
-  const abrirExcecaoAdmin = () => {
-    if (!isAdmin || isEditando) return;
-    resetFluxoAssistente(false);
-    setDecisaoAssistente("sem_opcao");
-  };
-
-  const concederExcecaoAdmin = () => {
-    if (!isAdmin) {
-      setErroSugestoes("Apenas administradores podem conceder excecao de horario.");
-      return;
-    }
-    if (!(motivoSemOpcao || "").trim()) {
-      setErroSugestoes("Registre o motivo antes de conceder excecao.");
-      return;
-    }
-    setExcecaoConcedida(true);
-    setMensagemSugestoes(
-      "Excecao concedida por admin. Ajuste data/hora manualmente e conclua o agendamento."
-    );
-    setErroSugestoes("");
-  };
-
-  const revogarExcecaoAdmin = () => {
-    setExcecaoConcedida(false);
-    setMensagemSugestoes(
-      "Excecao revogada. O fluxo voltou para bloqueio de data/hora manual."
-    );
-  };
-
   const buscarSugestoesHorario = async () => {
     if (preferenciaResolvida.erro) {
       setErroSugestoes(preferenciaResolvida.erro);
@@ -1699,71 +1577,11 @@ export default function NovoAgendamentoModal({
     }
   };
 
-  const confirmarRevisaoReservaExpirada = async (
-    detail: ReservaExpiradaDetail
-  ): Promise<boolean> => {
-    const reativandoMesmaReserva =
-      detail.codigo === "CONFIRMACAO_REATIVACAO_RESERVA_EXPIRADA";
-    const reserva = detail.reservas_expiradas?.[0];
-    const contexto = reserva
-      ? [
-          `Clínica: ${reserva.clinica || "Pendente"}`,
-          `Tutor: ${reserva.tutor || "Pendente"}`,
-          `Pet: ${reserva.paciente || "Pendente"}`,
-        ].join("\n")
-      : "";
-
-    return fortinho.confirm({
-      title: reativandoMesmaReserva
-        ? "Confirmação recebida após o prazo"
-        : "ATENÇÃO: este horário teve uma reserva expirada",
-      message:
-        `${extrairMensagemErro(
-          detail,
-          "Este horário já teve uma reserva que expirou."
-        )}` +
-        `${contexto ? `\n\n${contexto}` : ""}` +
-        (reativandoMesmaReserva
-          ? "\n\nConfirme somente se este mesmo cliente respondeu depois do vencimento. O sistema verificará novamente se o horário continua livre antes de agendar."
-          : "\n\nAntes de agendar outra pessoa, volte às mensagens do WhatsApp e confira se a clínica enviou os dados após o prazo. Só continue se não houver resposta."),
-      mood: "alert",
-      gesture: "open-arms",
-      confirmLabel: reativandoMesmaReserva
-        ? "Cliente confirmou; verificar e agendar"
-        : "Revisei as mensagens e quero agendar",
-      cancelLabel: reativandoMesmaReserva ? "Cancelar" : "Voltar e verificar WhatsApp",
-    });
-  };
-
-  const confirmarAgendamentoAgendaFechadaAdmin = async (motivo: string): Promise<boolean> =>
-    fortinho.confirm({
-      title: "Agenda fechada",
-      message:
-        `${motivo}\n\nEste agendamento ficará fora do horário de funcionamento. ` +
-        "A confirmação não altera a configuração da agenda e ficará registrada na auditoria. Deseja continuar?",
-      mood: "alert",
-      gesture: "open-arms",
-      confirmLabel: "Confirmar agendamento",
-      cancelLabel: "Voltar",
-    });
-
-  const confirmarExcecaoConflitoAdmin = async (conflito: ConflitoDeslocamentoDetail): Promise<boolean> => {
-    if (!isAdmin) return false;
-
-    const mensagemConflito = extrairMensagemErro(
-      conflito,
-      "Conflito operacional de deslocamento detectado para este horario."
-    );
-    return fortinho.confirm({
-      title: "Conflito operacional",
-      message:
-        `${mensagemConflito}\n\nComo admin, deseja conceder excecao para concluir o agendamento neste horario?`,
-      mood: "alert",
-      gesture: "open-arms",
-      confirmLabel: "Conceder excecao",
-      cancelLabel: "Cancelar",
-    });
-  };
+  const {
+    confirmarRevisaoReservaExpirada,
+    confirmarAgendamentoAgendaFechadaAdmin,
+    confirmarExcecaoConflitoAdmin,
+  } = useConfirmacoesAgendamento(fortinho, isAdmin);
 
   const {
     abrirModalTutor,
@@ -2331,6 +2149,36 @@ export default function NovoAgendamentoModal({
       decisaoAssistente === "pendente" ||
       (decisaoAssistente === "sem_opcao" && (!(motivoSemOpcao || "").trim() || semOpcaoSemExcecao))
     );
+
+  const {
+    liberarFluxoManual,
+    liberarFluxoRetroativoAdmin,
+    registrarDesfechoSemAgendamento,
+    abrirExcecaoAdmin,
+    concederExcecaoAdmin,
+    revogarExcecaoAdmin,
+  } = useAcoesAdminAssistente({
+    onClose,
+    isAdmin,
+    fortinho,
+    ofertasPanoramicasConsultadas,
+    setErroSugestoes,
+    setMensagemSugestoes,
+    indiceSugestaoAtual,
+    decisaoAssistente,
+    setDecisaoAssistente,
+    motivoSemOpcao,
+    setMotivoSemOpcao,
+    setExcecaoConcedida,
+    setRegistrandoEncerramento,
+    dataContatoAssistente,
+    formData,
+    isEditando,
+    atendimentoDomiciliar,
+    resetFluxoAssistente,
+    destinoOperacionalAtualLabel,
+    totalSugestoes,
+  });
 
   if (!isOpen) return null;
 
