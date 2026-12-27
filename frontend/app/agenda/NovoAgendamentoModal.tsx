@@ -5,11 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   X,
   Calendar,
-  Check,
-  Copy,
-  MessageCircle,
-  Send,
-  Loader2,
 } from "lucide-react";
 import api from "@/lib/axios";
 import { divergenciasPedido, camposPedidoAgenda } from "@/lib/whatsapp-pedido-agenda";
@@ -37,17 +32,12 @@ import { validarHorarioAgendamento } from "@/lib/agenda-config";
 import {
   criarPrazoPadraoReserva,
   formatarPrazoReserva,
-  montarLinkWhatsAppReserva,
 } from "@/lib/agenda-reserva-manual";
 import {
-  formatarWhatsAppVisual,
   obterWhatsappsClinica,
 } from "@/lib/clinica-whatsapp";
 import {
-  AGENDA_WHATSAPP_TEMPLATES,
-  isValidAgendaWhatsAppServiceName,
   normalizeAgendaWhatsAppServiceName,
-  renderAgendaWhatsAppTemplate,
   type AgendaWhatsAppTemplateKey,
 } from "@/lib/agenda-whatsapp-templates";
 
@@ -81,7 +71,6 @@ import {
   ETAPAS_WIZARD_NOVO,
   resolverIndiceEtapaWizardNovo,
   lerUltimoWhatsappSelecionado,
-  salvarUltimoWhatsappSelecionado,
   buildInitialFormData,
   buildInitialTutorForm,
   buildInitialAnimalForm,
@@ -120,6 +109,8 @@ import CampoObservacoes from "./novo-agendamento/CampoObservacoes";
 import { useRacasAnimal } from "./novo-agendamento/useRacasAnimal";
 import { useEnderecoTutor } from "./novo-agendamento/useEnderecoTutor";
 import { useEdicaoWhatsappDestinatario } from "./novo-agendamento/useEdicaoWhatsappDestinatario";
+import { useMensagemAgendaCriada } from "./novo-agendamento/useMensagemAgendaCriada";
+import TelaMensagemAgendaCriada from "./novo-agendamento/TelaMensagemAgendaCriada";
 
 
 export default function NovoAgendamentoModal({ 
@@ -220,12 +211,24 @@ export default function NovoAgendamentoModal({
   const [saldoCreditoCliente, setSaldoCreditoCliente] = useState(0);
   const [carregandoCreditoCliente, setCarregandoCreditoCliente] = useState(false);
   const [erroCreditoCliente, setErroCreditoCliente] = useState("");
-  const [mensagemAgendaCriada, setMensagemAgendaCriada] = useState<MensagemAgendaPosCriacao | null>(null);
-  const [feedbackMensagemAgenda, setFeedbackMensagemAgenda] = useState("");
-  const [whatsappMensagemSelecionado, setWhatsappMensagemSelecionado] = useState("");
-  const [envioAutomaticoStatus, setEnvioAutomaticoStatus] = useState<"idle" | "sending" | "sent">("idle");
-  const [modeloAgendaSelecionado, setModeloAgendaSelecionado] = useState<AgendaWhatsAppTemplateKey>("reservation");
-  const envioAutomaticoIdempotencyRef = useRef("");
+  const {
+    mensagemAgendaCriada,
+    setMensagemAgendaCriada,
+    feedbackMensagemAgenda,
+    setFeedbackMensagemAgenda,
+    whatsappMensagemSelecionado,
+    setWhatsappMensagemSelecionado,
+    envioAutomaticoStatus,
+    setEnvioAutomaticoStatus,
+    modeloAgendaSelecionado,
+    setModeloAgendaSelecionado,
+    envioAutomaticoIdempotencyRef,
+    mensagemAgendaServicoInvalido,
+    obterMensagemAgendaAtual,
+    abrirWhatsAppMensagemAgenda,
+    copiarMensagemAgenda,
+    enviarModeloAgendaPeloFortCordis,
+  } = useMensagemAgendaCriada();
   // A resolução operacional independe do tamanho visual das linhas da agenda.
   const intervaloSugestaoMinutos = 15;
   const preferenciaResolvida = resolverPreferenciaAgenda(filtrosPreferencia, referenciaPreferencia);
@@ -2028,135 +2031,6 @@ export default function NovoAgendamentoModal({
     };
   };
 
-  const mensagemAgendaServicoInvalido = modeloAgendaSelecionado === "appointmentReminderService" &&
-    !isValidAgendaWhatsAppServiceName(mensagemAgendaCriada?.servicoNome);
-
-  const obterMensagemAgendaAtual = (): string => {
-    if (!mensagemAgendaCriada || mensagemAgendaServicoInvalido) return "";
-    const pacienteNomeOuPlaceholder = mensagemAgendaCriada.pacienteNome
-      || (modeloAgendaSelecionado === "reservation" || modeloAgendaSelecionado === "appointmentMissingData"
-        ? "seu pet"
-        : "");
-    const parameters = [
-      mensagemAgendaCriada.destinatarioNome,
-      pacienteNomeOuPlaceholder,
-      mensagemAgendaCriada.dataLabel,
-      mensagemAgendaCriada.horaLabel,
-    ];
-    if (modeloAgendaSelecionado === "reservation") {
-      parameters.push(mensagemAgendaCriada.prazoLabel || "");
-    } else if (modeloAgendaSelecionado === "appointmentReminderService") {
-      parameters.push(mensagemAgendaCriada.servicoNome);
-    }
-    return renderAgendaWhatsAppTemplate(modeloAgendaSelecionado, parameters);
-  };
-
-  const abrirWhatsAppMensagemAgenda = () => {
-    if (!mensagemAgendaCriada || mensagemAgendaServicoInvalido) return;
-    const url = montarLinkWhatsAppReserva(whatsappMensagemSelecionado, obterMensagemAgendaAtual());
-    window.open(url, "_blank", "noopener,noreferrer");
-    salvarUltimoWhatsappSelecionado(
-      mensagemAgendaCriada.destinatarioTipo,
-      mensagemAgendaCriada.destinatarioId,
-      whatsappMensagemSelecionado,
-    );
-    setFeedbackMensagemAgenda(
-      whatsappMensagemSelecionado
-        ? "WhatsApp aberto com o destinatario e a mensagem preenchidos. Revise e envie manualmente."
-        : "WhatsApp aberto sem destinatario fixo. Selecione o contato, revise e envie manualmente."
-    );
-  };
-
-  const copiarMensagemAgenda = async () => {
-    if (!mensagemAgendaCriada || mensagemAgendaServicoInvalido) return;
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("Clipboard indisponivel");
-      }
-      await navigator.clipboard.writeText(obterMensagemAgendaAtual());
-      salvarUltimoWhatsappSelecionado(
-        mensagemAgendaCriada.destinatarioTipo,
-        mensagemAgendaCriada.destinatarioId,
-        whatsappMensagemSelecionado,
-      );
-      setFeedbackMensagemAgenda("Mensagem copiada.");
-    } catch (_error) {
-      setFeedbackMensagemAgenda("Nao foi possivel copiar automaticamente. Selecione o texto e copie manualmente.");
-    }
-  };
-
-  const enviarModeloAgendaPeloFortCordis = async () => {
-    if (
-      !mensagemAgendaCriada?.agendamentoId ||
-      mensagemAgendaServicoInvalido ||
-      !whatsappMensagemSelecionado ||
-      envioAutomaticoStatus === "sending" ||
-      envioAutomaticoStatus === "sent"
-    ) {
-      return;
-    }
-
-    if (!envioAutomaticoIdempotencyRef.current) {
-      envioAutomaticoIdempotencyRef.current = typeof globalThis.crypto?.randomUUID === "function"
-        ? globalThis.crypto.randomUUID()
-        : `agenda-${modeloAgendaSelecionado}-${mensagemAgendaCriada.agendamentoId}-${Date.now()}`;
-    }
-
-    setEnvioAutomaticoStatus("sending");
-    setFeedbackMensagemAgenda("Enviando o modelo aprovado pela Meta...");
-    try {
-      const endpoint = modeloAgendaSelecionado === "reservation"
-        ? `/agenda/${mensagemAgendaCriada.agendamentoId}/whatsapp/reserva`
-        : `/agenda/${mensagemAgendaCriada.agendamentoId}/whatsapp/modelo`;
-      await api.post(endpoint, {
-        destination: whatsappMensagemSelecionado,
-        recipient_type: mensagemAgendaCriada.destinatarioTipo,
-        idempotency_key: envioAutomaticoIdempotencyRef.current,
-        ...(modeloAgendaSelecionado === "reservation"
-          ? {}
-          : { template_key: modeloAgendaSelecionado }),
-      });
-      salvarUltimoWhatsappSelecionado(
-        mensagemAgendaCriada.destinatarioTipo,
-        mensagemAgendaCriada.destinatarioId,
-        whatsappMensagemSelecionado,
-      );
-
-      let avisoDadosPendentesEnviado = false;
-      if (modeloAgendaSelecionado === "reservation") {
-        try {
-          await api.post(`/agenda/${mensagemAgendaCriada.agendamentoId}/whatsapp/modelo`, {
-            destination: whatsappMensagemSelecionado,
-            recipient_type: mensagemAgendaCriada.destinatarioTipo,
-            idempotency_key: typeof globalThis.crypto?.randomUUID === "function"
-              ? globalThis.crypto.randomUUID()
-              : `agenda-appointmentMissingData-${mensagemAgendaCriada.agendamentoId}-${Date.now()}`,
-            template_key: "appointmentMissingData",
-          });
-          avisoDadosPendentesEnviado = true;
-        } catch {
-          // A reserva em si ja foi enviada com sucesso; o aviso de dados
-          // pendentes e um complemento, nao deve derrubar o feedback principal.
-        }
-      }
-
-      setEnvioAutomaticoStatus("sent");
-      setFeedbackMensagemAgenda(
-        modeloAgendaSelecionado === "reservation"
-          ? avisoDadosPendentesEnviado
-            ? "Reserva enviada, junto com o aviso de dados pendentes do tutor/paciente. Os botões Confirmar e Solicitar alteração estão vinculados ao agendamento."
-            : "Reserva enviada pelo FortCordis, mas não foi possível enviar o aviso de dados pendentes automaticamente. Os botões Confirmar e Solicitar alteração estão vinculados ao agendamento."
-          : "Modelo enviado pelo FortCordis. As respostas chegarão à Caixa de Entrada do WhatsApp para acompanhamento da equipe."
-      );
-    } catch (error: any) {
-      const detail = error?.response?.data?.detail ?? error?.message;
-      setEnvioAutomaticoStatus("idle");
-      setFeedbackMensagemAgenda(
-        extrairMensagemErro(detail, "Nao foi possivel enviar automaticamente. Use Abrir WhatsApp como alternativa.")
-      );
-    }
-  };
-
   const {
     editandoWhatsappDestinatario,
     setEditandoWhatsappDestinatario,
@@ -2640,210 +2514,27 @@ export default function NovoAgendamentoModal({
   if (!isOpen) return null;
 
   if (mensagemAgendaCriada) {
-    const possuiTelefone = Boolean(whatsappMensagemSelecionado);
-    const ehReserva = mensagemAgendaCriada.tipo === "reserva";
-    const destinatarioLabel = mensagemAgendaCriada.destinatarioTipo === "clinica" ? "Clínica" : "Tutor";
-    const mensagemAgendaAtual = obterMensagemAgendaAtual();
-    const modelosAgendaDisponiveis: AgendaWhatsAppTemplateKey[] =
-      mensagemAgendaCriada.modeloSugerido === "appointmentCancellation"
-        ? ["appointmentCancellation"]
-        : ["appointmentReminderService", "appointmentReminder", "appointmentChange", "appointmentMissingData"];
-
     return (
-      <div className="fc-appointment-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div
-          className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="fc-mensagem-agenda-title"
-        >
-          <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50 px-5 py-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <Check className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                  {ehReserva ? "Reserva criada" : "Agendamento criado"}
-                </div>
-                <h2 id="fc-mensagem-agenda-title" className="truncate text-xl font-bold text-gray-900">
-                  {ehReserva ? "Envie o prazo pelo WhatsApp" : "Avise que o horário foi agendado"}
-                </h2>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => (isEditando ? setMensagemAgendaCriada(null) : onClose())}
-              className="rounded-full p-2 text-gray-500 transition hover:bg-white hover:text-gray-700"
-              aria-label="Fechar mensagem da agenda"
-              title="Fechar"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                <div className="text-xs font-medium uppercase tracking-wide text-gray-500">Destinatário</div>
-                <div className="mt-1 text-sm font-semibold text-gray-900">
-                  {destinatarioLabel}: {mensagemAgendaCriada.destinatarioNome || "não identificado"}
-                </div>
-                {mensagemAgendaCriada.telefones.length > 1 ? (
-                  <div className="mt-2">
-                    <label htmlFor="fc-whatsapp-destino" className="mb-1 block text-xs font-medium text-gray-600">
-                      Escolha o WhatsApp
-                    </label>
-                    <select
-                      id="fc-whatsapp-destino"
-                      value={whatsappMensagemSelecionado}
-                      onChange={(event) => {
-                        setWhatsappMensagemSelecionado(event.target.value);
-                        setEnvioAutomaticoStatus("idle");
-                        envioAutomaticoIdempotencyRef.current = "";
-                        setFeedbackMensagemAgenda("");
-                      }}
-                      className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
-                    >
-                      {mensagemAgendaCriada.telefones.map((telefone, indice) => (
-                        <option key={`${telefone}-${indice}`} value={telefone}>
-                          WhatsApp {indice + 1} — {formatarWhatsAppVisual(telefone)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="mt-0.5 text-xs text-gray-600">
-                    {possuiTelefone ? formatarWhatsAppVisual(whatsappMensagemSelecionado) : "Sem WhatsApp cadastrado"}
-                  </div>
-                )}
-              </div>
-              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                <div className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  {ehReserva ? "Prazo informado" : "Situação"}
-                </div>
-                <div className="mt-1 text-sm font-semibold text-gray-900">
-                  {ehReserva ? mensagemAgendaCriada.prazoLabel : "Horário agendado"}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              {!ehReserva ? (
-                <div className="mb-4">
-                  <label htmlFor="fc-modelo-whatsapp-agenda" className="mb-1 block text-sm font-medium text-gray-700">
-                    Modelo de mensagem
-                  </label>
-                  <select
-                    id="fc-modelo-whatsapp-agenda"
-                    value={modeloAgendaSelecionado}
-                    onChange={(event) => {
-                      setModeloAgendaSelecionado(event.target.value as AgendaWhatsAppTemplateKey);
-                      setEnvioAutomaticoStatus("idle");
-                      envioAutomaticoIdempotencyRef.current = "";
-                      setFeedbackMensagemAgenda("");
-                    }}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                  >
-                    {modelosAgendaDisponiveis.map((templateKey) => (
-                      <option key={templateKey} value={templateKey}>
-                        {AGENDA_WHATSAPP_TEMPLATES[templateKey].label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-              <label htmlFor="fc-mensagem-agenda" className="mb-1 block text-sm font-medium text-gray-700">
-                Mensagem pronta
-              </label>
-              <textarea
-                id="fc-mensagem-agenda"
-                readOnly
-                rows={12}
-                value={mensagemAgendaAtual}
-                onFocus={(event) => event.currentTarget.select()}
-                className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-6 text-gray-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
-              />
-              {mensagemAgendaServicoInvalido ? (
-                <div role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  Confira o serviço salvo no agendamento antes de preparar o lembrete com serviço. O nome deve ter até 300 caracteres.
-                </div>
-              ) : null}
-            </div>
-
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              {ehReserva ? "A reserva já foi salva." : "O agendamento já foi salvo."} Enviar pelo FortCordis usa o
-              modelo aprovado; Abrir WhatsApp e Copiar mensagem continuam disponíveis como alternativa manual.
-            </div>
-
-            {isEditando ? (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-                Esta mensagem foi gerada com os dados atuais do formulário. Se você alterou paciente, tutor ou
-                outro campo, clique em <strong>Salvar Alterações</strong> depois de voltar para confirmar.
-              </div>
-            ) : null}
-
-            {!possuiTelefone ? (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                O WhatsApp será aberto sem destinatário. Escolha o contato correto antes de enviar.
-              </div>
-            ) : null}
-
-            {feedbackMensagemAgenda ? (
-              <div aria-live="polite" className="text-sm font-medium text-gray-700">
-                {feedbackMensagemAgenda}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => (isEditando ? setMensagemAgendaCriada(null) : onClose())}
-              className="fc-appointment-button-secondary"
-            >
-              {isEditando ? "Voltar ao formulário" : "Concluir"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void copiarMensagemAgenda()}
-              disabled={mensagemAgendaServicoInvalido}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Copy className="h-4 w-4" />
-              Copiar mensagem
-            </button>
-            <button
-              type="button"
-              onClick={() => void enviarModeloAgendaPeloFortCordis()}
-              disabled={mensagemAgendaServicoInvalido || !possuiTelefone || !mensagemAgendaCriada.agendamentoId || envioAutomaticoStatus !== "idle"}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {envioAutomaticoStatus === "sending" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : envioAutomaticoStatus === "sent" ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-              {envioAutomaticoStatus === "sending"
-                ? "Enviando..."
-                : envioAutomaticoStatus === "sent"
-                  ? "Enviado pelo FortCordis"
-                  : "Enviar pelo FortCordis"}
-            </button>
-            <button
-              type="button"
-              onClick={abrirWhatsAppMensagemAgenda}
-              disabled={mensagemAgendaServicoInvalido}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <MessageCircle className="h-4 w-4" />
-              {possuiTelefone ? "Abrir WhatsApp" : "Abrir e escolher contato"}
-            </button>
-          </div>
-        </div>
-      </div>
+      <TelaMensagemAgendaCriada
+        mensagemAgendaCriada={mensagemAgendaCriada}
+        setMensagemAgendaCriada={setMensagemAgendaCriada}
+        whatsappMensagemSelecionado={whatsappMensagemSelecionado}
+        setWhatsappMensagemSelecionado={setWhatsappMensagemSelecionado}
+        envioAutomaticoStatus={envioAutomaticoStatus}
+        setEnvioAutomaticoStatus={setEnvioAutomaticoStatus}
+        envioAutomaticoIdempotencyRef={envioAutomaticoIdempotencyRef}
+        feedbackMensagemAgenda={feedbackMensagemAgenda}
+        setFeedbackMensagemAgenda={setFeedbackMensagemAgenda}
+        modeloAgendaSelecionado={modeloAgendaSelecionado}
+        setModeloAgendaSelecionado={setModeloAgendaSelecionado}
+        mensagemAgendaServicoInvalido={mensagemAgendaServicoInvalido}
+        obterMensagemAgendaAtual={obterMensagemAgendaAtual}
+        copiarMensagemAgenda={copiarMensagemAgenda}
+        enviarModeloAgendaPeloFortCordis={enviarModeloAgendaPeloFortCordis}
+        abrirWhatsAppMensagemAgenda={abrirWhatsAppMensagemAgenda}
+        isEditando={isEditando}
+        onClose={onClose}
+      />
     );
   }
 
