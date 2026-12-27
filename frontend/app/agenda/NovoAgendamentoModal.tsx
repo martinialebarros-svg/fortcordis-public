@@ -41,9 +41,7 @@ import {
 } from "@/lib/agenda-reserva-manual";
 import {
   formatarWhatsAppVisual,
-  normalizarWhatsappsParaApi,
   obterWhatsappsClinica,
-  prepararWhatsappsFormulario,
 } from "@/lib/clinica-whatsapp";
 import {
   AGENDA_WHATSAPP_TEMPLATES,
@@ -120,6 +118,8 @@ import PainelAssistente from "./novo-agendamento/PainelAssistente";
 import SecaoReserva from "./novo-agendamento/SecaoReserva";
 import CampoObservacoes from "./novo-agendamento/CampoObservacoes";
 import { useRacasAnimal } from "./novo-agendamento/useRacasAnimal";
+import { useEnderecoTutor } from "./novo-agendamento/useEnderecoTutor";
+import { useEdicaoWhatsappDestinatario } from "./novo-agendamento/useEdicaoWhatsappDestinatario";
 
 
 export default function NovoAgendamentoModal({ 
@@ -205,11 +205,18 @@ export default function NovoAgendamentoModal({
     salvarEdicaoRacaAnimal,
     excluirRacaAnimal,
   } = useRacasAnimal(novoAnimal, setNovoAnimal, fortinho);
-  const [consultandoCepTutor, setConsultandoCepTutor] = useState(false);
-  const [geocodificandoTutor, setGeocodificandoTutor] = useState(false);
-  const [statusEnderecoTutor, setStatusEnderecoTutor] = useState("");
-  const ultimoCepConsultadoTutorRef = useRef("");
-  const consultaCepTutorSequenciaRef = useRef(0);
+  const {
+    consultandoCepTutor,
+    setConsultandoCepTutor,
+    geocodificandoTutor,
+    setGeocodificandoTutor,
+    statusEnderecoTutor,
+    setStatusEnderecoTutor,
+    ultimoCepConsultadoTutorRef,
+    consultaCepTutorSequenciaRef,
+    consultarCepTutor,
+    geocodificarTutorEndereco,
+  } = useEnderecoTutor(novoTutor, setNovoTutor);
   const [saldoCreditoCliente, setSaldoCreditoCliente] = useState(0);
   const [carregandoCreditoCliente, setCarregandoCreditoCliente] = useState(false);
   const [erroCreditoCliente, setErroCreditoCliente] = useState("");
@@ -219,9 +226,6 @@ export default function NovoAgendamentoModal({
   const [envioAutomaticoStatus, setEnvioAutomaticoStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [modeloAgendaSelecionado, setModeloAgendaSelecionado] = useState<AgendaWhatsAppTemplateKey>("reservation");
   const envioAutomaticoIdempotencyRef = useRef("");
-  const [editandoWhatsappDestinatario, setEditandoWhatsappDestinatario] = useState(false);
-  const [whatsappsDestinatarioEdicao, setWhatsappsDestinatarioEdicao] = useState<string[]>([""]);
-  const [salvandoWhatsappDestinatario, setSalvandoWhatsappDestinatario] = useState(false);
   // A resolução operacional independe do tamanho visual das linhas da agenda.
   const intervaloSugestaoMinutos = 15;
   const preferenciaResolvida = resolverPreferenciaAgenda(filtrosPreferencia, referenciaPreferencia);
@@ -805,96 +809,6 @@ export default function NovoAgendamentoModal({
     }
     void carregarPanoramaTutor(formData.tutor_id);
   }, [formData.tutor_id, isOpen]);
-
-  const consultarCepTutor = async (cepFonte = novoTutor.cep) => {
-    const cep = normalizarCep(cepFonte || "");
-    if (cep.length !== 8) return;
-    if (ultimoCepConsultadoTutorRef.current === cep) return;
-
-    const sequencia = consultaCepTutorSequenciaRef.current + 1;
-    consultaCepTutorSequenciaRef.current = sequencia;
-
-    try {
-      setConsultandoCepTutor(true);
-      setStatusEnderecoTutor("Consultando CEP...");
-      const response = await api.get(`/clinicas/cep/${cep}`);
-      const item = response?.data?.item || {};
-
-      if (sequencia !== consultaCepTutorSequenciaRef.current) {
-        return;
-      }
-
-      setNovoTutor((prev) => ({
-        ...prev,
-        cep: formatarCepVisual(item.cep || cep),
-        endereco: item.logradouro || prev.endereco,
-        complemento: prev.complemento || item.complemento || "",
-        bairro: item.bairro || prev.bairro,
-        cidade: item.cidade || prev.cidade,
-        estado: item.estado || prev.estado,
-        latitude: null,
-        longitude: null,
-        place_id: "",
-        endereco_normalizado: "",
-      }));
-      ultimoCepConsultadoTutorRef.current = normalizarCep(item.cep || cep);
-      setStatusEnderecoTutor(
-        item?.bairro_origem === "aprendizado"
-          ? "CEP preenchido com bairro aprendido. Informe o numero e georreferencie o endereco."
-          : "CEP preenchido pelo ViaCEP. Informe o numero e georreferencie o endereco."
-      );
-    } catch (error: any) {
-      if (sequencia !== consultaCepTutorSequenciaRef.current) {
-        return;
-      }
-      ultimoCepConsultadoTutorRef.current = "";
-      const detail = error?.response?.data?.detail || error?.message || "Falha ao consultar CEP.";
-      setStatusEnderecoTutor(String(detail));
-    } finally {
-      if (sequencia === consultaCepTutorSequenciaRef.current) {
-        setConsultandoCepTutor(false);
-      }
-    }
-  };
-
-  const geocodificarTutorEndereco = async () => {
-    if (!novoTutor.endereco.trim() || !novoTutor.numero.trim() || !novoTutor.cidade.trim() || !novoTutor.estado.trim()) {
-      setStatusEnderecoTutor("Preencha endereco, numero, cidade e UF para georreferenciar o tutor.");
-      return;
-    }
-
-    try {
-      setGeocodificandoTutor(true);
-      setStatusEnderecoTutor("");
-      const response = await api.post("/agenda/geocode-endereco-tutor", {
-        endereco: novoTutor.endereco,
-        numero: novoTutor.numero,
-        complemento: novoTutor.complemento,
-        bairro: novoTutor.bairro,
-        cidade: novoTutor.cidade,
-        estado: novoTutor.estado,
-        cep: novoTutor.cep,
-      });
-      const item = response?.data?.item || {};
-      setNovoTutor((prev) => ({
-        ...prev,
-        bairro: item.bairro || prev.bairro,
-        cidade: item.cidade || prev.cidade,
-        estado: item.estado || prev.estado,
-        cep: item.cep || prev.cep,
-        latitude: normalizarCoordenadaOpcional(item.latitude) ?? prev.latitude,
-        longitude: normalizarCoordenadaOpcional(item.longitude) ?? prev.longitude,
-        place_id: item.place_id || prev.place_id,
-        endereco_normalizado: item.endereco_normalizado || prev.endereco_normalizado,
-      }));
-      setStatusEnderecoTutor("Endereco do tutor georreferenciado com sucesso.");
-    } catch (error: any) {
-      const detail = error?.response?.data?.detail || error?.message || "Falha ao georreferenciar o tutor.";
-      setStatusEnderecoTutor(String(detail));
-    } finally {
-      setGeocodificandoTutor(false);
-    }
-  };
 
   const resetFluxoAssistente = (preservarMensagemProximidade = true) => {
     sequenciaConsultaProximidadeRef.current += 1;
@@ -2243,128 +2157,28 @@ export default function NovoAgendamentoModal({
     }
   };
 
-  const iniciarEdicaoWhatsappDestinatario = () => {
-    if (formData.reserva_destinatario_manual === "clinica") {
-      if (!clinicaSelecionada) return;
-      setWhatsappsDestinatarioEdicao(
-        prepararWhatsappsFormulario(
-          clinicaSelecionada.whatsapps,
-          clinicaSelecionada.telefone,
-        ),
-      );
-    } else {
-      if (!formData.tutor_id) return;
-      setWhatsappsDestinatarioEdicao([
-        telefoneTutorReservaManual
-          ? formatarWhatsAppVisual(telefoneTutorReservaManual)
-          : "",
-      ]);
-    }
-
-    setEditandoWhatsappDestinatario(true);
-  };
-
-  const cancelarEdicaoWhatsappDestinatario = () => {
-    setEditandoWhatsappDestinatario(false);
-    setWhatsappsDestinatarioEdicao([""]);
-  };
-
-  const atualizarWhatsappDestinatarioEdicao = (indice: number, valor: string) => {
-    setWhatsappsDestinatarioEdicao((atuais) =>
-      atuais.map((item, itemIndice) =>
-        itemIndice === indice ? formatarWhatsAppVisual(valor) : item,
-      ),
-    );
-  };
-
-  const adicionarWhatsappClinicaEdicao = () => {
-    setWhatsappsDestinatarioEdicao((atuais) =>
-      atuais.length >= 10 ? atuais : [...atuais, ""],
-    );
-  };
-
-  const removerWhatsappClinicaEdicao = (indice: number) => {
-    setWhatsappsDestinatarioEdicao((atuais) => {
-      const restantes = atuais.filter((_, itemIndice) => itemIndice !== indice);
-      return restantes.length > 0 ? restantes : [""];
-    });
-  };
-
-  const salvarWhatsappDestinatario = async () => {
-    const numerosNormalizados = normalizarWhatsappsParaApi(whatsappsDestinatarioEdicao);
-    if (numerosNormalizados.length === 0) {
-      fortinho.notify({
-        title: "WhatsApp não informado",
-        message: "Informe pelo menos um número de WhatsApp antes de salvar.",
-        mood: "alert",
-        gesture: "idle",
-      });
-      return;
-    }
-
-    setSalvandoWhatsappDestinatario(true);
-    try {
-      if (formData.reserva_destinatario_manual === "clinica") {
-        const clinicaId = Number.parseInt(formData.clinica_id, 10);
-        if (!Number.isFinite(clinicaId)) {
-          throw new Error("Selecione uma clínica antes de editar o WhatsApp.");
-        }
-
-        const response = await api.put(`/clinicas/${clinicaId}/whatsapps`, {
-          whatsapps: numerosNormalizados,
-        });
-        const clinicaAtualizada = response?.data as ClinicaOption;
-        setClinicas((atuais) =>
-          atuais.map((clinica) =>
-            clinica.id === clinicaId
-              ? { ...clinica, ...clinicaAtualizada }
-              : clinica,
-          ),
-        );
-      } else {
-        const tutorId = Number.parseInt(formData.tutor_id, 10);
-        if (!Number.isFinite(tutorId)) {
-          throw new Error("Selecione um tutor antes de editar o WhatsApp.");
-        }
-
-        const whatsapp = numerosNormalizados[0];
-        const response = await api.put(`/tutores/${tutorId}`, { whatsapp });
-        const tutorAtualizado = response?.data as TutorOption;
-        setTutores((atuais) =>
-          atuais.map((tutor) =>
-            tutor.id === tutorId
-              ? { ...tutor, ...tutorAtualizado, whatsapp }
-              : tutor,
-          ),
-        );
-        setTutorPanorama((atual) =>
-          atual && atual.tutor.id === tutorId
-            ? { ...atual, tutor: { ...atual.tutor, whatsapp } }
-            : atual,
-        );
-      }
-
-      setEditandoWhatsappDestinatario(false);
-      setWhatsappsDestinatarioEdicao([""]);
-      fortinho.notify({
-        title: "WhatsApp atualizado",
-        message: "O contato foi salvo e já será usado nesta mensagem.",
-        mood: "happy",
-        gesture: "wave",
-      });
-    } catch (error: any) {
-      const detail = error?.response?.data?.detail ?? error?.message;
-      fortinho.notify({
-        title: "Erro ao salvar WhatsApp",
-        message: extrairMensagemErro(detail),
-        mood: "alert",
-        gesture: "idle",
-        sticky: true,
-      });
-    } finally {
-      setSalvandoWhatsappDestinatario(false);
-    }
-  };
+  const {
+    editandoWhatsappDestinatario,
+    setEditandoWhatsappDestinatario,
+    whatsappsDestinatarioEdicao,
+    setWhatsappsDestinatarioEdicao,
+    salvandoWhatsappDestinatario,
+    setSalvandoWhatsappDestinatario,
+    iniciarEdicaoWhatsappDestinatario,
+    cancelarEdicaoWhatsappDestinatario,
+    atualizarWhatsappDestinatarioEdicao,
+    adicionarWhatsappClinicaEdicao,
+    removerWhatsappClinicaEdicao,
+    salvarWhatsappDestinatario,
+  } = useEdicaoWhatsappDestinatario({
+    formData,
+    clinicaSelecionada,
+    telefoneTutorReservaManual,
+    fortinho,
+    setClinicas,
+    setTutores,
+    setTutorPanorama,
+  });
 
   const divergenciasWhatsApp = pedidoWhatsApp ? divergenciasPedido(pedidoWhatsApp, pacienteSelecionadoMensagem?.nome || "", tutorSelecionadoOption?.nome || tutorSelecionado || "") : [];
   const chaveDivergencia = JSON.stringify([pedidoWhatsApp?.pedido_id, formData.paciente_id, formData.tutor_id, divergenciasWhatsApp]);
