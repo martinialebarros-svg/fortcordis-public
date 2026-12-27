@@ -47,7 +47,6 @@ import type {
   ValidacaoOfertaResponse,
   AssistenteDecisao,
   SugestaoProximidadeResponse,
-  AssistenteOfertaResponse,
   TutorOption,
   PacienteOption,
   ClinicaOption,
@@ -108,6 +107,7 @@ import TelaMensagemAgendaCriada from "./novo-agendamento/TelaMensagemAgendaCriad
 import { useAcoesCadastroTutorAnimal } from "./novo-agendamento/useAcoesCadastroTutorAnimal";
 import { useAcoesAdminAssistente } from "./novo-agendamento/useAcoesAdminAssistente";
 import { useConfirmacoesAgendamento } from "./novo-agendamento/useConfirmacoesAgendamento";
+import { useBuscarSugestoesHorario } from "./novo-agendamento/useBuscarSugestoesHorario";
 
 
 export default function NovoAgendamentoModal({ 
@@ -1471,111 +1471,33 @@ export default function NovoAgendamentoModal({
     }
   };
 
-  const buscarSugestoesHorario = async () => {
-    if (preferenciaResolvida.erro) {
-      setErroSugestoes(preferenciaResolvida.erro);
-      return;
-    }
-    const consultaId = ++sequenciaConsultaOfertasRef.current;
-    setDecisaoAssistente("pendente");
-    setMotivoSemOpcao("");
-    setExcecaoConcedida(false);
-    setMensagemSugestoes("");
-    setErroSugestoes("");
-    setErroSalvamento("");
-    setIndiceOfertaEmValidacao(null);
-    setSugestoesHorario([]);
-    setOfertasPanoramicasConsultadas(false);
-
-    const clinicaId = Number.parseInt(formData.clinica_id || "", 10);
-    const tutorId = Number.parseInt(formData.tutor_id || "", 10);
-    if (atendimentoDomiciliar) {
-      if (!Number.isFinite(tutorId)) {
-        setErroSugestoes("Selecione um tutor georreferenciado para sugerir horarios.");
-        return;
-      }
-      if (!tutorSelecionadoGeorreferenciado) {
-        setErroSugestoes("Georreferencie o tutor selecionado antes de gerar sugestoes de horario.");
-        return;
-      }
-    } else {
-      if (!Number.isFinite(clinicaId)) {
-        setErroSugestoes("Selecione uma clinica cadastrada para sugerir horarios.");
-        return;
-      }
-      const clinicaAtual = clinicas.find((item) => item.id === clinicaId) || null;
-      if (!clinicaTemGeorreferenciamento(clinicaAtual)) {
-        setErroSugestoes("Georreferencie a clinica selecionada antes de gerar sugestoes de horario.");
-        return;
-      }
-    }
-    if (!formData.servico_id) {
-      setErroSugestoes("Selecione o servico para sugerir horarios operacionais com duracao correta.");
-      return;
-    }
-
-    const dataSelecionada = String(formData.data || "").trim();
-
-    try {
-      setCarregandoSugestoes(true);
-      const dataContato = !isEditando ? (dataContatoAssistente || hojeLocalIso()) : undefined;
-      const response = await api.post<AssistenteOfertaResponse>("/agenda/assistente/ofertas", {
-        origem_atendimento: formData.origem_atendimento,
-        clinica_id: atendimentoDomiciliar ? null : clinicaId,
-        tutor_id: atendimentoDomiciliar ? tutorId : null,
-        data: dataSelecionada || null,
-        data_contato: dataContato,
-        servico_id: formData.servico_id ? parseInt(formData.servico_id, 10) : null,
-        duracao_minutos: obterDuracaoServicoSelecionado(),
-        intervalo_minutos: intervaloSugestaoMinutos,
-        preferencia: preferenciaResolvida.preferencia,
-        limite: 8,
-        perfil_deslocamento: "comercial",
-        limite_minutos: LIMITE_MINUTOS_PROXIMIDADE,
-        ignorar_agendamento_id: isEditando ? agendamento?.id : null,
-      });
-
-      if (consultaId !== sequenciaConsultaOfertasRef.current) return;
-
-      const dados = response?.data || null;
-      const panorama = dados?.panorama_ofertas || null;
-      const items = Array.isArray(panorama?.items) ? panorama.items : [];
-      const motivo = String(panorama?.motivo || "").trim();
-      const itensIgnorados = Number(panorama?.itens_ignorados_janela || 0);
-      setItensIgnoradosJanela(itensIgnorados);
-      setSugestoesHorario(items);
-      setOfertasPanoramicasConsultadas(true);
-      setIndiceSugestaoAtual(0);
-      setDecisaoAssistente("pendente");
-      setMotivoSemOpcao("");
-      if (dados?.sugestao_proximidade) {
-        setSugestaoProximidade(dados.sugestao_proximidade);
-      }
-
-      const mensagemOrquestrada = String(dados?.mensagem_panorama || "").trim();
-      if (items.length === 0) {
-        setDecisaoAssistente("pendente");
-        setMensagemSugestoes(
-          mensagemOrquestrada ||
-            motivo ||
-            "Nenhum horario operacional encontrado para essa data. Ajuste os filtros e gere novas ofertas antes de registrar recusa."
-        );
-      } else if (items.every((item) => !item.anterior && !item.proximo)) {
-        setMensagemSugestoes(
-          mensagemOrquestrada ||
-            "Nao ha agendamentos vizinhos nesta data; por isso o deslocamento pode aparecer como 0 min."
-        );
-      } else if (mensagemOrquestrada) {
-        setMensagemSugestoes(mensagemOrquestrada);
-      }
-    } catch (error: any) {
-      if (consultaId !== sequenciaConsultaOfertasRef.current) return;
-      const detail = error?.response?.data?.detail;
-      setErroSugestoes(typeof detail === "string" ? detail : "Falha ao buscar sugestoes de horario.");
-    } finally {
-      if (consultaId === sequenciaConsultaOfertasRef.current) setCarregandoSugestoes(false);
-    }
-  };
+  const buscarSugestoesHorario = useBuscarSugestoesHorario({
+    agendamento,
+    clinicas,
+    setCarregandoSugestoes,
+    setSugestoesHorario,
+    setOfertasPanoramicasConsultadas,
+    setErroSugestoes,
+    setErroSalvamento,
+    setIndiceOfertaEmValidacao,
+    setMensagemSugestoes,
+    setIndiceSugestaoAtual,
+    setDecisaoAssistente,
+    setMotivoSemOpcao,
+    setExcecaoConcedida,
+    setItensIgnoradosJanela,
+    setSugestaoProximidade,
+    dataContatoAssistente,
+    sequenciaConsultaOfertasRef,
+    intervaloSugestaoMinutos,
+    preferenciaResolvida,
+    formData,
+    isEditando,
+    atendimentoDomiciliar,
+    hojeLocalIso,
+    tutorSelecionadoGeorreferenciado,
+    obterDuracaoServicoSelecionado,
+  });
 
   const {
     confirmarRevisaoReservaExpirada,
