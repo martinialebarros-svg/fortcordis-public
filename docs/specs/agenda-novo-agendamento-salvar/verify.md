@@ -1,0 +1,12 @@
+# Verificação
+
+Base: `stage` em `e26b76d`. `NovoAgendamentoModal.tsx` passou de 2.232 para
+1.881 linhas, e `useSalvarAgendamento.ts` tem 572.
+
+| Critério | Status | Evidência |
+| --- | --- | --- |
+| AS-01 | aprovado localmente | Um script confere que as 406 linhas de `handleSubmit` estão uma vez em `useSalvarAgendamento.ts`, com o texto original, e não estão mais na janela. Fora isso, a janela só ganhou o import do hook e a chamada, no lugar onde a função estava, e perdeu seis imports que ficaram sem uso. |
+| AS-02 | aprovado localmente | `npx tsc --noEmit -p .` e `npx eslint app/agenda --max-warnings=0` saem com código 0. Em `app/agenda`, `tsc --noUnusedLocals` só aponta os dois nomes sem uso que já existiam antes (`sugestaoProximidade` na janela e `cancelarAgendamento` em `page.tsx`). Nenhum arquivo contém caminho absoluto. |
+| AS-03 | aprovado localmente | `npx vitest run`: 3.299 testes aprovados, nenhum teste alterado. |
+| AS-04 | aprovado localmente | `next build` concluído nas duas versões; `/agenda` tem 66,4 kB antes e 67,1 kB depois. |
+| AS-05 | aprovado localmente | Rodei o build de `stage` (`e26b76d`) e o desta mudança contra a API do Stage, só leitura e com uma chave de API. **Roteiros das etapas anteriores:** o de 18 estados, o das ações do assistente (15 registros) e o da proximidade (12 registros) ficaram idênticos no texto, nos avisos, nas consultas e nas gravações tentadas. **Roteiro novo do salvamento, com 9 capturas.** O navegador do teste responde localmente a `PUT /agenda/{id}` e `POST /agenda`. Casos: (1) edição salva sem mudanças, que abre a tela de aviso por WhatsApp; (2) edição com clínica e serviço trocados, que pede a confirmação de troca de serviço e salva; (3) edição com erro 422, que mostra a mensagem de erro; (4) novo agendamento vazio, com o botão de salvar travado; (5) novo agendamento preenchido, com exceção do admin, data e hora, salvo e com a tela de aviso por WhatsApp; (6) primeira saída inviável (409), que mostra o erro e pede novas ofertas. O texto, os avisos, as consultas e o conteúdo completo dos pedidos de salvamento ficaram idênticos nas duas versões. Nas capturas, só uma difere com força, em 15 pixels no canto arredondado de baixo da janela, sobre o fundo desfocado; as outras diferem em até 10 pixels, de no máximo 1 em 255, ou seja, suavização de borda. Nenhuma escrita chegou ao Stage. A conferência depois do merge fica registrada à parte. |
