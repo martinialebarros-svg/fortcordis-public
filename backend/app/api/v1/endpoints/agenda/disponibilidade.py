@@ -247,6 +247,139 @@ def _janela_preferencia(
     return inicio_restrito, fim_restrito
 
 
+def _destinos_mesma_regiao_ou_rota(
+    destino_a: Optional[dict[str, Any]],
+    destino_b: Optional[dict[str, Any]],
+    *,
+    tempo_deslocamento_min: Optional[int] = None,
+    limite_rota_min: int = 0,
+) -> bool:
+    """Mesma região (cadastro/cidade/bairro/coordenadas) ou trecho curto da rota."""
+    if not isinstance(destino_a, dict) or not isinstance(destino_b, dict):
+        return False
+    if destinos._destinos_operacionais_mesma_referencia(destino_a, destino_b):
+        return True
+
+    regiao_a = destinos._normalizar_localidade(destino_a.get("regiao_operacional"))
+    regiao_b = destinos._normalizar_localidade(destino_b.get("regiao_operacional"))
+    if regiao_a and regiao_b:
+        if regiao_a == regiao_b:
+            return True
+    else:
+        bairro_a = destinos._normalizar_localidade(destino_a.get("bairro"))
+        bairro_b = destinos._normalizar_localidade(destino_b.get("bairro"))
+        cidade_a = destinos._normalizar_localidade(destino_a.get("cidade"))
+        cidade_b = destinos._normalizar_localidade(destino_b.get("cidade"))
+        if bairro_a and bairro_b and bairro_a == bairro_b and (not cidade_a or not cidade_b or cidade_a == cidade_b):
+            return True
+        if destinos._destinos_operacionais_mesma_regiao(destino_a, destino_b):
+            return True
+        if cidade_a and cidade_b and cidade_a == cidade_b:
+            estado_a = destinos._normalizar_localidade(destino_a.get("estado"))
+            estado_b = destinos._normalizar_localidade(destino_b.get("estado"))
+            if not estado_a or not estado_b or estado_a == estado_b:
+                return True
+
+    if (
+        limite_rota_min > 0
+        and tempo_deslocamento_min is not None
+        and int(tempo_deslocamento_min) <= int(limite_rota_min)
+    ):
+        return True
+    return False
+
+
+def _prioridade_encaixe_sugestao(
+    *,
+    destino_base: Optional[dict[str, Any]],
+    destino_anterior: Optional[dict[str, Any]],
+    destino_proximo: Optional[dict[str, Any]],
+    mesmo_local_prev: bool,
+    mesmo_local_next: bool,
+    folga_prev: Optional[int],
+    folga_next: Optional[int],
+    tempo_prev: int,
+    tempo_next: int,
+    transicao_mesmo_local_min: int,
+    limite_rota_min: int,
+) -> tuple[int, int]:
+    """0 = mesma clínica, 1 = mesma região/rota, 2 = demais. Folga menor encaixa melhor."""
+    melhor_prioridade = 2
+    melhor_folga = 999999
+
+    def _considerar(prioridade: int, folga: Optional[int], *, descontar_transicao: bool) -> None:
+        nonlocal melhor_prioridade, melhor_folga
+        if folga is None:
+            return
+        aperto = max(0, int(folga) - (max(0, int(transicao_mesmo_local_min)) if descontar_transicao else 0))
+        if prioridade < melhor_prioridade or (prioridade == melhor_prioridade and aperto < melhor_folga):
+            melhor_prioridade = prioridade
+            melhor_folga = aperto
+
+    if mesmo_local_prev:
+        _considerar(0, folga_prev, descontar_transicao=True)
+    if mesmo_local_next:
+        _considerar(0, folga_next, descontar_transicao=True)
+    if melhor_prioridade == 0:
+        return melhor_prioridade, melhor_folga
+
+    if isinstance(destino_anterior, dict) and _destinos_mesma_regiao_ou_rota(
+        destino_anterior,
+        destino_base,
+        tempo_deslocamento_min=tempo_prev,
+        limite_rota_min=limite_rota_min,
+    ):
+        _considerar(1, folga_prev, descontar_transicao=False)
+    if isinstance(destino_proximo, dict) and _destinos_mesma_regiao_ou_rota(
+        destino_base,
+        destino_proximo,
+        tempo_deslocamento_min=tempo_next,
+        limite_rota_min=limite_rota_min,
+    ):
+        _considerar(1, folga_next, descontar_transicao=False)
+    return melhor_prioridade, melhor_folga
+
+
+def _ordenar_sugestoes_horario(
+    sugestoes: list[dict[str, Any]],
+    *,
+    tem_agendamentos_no_dia: bool,
+) -> None:
+    if not tem_agendamentos_no_dia:
+        sugestoes.sort(
+            key=lambda item: (
+                int(item.get("preferencia_ancora_ordem", 1)),
+                (
+                    int(item.get("espera_ancora_min"))
+                    if item.get("espera_ancora_min") is not None
+                    else 999999
+                ),
+                int(item.get("preferencia_ancora_adjacente_ordem", 1)),
+                (
+                    int(item.get("folga_ancora_adjacente_min"))
+                    if item.get("folga_ancora_adjacente_min") is not None
+                    else 999999
+                ),
+                item["score"],
+                item["risco"],
+                item["inicio"],
+            )
+        )
+        return
+
+    sugestoes.sort(
+        key=lambda item: (
+            int(item.get("prioridade_encaixe", 2)),
+            (
+                int(item.get("folga_encaixe_min"))
+                if item.get("folga_encaixe_min") is not None
+                else 999999
+            ),
+            item["inicio"],
+        )
+    )
+
+
 def _vizinho_e_ancora_adjacente(
     vizinho: Optional[dict],
     destino_vizinho: Optional[dict[str, Any]],
