@@ -243,6 +243,7 @@ def _criar_destino_operacional_clinica(
         "bairro": getattr(clinica, "bairro", None) if clinica is not None else None,
         "cidade": getattr(clinica, "cidade", None) if clinica is not None else None,
         "estado": getattr(clinica, "estado", None) if clinica is not None else None,
+        "regiao_operacional": getattr(clinica, "regiao_operacional", None) if clinica is not None else None,
         "cep": getattr(clinica, "cep", None) if clinica is not None else None,
         "geocode_at": getattr(clinica, "geocode_at", None) if clinica is not None else None,
         "localizacao_confiavel": _clinica_tem_localizacao_confiavel(clinica),

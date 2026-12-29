@@ -49,6 +49,9 @@ def _classificar_panorama_data_assistente(resposta_panorama: Optional[dict[str, 
     ):
         return "ancora"
 
+    if any(bool(item.get("adjacente_regiao")) for item in items_lista if isinstance(item, dict)):
+        return "ancora"
+
     if not bool(resposta_panorama.get("tem_agendamentos_no_dia")):
         return "data_vazia"
 
@@ -66,7 +69,11 @@ def _selecionar_items_hierarquia_data_assistente(
     items = resposta_panorama.get("items")
     items_lista = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
     if categoria == "ancora":
-        adjacentes = [item for item in items_lista if bool(item.get("adjacente_ancora"))]
+        adjacentes = [
+            item
+            for item in items_lista
+            if bool(item.get("adjacente_ancora")) or bool(item.get("adjacente_regiao"))
+        ]
         if adjacentes:
             return adjacentes
     return items_lista
@@ -396,7 +403,7 @@ def orquestrar_ofertas_assistente(
             data_item = str(item.get("data") or "").strip()
             categoria_item = str(item.get("categoria") or "").strip()
             if categoria_item == "ancora":
-                sufixo = "ancora da mesma clinica"
+                sufixo = "encaixe adjacente na rota"
             elif categoria_item == "data_vazia":
                 sufixo = "agenda vazia"
             else:
