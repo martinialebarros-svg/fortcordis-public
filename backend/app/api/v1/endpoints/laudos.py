@@ -168,6 +168,15 @@ from app.services.laudo_aviso_whatsapp import (  # noqa: F401 - reexportados; te
     _equipe_do_exame,
     _load_envios_whatsapp_tutor,
 )
+from app.services.laudo_anexos_portal import (  # noqa: F401 - reexportados; testes e rotas usam laudos.<nome>
+    PORTAL_LAUDO_ATTACHMENT_ORIGIN,
+    ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION,
+    _resolver_atendimento_id_para_anexo_portal,
+    _buscar_anexo_portal_laudo_existente,
+    _buscar_anexo_portal_laudo_atual,
+    _resolver_atendimento_id_para_anexo_laudo,
+    _vincular_pdf_externo_ao_portal,
+)
 
 router = APIRouter()
 
@@ -176,10 +185,8 @@ logger = logging.getLogger(__name__)
 
 PORTAL_LAUDO_RELEASE_MESSAGE = "Laudo liberado no portal para destinatarios autorizados."
 PORTAL_LAUDO_ATTACHMENT_DESCRIPTION = "PDF do laudo liberado no portal para destinatarios autorizados."
-PORTAL_LAUDO_ATTACHMENT_ORIGIN = "portal_laudo"
 TIPO_LAUDO_ELETROCARDIOGRAMA = "eletrocardiograma"
 ELETROCARDIOGRAMA_UPLOAD_ORIGIN = "laudo_eletrocardiograma_upload"
-ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION = "PDF do eletrocardiograma."
 
 
 class PortalReportWhatsAppRequest(BaseModel):
@@ -257,65 +264,6 @@ def _sincronizar_exame_liberado_para_portal(
     return exame
 
 
-def _resolver_atendimento_id_para_anexo_portal(
-    db: Session,
-    laudo: Laudo,
-    exame: Exame,
-) -> int:
-    if exame.atendimento_id:
-        return int(exame.atendimento_id)
-
-    if laudo.agendamento_id:
-        atendimento = (
-            db.query(AtendimentoClinico)
-            .filter(
-                AtendimentoClinico.agendamento_id == laudo.agendamento_id,
-                AtendimentoClinico.paciente_id == laudo.paciente_id,
-            )
-            .order_by(AtendimentoClinico.id.desc())
-            .first()
-        )
-        if atendimento:
-            exame.atendimento_id = atendimento.id
-            return int(atendimento.id)
-
-    return 0
-
-
-def _buscar_anexo_portal_laudo_existente(
-    db: Session,
-    *,
-    exame_id: int,
-    dedupe_key: str,
-) -> AnexoAtendimento | None:
-    return (
-        db.query(AnexoAtendimento)
-        .filter(
-            AnexoAtendimento.exame_id == exame_id,
-            AnexoAtendimento.origem == PORTAL_LAUDO_ATTACHMENT_ORIGIN,
-            AnexoAtendimento.dedupe_key == dedupe_key,
-        )
-        .order_by(AnexoAtendimento.id.desc())
-        .first()
-    )
-
-
-def _buscar_anexo_portal_laudo_atual(
-    db: Session,
-    *,
-    exame_id: int,
-) -> AnexoAtendimento | None:
-    return (
-        db.query(AnexoAtendimento)
-        .filter(
-            AnexoAtendimento.exame_id == exame_id,
-            AnexoAtendimento.origem == PORTAL_LAUDO_ATTACHMENT_ORIGIN,
-        )
-        .order_by(AnexoAtendimento.id.desc())
-        .first()
-    )
-
-
 def _buscar_anexo_pdf_externo_laudo(
     db: Session,
     laudo: Laudo,
@@ -335,58 +283,6 @@ def _buscar_anexo_pdf_externo_laudo(
         return None
     if require_existing_file and (not anexo.caminho_arquivo or not os.path.exists(anexo.caminho_arquivo)):
         return None
-    return anexo
-
-
-def _resolver_atendimento_id_para_anexo_laudo(
-    db: Session,
-    *,
-    laudo: Laudo,
-    anexo: AnexoAtendimento | None = None,
-    exame: Exame | None = None,
-) -> int:
-    if anexo and anexo.atendimento_id is not None:
-        return int(anexo.atendimento_id)
-
-    if exame and exame.atendimento_id is not None:
-        return int(exame.atendimento_id)
-
-    if laudo.agendamento_id and laudo.paciente_id:
-        atendimento = (
-            db.query(AtendimentoClinico)
-            .filter(
-                AtendimentoClinico.agendamento_id == laudo.agendamento_id,
-                AtendimentoClinico.paciente_id == laudo.paciente_id,
-            )
-            .order_by(AtendimentoClinico.id.desc())
-            .first()
-        )
-        if atendimento:
-            return int(atendimento.id)
-
-    return 0
-
-
-def _vincular_pdf_externo_ao_portal(
-    db: Session,
-    *,
-    laudo: Laudo,
-    exame: Exame,
-    anexo: AnexoAtendimento,
-) -> AnexoAtendimento:
-    if not exame.id:
-        db.flush()
-
-    atendimento_id = _resolver_atendimento_id_para_anexo_portal(db, laudo, exame)
-    anexo.atendimento_id = atendimento_id
-    anexo.exame_id = exame.id
-    anexo.tipo = "documento"
-    anexo.descricao = ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION
-    anexo.mime_type = anexo.mime_type or "application/pdf"
-    anexo.origem = PORTAL_LAUDO_ATTACHMENT_ORIGIN
-    if anexo.arquivo_hash:
-        anexo.dedupe_key = build_upload_dedupe_key(exame.id, anexo.arquivo_hash)
-    anexo.url = f"/api/v1/portal/anexos/{anexo.id}/arquivo"
     return anexo
 
 
