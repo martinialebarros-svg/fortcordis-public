@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildAtendimentoPayload,
+  buildPrescricaoPayload,
+  emptyForm,
+  emptyPrescriptionItem,
+  serializeAtendimentoSnapshot,
+} from "@/app/atendimento/utilitarios";
+import { mergeAutoSavedFormState } from "./atendimento-form-merge";
+import {
   montarSnapshotDoAtendimento,
   prescricaoEntraNoPayloadDoAtendimento,
   resolverPrescricaoDoForm,
@@ -86,5 +94,58 @@ describe("montarSnapshotDoAtendimento", () => {
     expect(montarSnapshotDoAtendimento(payloadSemPrescricao, { prescricao_alvo_id: null }, receita)).not.toBe(
       montarSnapshotDoAtendimento(payloadSemPrescricao, form, receita)
     );
+  });
+});
+
+describe("sincronização da receita depois do salvamento", () => {
+  const nomeSalvo = "Medicamento  de teste";
+  const itemSalvo = {
+    ...emptyPrescriptionItem(),
+    id: 9,
+    medicamento_nome: nomeSalvo,
+    dose: "1 dose",
+    frequencia: "A cada 12 h",
+    instrucoes: "  Instrução em duas linhas.\nConferir o horário.  ",
+  };
+
+  it.each([
+    { receita: "do dia", alvo: null, nomeDigitado: `${nomeSalvo} ` },
+    { receita: "complementar", alvo: 12, nomeDigitado: `\u0085 ${nomeSalvo}\u00a0\t` },
+  ])("reconhece a receita $receita salva mesmo com espaços nas bordas do nome", ({ alvo, nomeDigitado }) => {
+    const salvo = {
+      ...emptyForm(),
+      paciente_id: "1",
+      prescricao_alvo_id: alvo,
+      prescricao_itens: [itemSalvo],
+    };
+    const editado = {
+      ...salvo,
+      prescricao_itens: [{ ...itemSalvo, medicamento_nome: nomeDigitado }],
+    };
+    const mesclado = mergeAutoSavedFormState(editado, salvo, editado.prescricao_itens);
+
+    expect(serializeAtendimentoSnapshot(mesclado)).toBe(serializeAtendimentoSnapshot(salvo));
+    const receitaEnviada = alvo ? buildPrescricaoPayload(editado) : buildAtendimentoPayload(editado).prescricao;
+    expect(receitaEnviada?.itens[0]).toMatchObject({
+      medicamento_nome: nomeSalvo,
+      instrucoes: itemSalvo.instrucoes,
+    });
+  });
+
+  it.each([
+    { campo: "medicamento_nome", valor: "Medicamento  atualizado " },
+    { campo: "dose", valor: "2 doses" },
+  ])("continua detectando uma alteração real em $campo", ({ campo, valor }) => {
+    const salvo = {
+      ...emptyForm(),
+      paciente_id: "1",
+      prescricao_itens: [itemSalvo],
+    };
+    const editado = {
+      ...salvo,
+      prescricao_itens: [{ ...itemSalvo, [campo]: valor }],
+    };
+    const mesclado = mergeAutoSavedFormState(editado, salvo, salvo.prescricao_itens);
+    expect(serializeAtendimentoSnapshot(mesclado)).not.toBe(serializeAtendimentoSnapshot(salvo));
   });
 });
