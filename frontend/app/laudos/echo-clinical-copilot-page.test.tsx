@@ -53,6 +53,11 @@ async function openPage(mode: "novo" | "editar", report: Record<string, unknown>
   render(mode === "novo" ? <NovoLaudoPage /> : <EditarLaudoPage />);
   await screen.findByDisplayValue(patient.nome);
   await waitFor(() => expect(copilot().snapshot.exam_context.species).toBe("Canina"));
+  // O editor descarta onApply enquanto a consulta do rascunho (GET editor-drafts)
+  // nao termina. "Salvar rascunho" so habilita quando o rascunho deixa de bloquear
+  // a edicao: sem esperar por ele, um CI lento aplica antes e o teste fica instavel.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Salvar rascunho" })).toBeEnabled());
+  if (mode === "editar") await waitFor(() => expect(copilot().snapshot.current_fields.conclusao).toBe("Conclusão salva."));
 }
 
 describe("copiloto clínico nos editores reais", () => {
