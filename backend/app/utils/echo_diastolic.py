@@ -9,10 +9,11 @@ from app.utils.echo_feline_diastolic import feline_diastolic_notes, feline_diast
 from app.utils.referencia_eco_defaults import normalizar_especie_referencia
 
 
-def diastolic_references(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None) -> dict[str, dict[str, Any]]:
+def diastolic_references(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None,
+                        breed: Any = None) -> dict[str, dict[str, Any]]:
     normalized = normalizar_especie_referencia(species)
     if normalized == "Canina":
-        return canine_diastolic_references(measurements, normalized, age=age, weight_kg=weight_kg)
+        return canine_diastolic_references(measurements, normalized, age=age, weight_kg=weight_kg, breed=breed)
     if normalized == "Felina":
         return feline_diastolic_references(measurements, normalized, age=age, weight_kg=weight_kg)
     return {}
@@ -30,10 +31,11 @@ def diastolic_indices_awaiting_confirmation(measurements: Mapping[str, Any], spe
     return pending
 
 
-def diastolic_notes(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None) -> list[str]:
+def diastolic_notes(measurements: Mapping[str, Any], species: Any, *, age: Any = None, weight_kg: Any = None,
+                   breed: Any = None) -> list[str]:
     normalized = normalizar_especie_referencia(species)
     if normalized == "Canina":
-        notes = canine_diastolic_notes(measurements, normalized, age=age, weight_kg=weight_kg)
+        notes = canine_diastolic_notes(measurements, normalized, age=age, weight_kg=weight_kg, breed=breed)
     elif normalized == "Felina":
         notes = feline_diastolic_notes(measurements, normalized, age=age, weight_kg=weight_kg)
     else:

@@ -5,6 +5,7 @@ import { EchoDiastolicProtocol } from "./EchoDiastolicProtocol";
 import { ReferenciaComparison } from "./ReferenciaComparison";
 import { mergeImportedEchoMeasurements, updateEchoMeasurement } from "@/lib/echo-unit-provenance";
 import { parseStoredEchoMeasurements } from "@/lib/echo-derived-measurements";
+import { TSAI_TDI_METHOD } from "@/lib/echo-canine-diastolic-reference";
 import { useEchoMeasurements } from "../hooks/useEchoMeasurements";
 
 vi.mock("@/lib/axios", () => ({ default: { get: vi.fn(async () => ({ data: null })) } }));
@@ -33,6 +34,27 @@ describe("canine protocol and real evidence comparison", () => {
     await waitFor(() => expect(screen.queryByText("0.47")).not.toBeInTheDocument());
   });
 
+  it("shows source-matched age percentiles and E/TRIV consultation instead of color classification", async () => {
+    function Example() {
+      const [measurements, change] = useState<Record<string, string>>({ ...measured, E_TRIV: "0.55" });
+      return <ReferenciaComparison especie="Canina" idade="15 anos" peso={10} medidas={measurements}
+        onMedidaChange={(key, value) => change((previous) => parseStoredEchoMeasurements({ ...previous, [key]: value }))} />;
+    }
+    render(<Example />);
+    fireEvent.change(screen.getByLabelText("Ondas transmitrais E/A"), { target: { value: "separadas" } });
+    const acquisition = screen.getByLabelText("Aquisição transmitral e TRIV");
+    fireEvent.change(acquisition, { target: { value: "canino_nao_sedado_pw_apical_schober_ecg" } });
+    const aWave = await screen.findByText("P10–P90: 0,45–0,78 m/s");
+    expect(aWave.closest("div.border")).toHaveClass("bg-white");
+    expect(await screen.findByText("P10–P90: 41–73 ms")).toBeInTheDocument();
+    fireEvent.change(acquisition, { target: { value: "canino_nao_sedado_pw_apical_schober_clique" } });
+    const diagnostics = await screen.findByText("Consultar cortes por cardiopatia");
+    expect(diagnostics.closest("div.border")).toHaveClass("bg-white");
+    expect(diagnostics.closest("div.border")).toHaveTextContent("2,50 em 45 cães");
+    expect(diagnostics.closest("div.border")).toHaveTextContent("1,88 em 18 cães");
+    expect(screen.queryByText("P10–P90: 41–73 ms")).not.toBeInTheDocument();
+  });
+
   it("starts unknown and asks only relevant acquisition domains", () => {
     const change = vi.fn();
     const view = render(<EchoDiastolicProtocol especie="Cão" medidas={{ Onda_E: ".47" }} onMedidaChange={change} />);
@@ -50,6 +72,30 @@ describe("canine protocol and real evidence comparison", () => {
   it.each(["Dogfish", "Caniniforme", ""])("hides irrelevant or unknown species: %s", (species) => {
     render(<EchoDiastolicProtocol especie={species} medidas={measured} onMedidaChange={vi.fn()} />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  });
+  it("exposes the manually selected Maltese cohort for a compatible young dog after reload", async () => {
+    function Example({ breed }: { breed?: string }) {
+      const [measurements, setMeasurements] = useState<Record<string, string>>({
+        ...measured, Diastolica_metodo: "canino_nao_sedado_pw_apical", Diastolica_ondas: "separadas", TDI_ondas: "separadas",
+      });
+      return <ReferenciaComparison especie="Canina" idade="8 meses" peso={4} raca={breed} medidas={measurements}
+        onMedidaChange={(key, value) => setMeasurements((previous) => parseStoredEchoMeasurements({ ...previous, [key]: value }))} />;
+    }
+    const view = render(<Example />);
+    const selector = screen.getByLabelText("Técnica e sítio do Doppler tecidual");
+    expect(screen.getByRole("option", { name: /Maltês, 7–67 meses/ })).toBeInTheDocument();
+    expect(screen.getByText(/raça cadastrada compatível/)).toBeInTheDocument();
+    fireEvent.change(selector, { target: { value: TSAI_TDI_METHOD } });
+    expect(selector).toHaveValue(TSAI_TDI_METHOD);
+    expect(screen.queryByText("0,0804 ± 0,0122 m/s")).not.toBeInTheDocument();
+    view.rerender(<Example breed="Maltês" />);
+    const velocity = await screen.findByText("0,0804 ± 0,0122 m/s");
+    expect(velocity.closest("div.border")).toHaveClass("bg-white");
+    expect(velocity.closest("div.border")).toHaveTextContent("Média ± DP publicada");
+    expect(screen.getByText("9,13 ± 1,86")).toBeInTheDocument();
+    view.rerender(<Example breed="SRD" />);
+    expect(screen.queryByText("0,0804 ± 0,0122 m/s")).not.toBeInTheDocument();
+    expect(selector).toHaveValue(TSAI_TDI_METHOD);
   });
   it("uses real selectors, survives serialization/reload and keeps fusion domains independent with current age/weight and no catalogue", async () => {
     let live: Record<string, string> = {};

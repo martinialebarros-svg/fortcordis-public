@@ -198,7 +198,7 @@ export default function VisualizarLaudoPage() {
   const referenciaParaPrevia = resolveEchoReferenceForMeasurements(
     referenciaEco || makeLowWeightReference(paciente?.especie, paciente?.peso_kg, 0, {}, paciente?.idade), medidasExibidas, paciente?.peso_kg, paciente?.idade,
   );
-  const gruposMedidas = buildEchoReportGroups(medidasExibidas, referenciaParaPrevia, ambiguousKeys, paciente?.peso_kg, paciente?.especie, paciente?.idade);
+  const gruposMedidas = buildEchoReportGroups(medidasExibidas, referenciaParaPrevia, ambiguousKeys, paciente?.peso_kg, paciente?.especie, paciente?.idade, paciente?.raca);
   const observacoes = splitReportObservations(laudo?.observacoes || "");
 
   useEffect(() => {

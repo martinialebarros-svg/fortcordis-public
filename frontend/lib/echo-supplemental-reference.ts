@@ -6,7 +6,7 @@ import type { EchoDiastolicReference } from "./echo-diastolic-reference-types";
 /** Publication-specific evidence independent of the editable weight catalogue. */
 export function echoSupplementalReferences(
   measurements: Record<string, string>, species: string,
-  context: { age?: unknown; weightKg?: unknown } = {},
+  context: { age?: unknown; weightKg?: unknown; breed?: unknown } = {},
 ): Record<string, EchoDiastolicReference> {
   const invalidOrigins = ["AE_diametro_max", "AE_diametro_min"].filter(key =>
     measurements[key] !== undefined && measurements[key] !== ""
