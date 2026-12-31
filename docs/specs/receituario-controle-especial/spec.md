@@ -19,6 +19,7 @@ O formulário reúne os campos obrigatórios da Portaria SVS/MS nº 344/1998 (ar
 - RF-009 — A geração segue as mesmas regras da receita comum: atendimento salvo, itens válidos, posologia preenchida quando em texto corrido, e revisão de preset quando exigida. A primeira emissão marca a receita como emitida.
 - RF-010 — Os endpoints e o PDF da receita comum permanecem iguais.
 - RF-011 — O PDF traz a nota de validade: 10 dias para antimicrobiano de uso humano (RDC 471/2021), 30 dias para Receita de Controle Especial (Portaria 344/1998) e 30 ou 180 dias para controle especial MAPA.
+- RF-012 — As rotas novas entram no contrato público do pacote `atendimento`: os handlers `gerar_pdf_receituario_controle_especial` e `gerar_pdf_receituario_controle_especial_por_id` ficam exportados, e a ordem registrada fica imediatamente depois das rotas de PDF da receita comum.
 
 ## Critérios de aceitação
 
@@ -33,3 +34,4 @@ O formulário reúne os campos obrigatórios da Portaria SVS/MS nº 344/1998 (ar
 | CA-007 | Sem itens, a geração devolve 404, como a receita comum. |
 | CA-008 | Na UI, o botão **Receituário especial** fica na saída da prescrição e dispara o download do novo PDF. |
 | CA-009 | O PDF contém a nota de validade de 10 dias da RDC 471/2021 e os demais prazos aplicáveis. |
+| CA-010 | `test_contrato_pacotes_agenda_atendimento.py` encontra os dois handlers no pacote público e a ordem das rotas de controle especial logo após o PDF da receita comum. |
