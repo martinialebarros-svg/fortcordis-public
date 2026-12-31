@@ -2667,6 +2667,7 @@ export default function EditarLaudoPage() {
                       especie={pacienteForm.especie}
                       peso={parsePesoKg(pacienteForm.peso) ?? undefined}
                       idade={pacienteForm.idade}
+                      raca={pacienteForm.raca}
                       medidas={medidas}
                       onMedidaChange={handleMedidaChange}
                       onEditPatient={() => setAba("paciente")}

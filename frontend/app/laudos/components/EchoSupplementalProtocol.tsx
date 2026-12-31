@@ -2,13 +2,14 @@
 
 import { isCanineEchoSpecies, isFelineEchoSpecies } from "@/lib/echo-species";
 import { isFelinePediatricContext } from "@/lib/echo-feline-pediatric-reference";
+import { CANINE_LA_DIAMETER_METHOD, CANINE_TEICHHOLZ_METHOD, isPugBreed, PUG_AORTA_METHOD, PUG_TEICHHOLZ_METHOD } from "@/lib/echo-canine-supplemental-reference";
 
 type Props = {
-  especie?: string; idade?: string | null; medidas: Record<string, string>;
+  especie?: string; idade?: string | null; raca?: string | null; medidas: Record<string, string>;
   onMedidaChange: (key: string, value: string) => void;
 };
 
-export function EchoSupplementalProtocol({ especie, idade, medidas, onMedidaChange }: Props) {
+export function EchoSupplementalProtocol({ especie, idade, raca, medidas, onMedidaChange }: Props) {
   const present = (key: string) => String(medidas[key] ?? "").trim() !== "";
   const feline = isFelineEchoSpecies(especie) && !isFelinePediatricContext(especie, idade);
   const canine = isCanineEchoSpecies(especie);
@@ -16,8 +17,12 @@ export function EchoSupplementalProtocol({ especie, idade, medidas, onMedidaChan
   const mapse = feline && present("MAPSE");
   const atrial = feline && (present("Fracao_encurtamento_AE") || (present("AE_diametro_max") && present("AE_diametro_min")));
   const atrialDiameter = feline && present("AE_diametro_max");
+  const pug = canine && isPugBreed(raca);
+  const aorta = pug && present("Aorta");
   const pulmonary = canine && present("Vmax_pulmonar");
-  if (!tapse && !mapse && !atrial && !atrialDiameter && !pulmonary) return null;
+  const canineAtrialDiameter = canine && present("Atrio_esquerdo");
+  const volumes = canine && medidas.VE_tecnica_relatorio !== "2d" && (present("VDF") || present("VSF"));
+  if (!tapse && !mapse && !atrial && !atrialDiameter && !pulmonary && !canineAtrialDiameter && !volumes && !aorta) return null;
   const select = (key: string, label: string, options: [string, string][]) => <div>
     <label htmlFor={`supplemental-${key}`} className="mb-1 block text-sm font-medium text-blue-900">{label}</label>
     <select id={`supplemental-${key}`} value={medidas[key] || ""}
@@ -42,6 +47,19 @@ export function EchoSupplementalProtocol({ especie, idade, medidas, onMedidaChan
       ["2d_eixo_longo_fim_sistole", "2D, eixo longo paraesternal direito de 4 câmaras, fim da sístole"],
     ])}
     {atrialDiameter && <p className="text-xs text-blue-800">Machado: dimensão máxima antes da abertura mitral, bordas internas e média de 3 ciclos. Mediana e intervalo interquartil de 40 controles adultos, sem limites individuais de normalidade.</p>}
+    {canineAtrialDiameter && select("AE_diametro_metodo", "Diâmetro máximo do AE canino · técnica", [
+      [CANINE_LA_DIAMETER_METHOD, "2D, eixo curto paraesternal direito, primeiro quadro após o fechamento aórtico — Treibert (2024)"],
+    ])}
+    {canineAtrialDiameter && <p className="text-xs text-blue-800">Confirme a medida máxima na base do coração, com o cão não sedado e escore corporal de 4–6/9.</p>}
+    {aorta && select("Aorta_metodo", "Raiz aórtica em Pug · técnica", [
+      [PUG_AORTA_METHOD, "2D, eixo curto paraesternal direito, método sueco, cão não sedado — Wiegel (2022)"],
+    ])}
+    {aorta && <p className="text-xs text-blue-800">Confirme o primeiro quadro com a valva aórtica fechada. Meça do ponto médio da convexidade do seio coronário direito até a junção da parede aórtica com as cúspides esquerda e não coronária.</p>}
+    {volumes && select("VE_volumes_metodo", "Aquisição de VDF e VSF caninos", [
+      [CANINE_TEICHHOLZ_METHOD, "Teichholz, modo M guiado por 2D no eixo curto paraesternal direito — Serres (2008)"],
+      ...(pug ? [[PUG_TEICHHOLZ_METHOD, "Teichholz, modo M guiado por 2D no eixo curto paraesternal direito ao nível dos músculos papilares, Pug não sedado — Romito (2023)"] as [string, string]] : []),
+    ])}
+    {volumes && <p className="text-xs text-blue-800">Confirme o cão acordado e a aquisição em modo M. Serres apresenta valores indexados à superfície corporal.{pug && " Romito apresenta valores em mL para Pug."}</p>}
     {atrial && select("AE_funcao_metodo", "Fração de encurtamento do AE · técnica dos diâmetros", [
       ["felino_modo_m_eixo_curto", "Modo M, eixo curto paraesternal direito — Machado (2024)"],
       ["felino_2d_eixo_longo", "2D, eixo longo paraesternal direito de 4 câmaras — Machado (2024)"],

@@ -2590,6 +2590,7 @@ export default function NovoLaudoPage() {
                       especie={paciente.especie}
                       peso={parsePesoKg(paciente.peso) ?? undefined}
                       idade={paciente.idade}
+                      raca={paciente.raca}
                       medidas={medidas}
                       onMedidaChange={handleMedidaChange}
                       onEditPatient={() => setAba("paciente")}

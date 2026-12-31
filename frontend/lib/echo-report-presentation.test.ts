@@ -3,10 +3,23 @@ import { buildEchoReportGroups, prepareEchoReportMeasurements, splitReportObserv
 import { deriveAutomaticEchoMeasurements, parseStoredEchoMeasurements } from "./echo-derived-measurements";
 import { mergeImportedEchoMeasurements, updateEchoMeasurement } from "./echo-unit-provenance";
 import type { ReferenciaEco } from "@/app/laudos/types/referencia-eco";
+import { TSAI_TDI_METHOD } from "./echo-canine-diastolic-reference";
 
 describe("prévia de ecocardiograma", () => {
   const diastolicKeys = ["Onda_E", "Onda_A", "E_A", "TD", "TRIV", "E_TRIV",
     "e_doppler", "a_doppler", "doppler_tecidual_relacao", "E_E_linha"];
+
+  it("usa a raça registrada na prévia para liberar a consulta de Doppler tecidual", () => {
+    const measurements = { e_doppler: "0.07", TDI_metodo: TSAI_TDI_METHOD, TDI_ondas: "separadas" };
+    const tissueRow = (breed?: string) => buildEchoReportGroups(measurements, null, new Set(), 4, "Canina", "8 meses", breed)
+      .flatMap((group) => group.rows).find((row) => row.key === "e_doppler");
+    expect(tissueRow("Maltês")).toMatchObject({ value: "0.07 m/s", reference: "0,0804 ± 0,0122 m/s" });
+    for (const breed of [undefined, "SRD"]) {
+      expect(tissueRow(breed)).toMatchObject({
+        value: "0.07 m/s", reference: "—", referenceMetadata: { kind: "unconfirmed", doi: "" },
+      });
+    }
+  });
 
   it.each(["Canina", "Felina"])("omite os dez diastólicos não positivos ou não finitos sem recuperar aliases em %s", (species) => {
     for (const value of ["-1", "-0", "0", 0, "NaN", NaN, "Infinity", Infinity, null, "", "1e-400"]) {

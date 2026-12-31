@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CANINE_PULMONARY_FLOW_METHOD, canineSupplementalReferences } from "./echo-canine-supplemental-reference";
+import { CANINE_LA_DIAMETER_METHOD, CANINE_PULMONARY_FLOW_METHOD, CANINE_TEICHHOLZ_METHOD, canineSupplementalReferences } from "./echo-canine-supplemental-reference";
+import { buildEchoReportGroups, prepareEchoReportMeasurements } from "./echo-report-presentation";
+import { compararMedidasComplementares } from "@/app/laudos/hooks/useReferenciaEco";
+import { mergeImportedEchoMeasurements, updateEchoMeasurement } from "./echo-unit-provenance";
 
 const measurements = { DIVEd: "33", DIVEd_normalizado: "1.68", VE_tecnica_relatorio: "modo_m", Vmax_pulmonar: "0.9", Vmax_aorta: "1.2", Pulmonar_fluxo_metodo: CANINE_PULMONARY_FLOW_METHOD };
 const population = { age: "4 anos", weightKg: 10 };
@@ -65,5 +68,36 @@ describe("canine supplemental publication evidence", () => {
   });
   it("never derives a missing index or overwrites the input", () => {
     expect(canineSupplementalReferences({ DIVEd: "33", VE_tecnica_relatorio: "modo_m" }, "Canina", population)).toEqual({});
+  });
+
+  it("uses the published short-axis LA model in mm and preserves Aorta as breed-specific consultation", () => {
+    const raw = { Aorta: "16", Atrio_esquerdo: "2,6", unidade_confirmada_Atrio_esquerdo: "cm",
+      AE_Ao_metodo: "2d_eixo_curto_diastole_inicial_sueco", AE_diametro_metodo: CANINE_LA_DIAMETER_METHOD };
+    const { measurements, ambiguousKeys } = prepareEchoReportMeasurements(raw, 10, "Canina", "4 anos");
+    const rows = compararMedidasComplementares(measurements, "Canina", { ...population, breed: "Cavalier King Charles Spaniel" });
+    expect(rows.Atrio_esquerdo).toMatchObject({
+      valor_medido: "26", referencia_texto: "IP95%: 17–26 mm", status: "normal",
+    });
+    expect(compararMedidasComplementares({ ...measurements, Atrio_esquerdo: "26.5" }, "Canina", population).Atrio_esquerdo.status).toBe("aumentado");
+    expect(rows.Aorta).toMatchObject({ referencia_min: null, referencia_max: null, status: "nao_avaliado" });
+    expect(rows.Aorta.referencia_texto).toContain("Cavalier King Charles Spaniel");
+    const preview = buildEchoReportGroups(measurements, null, ambiguousKeys, 10, "Canina", "4 anos").flatMap(group => group.rows);
+    expect(preview.find(row => row.key === "Atrio_esquerdo")?.reference).toBe(rows.Atrio_esquerdo.referencia_texto);
+    expect(resolve({ ...raw, AE_diametro_metodo: "2d_eixo_longo_fim_sistole" }).Atrio_esquerdo.kind).toBe("unconfirmed");
+    expect(resolve(raw, { ...population, age: "11 meses" }).Atrio_esquerdo.kind).toBe("unconfirmed");
+    expect(resolve(raw, { ...population, weightKg: 1.69 }).Atrio_esquerdo.kind).toBe("unconfirmed");
+    expect(updateEchoMeasurement(raw, "Atrio_esquerdo", "25")).not.toHaveProperty("AE_diametro_metodo");
+  });
+
+  it("keeps indexed Teichholz studies neutral and requires their confirmed M-mode acquisition", () => {
+    const volumes = { VDF: "23", VSF: "8", VDF_2D: "22", VSF_2D: "7", VE_volumes_metodo: CANINE_TEICHHOLZ_METHOD };
+    const rows = compararMedidasComplementares(volumes, "Canina", population);
+    expect(rows.VDF).toMatchObject({ referencia_texto: "80,4 ± 18,6 mL/m² (VDF indexado)", referencia_min: null, status: "nao_avaliado" });
+    expect(rows.VSF.referencia_texto).toBe("23,4 ± 7,3 mL/m² (VSF indexado)");
+    expect(rows.VDF_2D).toBeUndefined();
+    expect(resolve({ ...volumes, VE_tecnica_relatorio: "2d" }).VDF.kind).toBe("unconfirmed");
+    expect(resolve({ ...volumes, VE_volumes_metodo: "" }).VSF.kind).toBe("unconfirmed");
+    expect(resolve(volumes, { ...population, weightKg: 14.1 }).VDF.kind).toBe("unconfirmed");
+    expect(mergeImportedEchoMeasurements(volumes, { VDF: "30" })).not.toHaveProperty("VE_volumes_metodo");
   });
 });
