@@ -210,6 +210,8 @@ def revisar(db: Session, atendimento: AtendimentoClinico, payload: RevisarAplica
                     posologia, peso, config.apresentacoes, escolha.apresentacao or (None if alternativo else item.apresentacao),
                     escolha.dose_prescrita, escolha.data_evento,
                 )
+                if item.exige_faixas and all(f.acima_kg == f.ate_kg for f in posologia.faixas) and calculo["diferenca"] != "0":
+                    raise ValueError("A dose deste item deve corresponder à tabela cadastrada para o peso.")
                 if not alternativo and item.referencia_mcg_kg is not None:
                     calculo["referencia_mcg_kg"] = decimal_texto(item.referencia_mcg_kg)
                     calculo["prescrita_mcg_kg"] = decimal_texto(Decimal(calculo["mg"]) * 1000 / peso)
@@ -249,7 +251,8 @@ def _item_prescricao(item: dict, ordem: int, peso: str) -> PrescricaoItemPayload
     duracao = f"{pos['duracao_dias']} dia(s)" if pos["duracao_dias"] else ""
     if pos["continuo"]:
         duracao = "Uso contínuo conforme avaliação veterinária"
-    quantidade = f"Dispensar {dose['quantidade']} {unidade}." if unidade != "mg" else f"Dispensar {dose['doses']} doses."
+    unidade_dispensa = "comprimidos" if unidade == "comprimido" and dose["quantidade"] != "1" else unidade
+    quantidade = f"Dispensar {dose['quantidade']} {unidade_dispensa}." if unidade != "mg" else f"Dispensar {dose['doses']} doses."
     if dose["forma"] == "livre":
         quantidade += " Forma farmacêutica à escolha do tutor e da farmácia."
     instrucoes = [item["texto"], quantidade]

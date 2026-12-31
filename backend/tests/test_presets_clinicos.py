@@ -29,6 +29,8 @@ from app.services.atendimento.preset_clinico_calculo import Apresentacao, Posolo
 
 API = "/api/v1/atendimentos/presets-clinicos"
 MIGRATION = "migrations.versions.20261231_118_biblioteca_presets_clinicos"
+MIGRATION_ENDOGARD = "migrations.versions.20261231_119_preset_endogard_bula_virbac"
+DIROFILARIOSE = "Dirofilariose canina – conduta individualizada Fort Cordis"
 FORMA_LIVRE = Apresentacao(nome="Forma livre", forma="livre")
 
 
@@ -82,14 +84,15 @@ def test_volume_e_validacao_de_frequencia():
 def ambiente(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'presets.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
-    mig = import_module(MIGRATION)
     with engine.begin() as conn:
-        mig.upgrade(conn, "sqlite")
-        mig.upgrade(conn, "sqlite")
+        for nome in (MIGRATION, MIGRATION_ENDOGARD):
+            migracao = import_module(nome)
+            migracao.upgrade(conn, "sqlite")
+            migracao.upgrade(conn, "sqlite")
     session = sessionmaker(bind=engine, autoflush=False)
     with session() as db:
         assert db.query(PresetClinico).count() == 10
-        assert db.query(PresetClinicoVersao).count() == 10
+        assert db.query(PresetClinicoVersao).count() == 11
         paciente = Paciente(nome="Cão fictício", especie="Cachorro", ativo=1)
         db.add(paciente)
         db.flush()
@@ -230,7 +233,13 @@ def test_endogard_impede_publicacao_sem_tabela_verificada(ambiente):
     client, _, _, _ = ambiente
     r = client.get(API, params={"administrar": True, "busca": "dirofilariose"})
     draft = r.json()["itens"][0]
-    r = client.post(f"{API}/modelos/{draft['id']}/publicar", json={"revisao": draft["versao"]})
+    endogard = next(item for item in draft["definicao"]["itens"] if item["nome"] == "Endogard")
+    endogard["posologia"].update(faixas=[], dose="6", unidade="mcg/kg")
+    alterado = client.put(f"{API}/modelos/{draft['id']}", json={
+        "revisao": draft["versao"], "definicao": draft["definicao"],
+    })
+    assert alterado.status_code == 200, alterado.text
+    r = client.post(f"{API}/modelos/{draft['id']}/publicar", json={"revisao": alterado.json()["versao"]})
     assert r.status_code == 422
     assert "Endogard" in r.json()["detail"]
 
@@ -280,3 +289,94 @@ def test_retorno_de_dirofilariose_nao_emite_receita_futura(ambiente):
     with session() as db:
         assert "seis meses" in db.get(AtendimentoClinico, id).motivo_retorno
         assert db.query(PrescricaoClinica).filter_by(atendimento_id=id).count() == 0
+
+
+@pytest.mark.parametrize(
+    "peso,produto,dose,dispensar",
+    [
+        (2.5, "2,5", "1", "3"),
+        (5, "10", "0.5", "2"),
+        (10, "10", "1", "3"),
+        (15, "30", "0.5", "2"),
+        (20, "10", "2", "6"),
+        (30, "30", "1", "3"),
+        (45, "30", "1.5", "5"),
+        (60, "30", "2", "6"),
+    ],
+)
+def test_endogard_previa_seleciona_dose_da_bula(ambiente, peso, produto, dose, dispensar):
+    client, session, id, _ = ambiente
+    with session() as db:
+        db.get(AtendimentoClinico, id).peso = peso
+        db.commit()
+    modelo = publicado(client, DIROFILARIOSE)
+    config = next(iter(v for v in modelo["definicao"]["medicamentos"].values() if v["apresentacoes"]))
+    assert {a["nome"] for a in config["apresentacoes"]} == {"Endogard 2,5 kg", "Endogard 10 kg", "Endogard 30 kg"}
+    payload = escolher(client, modelo, id, nome="Endogard")
+    item = next(i for i in modelo["definicao"]["itens"] if i["nome"] == "Endogard")
+    assert item["selecao"] == "condicional" and item["posologia"]["intervalo_horas"] == 720
+    payload["itens"][0].update(indicacao_confirmada=True, ajuste_posologia={**item["posologia"], "quantidade_doses": 3})
+    response = client.post(f"{API}/atendimento/{id}/revisar", json=payload)
+    assert response.status_code == 200, response.text
+    revisao = response.json()
+    assert revisao["pendencias"] == []
+    calculo = revisao["itens"][0]["calculo"]
+    assert calculo["apresentacao"] == f"Endogard {produto} kg"
+    assert calculo["prescrita"] == dose
+    assert calculo["quantidade"] == dispensar
+    assert calculo["prescrita_mcg_kg"] == calculo["referencia_mcg_kg"] == "6"
+
+
+def test_endogard_sem_interpolacao_ou_alteracao_do_ponto_da_bula(ambiente):
+    client, session, id, _ = ambiente
+    modelo = publicado(client, DIROFILARIOSE)
+    item = next(i for i in modelo["definicao"]["itens"] if i["nome"] == "Endogard")
+    for peso, ajuste, pendencia in [(10, "1.5", "deve corresponder"), (10.1, None, "sem correspondência")]:
+        with session() as db:
+            db.get(AtendimentoClinico, id).peso = peso
+            db.commit()
+        payload = escolher(client, modelo, id, nome="Endogard")
+        payload["itens"][0].update(
+            indicacao_confirmada=True, dose_prescrita=ajuste,
+            ajuste_posologia={**item["posologia"], "quantidade_doses": 1},
+        )
+        resposta = client.post(f"{API}/atendimento/{id}/revisar", json=payload).json()
+        assert not resposta["itens"]
+        assert pendencia in resposta["pendencias"][0]["mensagem"]
+
+
+def test_peso_exato_conflita_com_teto_inclusivo_mas_nao_com_limite_exclusivo():
+    faixa = {"acima_kg": "10", "ate_kg": "20", "dose": "1"}
+    ponto_10 = {"acima_kg": "10", "ate_kg": "10", "dose": "0.5"}
+    ponto_20 = {"acima_kg": "20", "ate_kg": "20", "dose": "1.5"}
+    dados = {"unidade": "comprimido/animal", "via": "Oral", "intervalo_horas": 24}
+    posologia = Posologia(**dados, faixas=[faixa, ponto_10])
+    assert [f.dose for f in posologia.faixas if f.corresponde(Decimal("10"))] == [Decimal("0.5")]
+    for faixas in ([faixa, ponto_20], [ponto_10, ponto_10]):
+        with pytest.raises(ValidationError, match="sobrepor"):
+            Posologia(**dados, faixas=faixas)
+
+
+def test_migracao_endogard_preserva_rascunho_editado(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'presets-editados.db'}")
+    Base.metadata.create_all(engine)
+    tabela = PresetClinico.__table__
+    versoes = PresetClinicoVersao.__table__
+    with engine.begin() as conn:
+        import_module(MIGRATION).upgrade(conn, "sqlite")
+        preset = conn.execute(tabela.select().where(tabela.c.chave_seed == "dirofilariose")).mappings().one()
+        filtro = versoes.c.preset_id == preset["id"]
+        definicao = conn.execute(versoes.select().with_only_columns(versoes.c.definicao).where(filtro)).scalar_one()
+        definicao["nome"] = "Dirofilariose revisada pelo responsável"
+        conn.execute(versoes.insert().values(
+            preset_id=preset["id"], numero=2, status="rascunho", definicao=definicao, autor_nome="Responsável",
+        ))
+        conn.execute(tabela.update().where(tabela.c.id == preset["id"]).values(revisao=2))
+
+        import_module(MIGRATION_ENDOGARD).upgrade(conn, "sqlite")
+
+        rows = conn.execute(versoes.select().where(filtro).order_by(versoes.c.numero)).mappings().all()
+        assert len(rows) == 2
+        assert rows[1]["definicao"]["nome"] == definicao["nome"]
+        assert rows[1]["autor_nome"] == "Responsável"
+    engine.dispose()

@@ -83,6 +83,9 @@ export function EditorPosologia({ pos, set, podeEditarFaixas, apresentacoes }: {
         minimo={1} set={(v) => editar("intervalo_ciclos_dias", numeroOpcional(v))} /> : null}
     </Campos>
     <Check label="Uso contínuo" valor={pos.continuo} set={(v) => editar("continuo", v)} />
+    {podeEditarFaixas && pos.faixas.length ? (
+      <p className="text-sm text-slate-600">Para cadastrar um peso exato, informe o mesmo valor nos dois limites.</p>
+    ) : null}
     {pos.faixas.map((faixa, i) => podeEditarFaixas ? (
       <div className="space-y-2 rounded-lg border p-3" key={i}>
         <Campos>
@@ -98,7 +101,12 @@ export function EditorPosologia({ pos, set, podeEditarFaixas, apresentacoes }: {
         <button type="button" className={botao} onClick={() => editar("faixas", pos.faixas.filter((_, j) => j !== i))}>Remover faixa</button>
       </div>
     ) : (
-      <p key={i} className="text-sm">Acima de {faixa.acima_kg} até {faixa.ate_kg} kg: {faixa.dose} {pos.unidade} {faixa.apresentacao}</p>
+      <p key={i} className="text-sm">
+        {Number(faixa.acima_kg) === Number(faixa.ate_kg)
+          ? `${faixa.ate_kg} kg`
+          : `Acima de ${faixa.acima_kg} até ${faixa.ate_kg} kg`}
+        {": "}{faixa.dose} {pos.unidade} {faixa.apresentacao}
+      </p>
     ))}
     {podeEditarFaixas ? <button type="button" className={botao}
       onClick={() => set({ ...pos, dose: null, faixas: [...pos.faixas, { acima_kg: "", ate_kg: "", dose: "", apresentacao: null }] })}>

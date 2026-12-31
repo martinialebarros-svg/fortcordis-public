@@ -40,13 +40,15 @@ function EditorEscolha({ item, preset, escolha, atualizar }: {
   const apresentacoes = alternativa
     ? config?.apresentacoes ?? []
     : preset.definicao.medicamentos?.[String(item.medicamento_id)]?.apresentacoes ?? [];
+  const usaPesosExatos = Boolean(item.exige_faixas && pos?.faixas.length &&
+    pos.faixas.every((faixa) => Number(faixa.acima_kg) === Number(faixa.ate_kg)));
   return <div className="space-y-3 py-2">
     {item.condicao ? <Check label={item.condicao} valor={escolha.indicacao_confirmada}
       set={(v) => atualizar({ indicacao_confirmada: v })} /> : null}
     {pos && item.grupo === "medicamento" ? (
       <>
         <p className="text-sm text-slate-700">
-          {pos.faixas.length ? "Posologia por faixa de peso" : `${pos.dose} ${pos.unidade}`} · {pos.via} · a cada {pos.intervalo_horas} h
+          {pos.faixas.length ? (usaPesosExatos ? "Posologia por peso da bula" : "Posologia por faixa de peso") : `${pos.dose} ${pos.unidade}`} · {pos.via} · a cada {pos.intervalo_horas} h
           {pos.continuo ? " · uso contínuo" : ""}
           {pos.quantidade_doses ? ` · ${pos.quantidade_doses} doses` : ""}
           {pos.duracao_dias ? ` · ${pos.duracao_dias} dias` : ""}
@@ -55,8 +57,8 @@ function EditorEscolha({ item, preset, escolha, atualizar }: {
           {!pos.faixas.some((faixa) => faixa.apresentacao) ? <ApresentacaoSelect
             valor={escolha.apresentacao ?? (alternativa ? null : item.apresentacao)} apresentacoes={apresentacoes}
             set={(v) => atualizar({ apresentacao: v ?? undefined, dose_prescrita: undefined })} /> : null}
-          <Campo label="Ajuste manual da dose por administração" tipo="decimal" valor={escolha.dose_prescrita}
-            set={(v) => atualizar({ dose_prescrita: normalizarDecimal(v) || undefined })} />
+          {!usaPesosExatos ? <Campo label="Ajuste manual da dose por administração" tipo="decimal" valor={escolha.dose_prescrita}
+            set={(v) => atualizar({ dose_prescrita: normalizarDecimal(v) || undefined })} /> : null}
           {pos.dias_do_evento !== null ? <Campo label="Data do evento" tipo="date" valor={escolha.data_evento}
             set={(v) => atualizar({ data_evento: v || undefined })} /> : null}
         </Campos>
@@ -335,6 +337,9 @@ export default function PresetsClinicosModal({ id, podeAplicar, fechar, aplicado
               <ul className="space-y-1 text-sm">
                 {revisao.dados.itens.map((item) => <li key={`${item.preset_id}:${item.chave}`}>
                   <strong>{item.nome}</strong>{item.calculo ? ` · ${item.calculo.apresentacao} · calculada ${item.calculo.calculada} ${item.calculo.unidade} · prescrita ${item.calculo.prescrita} ${item.calculo.unidade} · diferença ${item.calculo.diferenca} · ${item.calculo.doses} doses` : ""}
+                  {item.calculo && item.calculo.unidade !== "mg"
+                    ? ` · dispensar ${item.calculo.quantidade} ${item.calculo.unidade === "comprimido" && item.calculo.quantidade !== "1" ? "comprimidos" : item.calculo.unidade}`
+                    : ""}
                   {item.calculo?.inicio ? ` · início em ${item.calculo.inicio.split("-").reverse().join("/")}` : ""}
                   {item.calculo?.prescrita_mcg_kg
                     ? ` · ${item.calculo.prescrita_mcg_kg} µg/kg (referência ${item.calculo.referencia_mcg_kg} µg/kg)` : ""}

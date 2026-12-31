@@ -41,9 +41,12 @@ class Faixa(Contrato):
 
     @model_validator(mode="after")
     def verificar(self):
-        if self.acima_kg >= self.ate_kg:
-            raise ValueError("O limite superior de peso deve ser maior que o inferior.")
+        if self.acima_kg > self.ate_kg:
+            raise ValueError("O limite superior de peso deve ser maior ou igual ao inferior.")
         return self
+
+    def corresponde(self, peso: Decimal) -> bool:
+        return self.acima_kg < peso <= self.ate_kg or self.acima_kg == self.ate_kg == peso
 
 
 class Posologia(Contrato):
@@ -63,8 +66,11 @@ class Posologia(Contrato):
     def verificar(self):
         if bool(self.faixas) == bool(self.dose):
             raise ValueError("Informe uma dose direta ou faixas de peso.")
-        ordenadas = sorted(self.faixas, key=lambda faixa: faixa.acima_kg)
-        if any(a.ate_kg > b.acima_kg for a, b in zip(ordenadas, ordenadas[1:])):
+        ordenadas = sorted(self.faixas, key=lambda faixa: (faixa.acima_kg, faixa.ate_kg))
+        if any(
+            a.ate_kg > b.acima_kg or (b.acima_kg == b.ate_kg and a.corresponde(b.acima_kg))
+            for a, b in zip(ordenadas, ordenadas[1:])
+        ):
             raise ValueError("As faixas de peso não podem se sobrepor.")
         if self.unidade == "mg/kg/dia" and 24 % self.intervalo_horas:
             raise ValueError("A dose diária exige intervalo que divida 24 horas.")
@@ -129,9 +135,9 @@ def calcular(
 ) -> dict:
     dose = posologia.dose
     if posologia.faixas:
-        faixa = next((f for f in posologia.faixas if f.acima_kg < peso <= f.ate_kg), None)
+        faixa = next((f for f in posologia.faixas if f.corresponde(peso)), None)
         if faixa is None:
-            raise ValueError("O peso está fora das faixas cadastradas.")
+            raise ValueError("Peso sem correspondência na tabela cadastrada. Avalie a posologia individualmente.")
         dose = faixa.dose
         if faixa.apresentacao:
             if nome_apresentacao and faixa.apresentacao != nome_apresentacao:
