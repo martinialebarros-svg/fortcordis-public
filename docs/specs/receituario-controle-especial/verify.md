@@ -11,5 +11,8 @@
 | CA-007 | atendido | Receita sem itens devolve 404. |
 | CA-008 | atendido | `AtendimentoPrescricaoAside.test.tsx` clica em **Receituário especial** e confere a chamada `controle_especial`. |
 | CA-009 | atendido | O PDF traz a validade de 10 dias da RDC 471/2021 e os prazos de 30/180 dias. |
+| CA-010 | atendido | O pacote `atendimento` exporta os dois handlers. `ROTAS_ATENDIMENTO` inclui as duas rotas de controle especial depois do PDF da receita comum. |
+
+O merge do [PR #280](https://github.com/martinialebarros-svg/fortcordis-public/pull/280) em `stage` (`f5c5692`) passou no CI do PR. O deploy no Stage [52975368160](https://github.com/martinialebarros-svg/fortcordis-public/actions/runs/52975368160) reprovou o quality-gate: `test_contrato_pacotes_agenda_atendimento.py` não achou os handlers no pacote público e a ordem das rotas divergiu. A instalação no Stage não ocorreu.
 
 Testes locais: 7 testes novos do receituário, 373 testes `test_atendimento*.py`, Vitest (194 arquivos, 3331 testes), `node --test` com Node 20, `tsc --noEmit` e `next build`.
