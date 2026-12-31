@@ -6,7 +6,7 @@ Base `origin/stage` em `dc9ef5e`. Verificações locais em 30/12/2026.
 | --- | --- | --- |
 | CA-001 | aprovado local | `test_profile_tolerates_text_timestamps_from_legacy_postgres_columns` falha sem a correção (`AttributeError` em `_local`) e passa com ela |
 | CA-002 | aprovado local | `test_local_accepts_legacy_text_timestamps` falha sem a correção e passa com ela |
-| CA-003 | pendente | Conferência no Stage, só com leitura, depois do deploy da branch `stage` |
+| CA-003 | aprovado stage | Em 31/12/2026, após o deploy `Deploy to Stage (VPS)` de `e5458c6` (inclui o merge do PR #258), leituras GET responderam 200: `/clinicas-360` (padrão e `incluir_inativas=true`), `/clinicas-360/{id}` e `/clinicas-360/comparar` |
 
 ## Diagnóstico
 
@@ -18,3 +18,7 @@ Base `origin/stage` em `dc9ef5e`. Verificações locais em 30/12/2026.
 
 - `DATABASE_URL=sqlite:// SECRET_KEY=<sintetico> FORTCORDIS_PROCESS_ROLE=api PYTHONPATH=tests python -m pytest -q tests/test_assistente_ia_clinics360.py`: sem a correção, 2 falhas e 3 aprovados; com a correção, 5 aprovados.
 - Mesmo ambiente, `python -m pytest -q` (suíte completa do backend, Python 3.11): 3051 aprovados, 217 ignorados.
+
+## Conferência no Stage
+
+Em 31/12/2026, só com leituras GET e sem registrar dados de clínicas: antes do deploy as quatro rotas respondiam 500. Depois do deploy de `e5458c6`, todas responderam 200, e a lista padrão voltou com `ok: true`. O deploy de `2973046` (merge do PR #258) foi cancelado pelo grupo de concorrência do workflow, substituído pelo deploy seguinte, que já continha a correção.
