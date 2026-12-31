@@ -17,6 +17,7 @@ from . import (
     pdf_documentos,
     pdf_exames,
     pdf_prescricoes,
+    pdf_receituario_controle_especial,
     portal_exames,
     prescricoes,
     prontuario,
@@ -148,6 +149,16 @@ router.add_api_route(
 router.add_api_route(
     "/{atendimento_id}/prescricoes/{prescricao_id}/pdf",
     pdf_prescricoes.gerar_pdf_prescricao_por_id,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/prescricao/controle-especial/pdf",
+    pdf_receituario_controle_especial.gerar_pdf_receituario_controle_especial,
+    methods=["GET"],
+)
+router.add_api_route(
+    "/{atendimento_id}/prescricoes/{prescricao_id}/controle-especial/pdf",
+    pdf_receituario_controle_especial.gerar_pdf_receituario_controle_especial_por_id,
     methods=["GET"],
 )
 router.add_api_route("/prescricao/preview", pdf_prescricoes.preview_pdf_prescricao, methods=["POST"])
