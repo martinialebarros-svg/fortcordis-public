@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
+from app.services.atendimento.preset_clinico_emissao import exigir_revisao_atual
 from app.api.v1.endpoints import atendimento as atendimento_api
 from app.core.security import get_current_user
 from app.db.database import get_db
@@ -364,6 +365,8 @@ def _responder_pdf_prescricao(
     if any(item.posologia_texto is not None and not item.posologia_texto.strip() for item in itens):
         raise HTTPException(status_code=422, detail="Preencha a posologia em texto corrido antes de gerar o PDF.")
 
+    exigir_revisao_atual(db, atendimento, prescricao, itens)
+
     branding = atendimento_api._obter_branding_pdf_documento(db, current_user)
     pdf_bytes = atendimento_api._gerar_pdf_prescricao_bytes(
         atendimento,
@@ -402,7 +405,8 @@ def gerar_pdf_prescricao(
 ):
     """Receita do dia da consulta. Contrato legado, preservado."""
     current_user = atendimento_api._autenticar_usuario_pdf(request, db)
-    atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
+    atendimento = (db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id)
+                   .with_for_update().first())
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
 
@@ -425,7 +429,8 @@ def gerar_pdf_prescricao_por_id(
     db: Session = Depends(get_db),
 ):
     current_user = atendimento_api._autenticar_usuario_pdf(request, db)
-    atendimento = db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id).first()
+    atendimento = (db.query(AtendimentoClinico).filter(AtendimentoClinico.id == atendimento_id)
+                   .with_for_update().first())
     if not atendimento:
         raise HTTPException(status_code=404, detail="Atendimento nao encontrado.")
 

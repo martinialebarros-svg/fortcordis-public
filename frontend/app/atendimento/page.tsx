@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
 import EquipeAgendamento from "../agenda/EquipeAgendamento";
+import PresetsClinicosModal from "./components/PresetsClinicosModal";
 import api from "@/lib/axios";
 import type { AssistenteCampoRevisado } from "@/lib/atendimento-assistente-ia";
 import { buildAtendimentoDocumentRevision } from "@/lib/atendimento-whatsapp";
@@ -50,11 +51,6 @@ import {
   mergeRecordsById,
 } from "@/lib/atendimento-library-loading";
 import {
-  PROTOCOLOS_PRESCRICAO,
-  type ProtocoloPrescricao,
-  type ProtocoloPrescricaoItem,
-} from "@/lib/atendimento-prescricao-protocolos";
-import {
   formatBytes,
   formatDate,
   isoToLocalInput,
@@ -80,7 +76,7 @@ import {
   type ClinicalFieldKey,
   type ClinicalPendingField,
 } from "@/lib/atendimento-clinical-notes";
-import { buildPrescriptionSupport, suggestMedicationPresentation } from "@/lib/clinical-medication";
+import { buildPrescriptionSupport } from "@/lib/clinical-medication";
 import {
   AlertTriangle,
   ArrowRight,
@@ -191,7 +187,6 @@ import {
   isAllowedAttachmentFilename,
   isExamePortalLiberado,
   isPrescriptionItemEmpty,
-  normalizarTokenPrescricao,
   normalizePacienteDetalhe,
   normalizeTutorDetalhe,
   persistLocalPresets,
@@ -248,8 +243,6 @@ export default function AtendimentoPage() {
   const [consultaCampoAtivo, setConsultaCampoAtivo] = useState<ClinicalFieldKey>("queixa_principal");
   const [consultaVerTodosCampos, setConsultaVerTodosCampos] = useState(false);
   const [prescricaoModoFoco, setPrescricaoModoFoco] = useState(true);
-  const [protocoloPrescricaoSelecionado, setProtocoloPrescricaoSelecionado] = useState("");
-  const [protocoloPrescricaoDecididoPara, setProtocoloPrescricaoDecididoPara] = useState<string | null>(null);
   const [triagemExpandida, setTriagemExpandida] = useState(false);
   const [cadastroComplementarExpandido, setCadastroComplementarExpandido] = useState(false);
   const [painelCasosAberto, setPainelCasosAberto] = useState(false);
@@ -258,6 +251,7 @@ export default function AtendimentoPage() {
   const [examesExpandidos, setExamesExpandidos] = useState<Record<string, boolean>>({});
   const [gerandoPdfTipo, setGerandoPdfTipo] = useState<"prescricao" | "exames" | null>(null);
   const [contextoAplicado, setContextoAplicado] = useState(false);
+  const [presetsClinicosAberto, setPresetsClinicosAberto] = useState(false);
   const [autosaveState, setAutosaveState] = useState<"idle" | "local" | "dirty" | "saving" | "saved" | "error">("idle");
   const [autosaveAt, setAutosaveAt] = useState("");
 
@@ -1527,45 +1521,6 @@ export default function AtendimentoPage() {
     () => validarItensPrescricao(form.prescricao_itens),
     [form.prescricao_itens]
   );
-  const diagnosticoTextoConsolidado = useMemo(
-    () =>
-      normalizarTokenPrescricao(
-        [
-          form.diagnostico.diagnostico_principal,
-          form.diagnostico.diagnostico_secundario,
-          form.diagnostico.diagnostico_diferencial,
-          form.queixa_principal,
-        ]
-          .filter(Boolean)
-          .join(" ")
-      ),
-    [
-      form.diagnostico.diagnostico_diferencial,
-      form.diagnostico.diagnostico_principal,
-      form.diagnostico.diagnostico_secundario,
-      form.queixa_principal,
-    ]
-  );
-  const protocoloPrescricaoRecomendado = useMemo(
-    () =>
-      PROTOCOLOS_PRESCRICAO.find((protocolo) =>
-        protocolo.gatilhos.some((gatilho) => diagnosticoTextoConsolidado.includes(normalizarTokenPrescricao(gatilho)))
-      ) || null,
-    [diagnosticoTextoConsolidado]
-  );
-  const protocoloPrescricaoSelecionadoDetalhe = useMemo(
-    () =>
-      PROTOCOLOS_PRESCRICAO.find((protocolo) => protocolo.key === protocoloPrescricaoSelecionado) || null,
-    [protocoloPrescricaoSelecionado]
-  );
-  const protocoloPrescricaoSelecionadoGatilho = useMemo(() => {
-    if (!protocoloPrescricaoSelecionadoDetalhe) return null;
-    return (
-      protocoloPrescricaoSelecionadoDetalhe.gatilhos.find((gatilho) =>
-        diagnosticoTextoConsolidado.includes(normalizarTokenPrescricao(gatilho))
-      ) || null
-    );
-  }, [protocoloPrescricaoSelecionadoDetalhe, diagnosticoTextoConsolidado]);
   const prescricaoErrosCount = useMemo(
     () =>
       Object.values(prescricaoValidationErrors).reduce(
@@ -1900,8 +1855,6 @@ export default function AtendimentoPage() {
       void carregarCadastroComplementar(d.paciente_id);
       hydratingFormRef.current = true;
       setForm(formParaAplicar);
-      setProtocoloPrescricaoSelecionado("");
-      setProtocoloPrescricaoDecididoPara(null);
       setPrescricaoEditorManualAberto(false);
       setPrescricaoEntradaModo(null);
       setPrescricaoBuscaRapida("");
@@ -1964,8 +1917,6 @@ export default function AtendimentoPage() {
     setMostrarPacientes(false);
     setExameBusca("");
     setPainelExameSelecionado("");
-    setProtocoloPrescricaoSelecionado("");
-    setProtocoloPrescricaoDecididoPara(null);
     setPrescricaoEditorManualAberto(false);
     setPrescricaoEntradaModo(null);
     setPrescricaoBuscaRapida("");
@@ -2092,8 +2043,6 @@ export default function AtendimentoPage() {
     setPainelCasosAberto(false);
     setExameBusca("");
     setPainelExameSelecionado("");
-    setProtocoloPrescricaoSelecionado("");
-    setProtocoloPrescricaoDecididoPara(null);
     setPrescricaoEditorManualAberto(itensCopiados.length > 0);
     setPrescricaoEntradaModo(null);
     setPrescricaoBuscaRapida("");
@@ -2495,131 +2444,6 @@ export default function AtendimentoPage() {
     abrirBibliotecasClinicas();
   };
 
-
-  const buscarMedicamentoPorKeywords = (keywords: string[]) => {
-    if (!keywords.length) return null;
-    const normalizedKeywords = keywords.map((keyword) => normalizarTokenPrescricao(keyword)).filter(Boolean);
-    if (!normalizedKeywords.length) return null;
-
-    return (
-      medicamentos.find((med) => {
-        const haystack = [
-          med.nome,
-          med.principio_ativo,
-          med.classe_terapeutica,
-          med.categoria,
-          med.observacoes,
-        ]
-          .map((value) => normalizarTokenPrescricao(value))
-          .join(" ");
-        return normalizedKeywords.some((token) => haystack.includes(token));
-      }) || null
-    );
-  };
-
-  const montarItemDeProtocoloPrescricao = (config: ProtocoloPrescricaoItem): PrescricaoItem => {
-    const med = buscarMedicamentoPorKeywords(config.keywords);
-    const pesoReferencia = normalizePeso(form.triagem.peso);
-    const presentationSuggestion =
-      med && pesoReferencia
-        ? suggestMedicationPresentation(pesoReferencia, med)
-        : null;
-    const suggestedPresentation =
-      presentationSuggestion && !presentationSuggestion.requerManipulacao
-        ? presentationSuggestion.presentationLabel
-        : "";
-    const unidade = config.unidadeCalculo
-      || (med?.concentracao_mg_ml ? "ml" : med?.concentracao_mg_comprimido ? "comprimido" : "mg");
-    const itemBase: PrescricaoItem = {
-      ...emptyPrescriptionItem(),
-      medicamento_id: med?.id ?? null,
-      medicamento_nome: med?.nome || config.nomeFallback,
-      apresentacao_selecionada: suggestedPresentation,
-      frequencia: config.frequencia || (med?.dose_intervalo_horas ? `a cada ${med.dose_intervalo_horas}h` : ""),
-      duracao: config.duracao || med?.duracao_padrao || "",
-      via: config.via || med?.via_padrao || "Oral",
-      instrucoes: config.instrucoes || "",
-      dose_mg_kg: config.doseMgKg != null ? String(config.doseMgKg) : med?.dose_max_mg_kg != null ? String(med.dose_max_mg_kg) : med?.dose_min_mg_kg != null ? String(med.dose_min_mg_kg) : "",
-      peso_referencia_kg: pesoReferencia ? String(pesoReferencia) : "",
-      unidade_dose_calculo: unidade,
-      concentracao_personalizada:
-        unidade === "ml"
-          ? (med?.concentracao_mg_ml != null ? String(med.concentracao_mg_ml) : "")
-          : unidade === "comprimido"
-            ? (med?.concentracao_mg_comprimido != null ? String(med.concentracao_mg_comprimido) : "")
-            : "",
-    };
-    const calculo = calcularDosePrescricaoItem(itemBase, med, pesoReferencia);
-    const doseCalculada = formatarDoseTextoCalculada(calculo);
-    return {
-      ...itemBase,
-      dose:
-        presentationSuggestion && !presentationSuggestion.requerManipulacao && presentationSuggestion.doseAplicada
-          ? presentationSuggestion.doseAplicada
-          : (doseCalculada || itemBase.dose),
-    };
-  };
-
-  const aplicarProtocoloPrescricao = (protocolo: ProtocoloPrescricao) => {
-    const itensGerados = protocolo.itens.map(montarItemDeProtocoloPrescricao);
-    const itensAtuaisPreenchidos = form.prescricao_itens.filter((item) => !isPrescriptionItemEmpty(item));
-    const itensFinais = itensAtuaisPreenchidos.length === 0 ? itensGerados : [...itensAtuaisPreenchidos, ...itensGerados];
-
-    const orientacaoProtocolo = (protocolo.orientacoesPadrao || "").trim();
-    const orientacoesAtuais = (form.prescricao_orientacoes || "").trim();
-    const orientacoesFinais = orientacaoProtocolo
-      ? orientacoesAtuais
-        ? orientacoesAtuais.includes(orientacaoProtocolo)
-          ? orientacoesAtuais
-          : `${orientacoesAtuais}\n\n${orientacaoProtocolo}`
-        : orientacaoProtocolo
-      : orientacoesAtuais;
-
-    const retornoDiasFinal =
-      form.prescricao_retorno_dias || protocolo.retornoDias || "";
-
-    setField("prescricao_itens", itensFinais.length ? itensFinais : [emptyPrescriptionItem()]);
-    setField("prescricao_orientacoes", orientacoesFinais);
-    setField("prescricao_retorno_dias", retornoDiasFinal);
-    setPrescricaoValidationErrors({});
-    setSucesso(`Protocolo "${protocolo.label}" aplicado.`);
-    setErro("");
-  };
-
-  const protocoloPrescricaoSelecionadoItensPreview = protocoloPrescricaoSelecionadoDetalhe
-    ? protocoloPrescricaoSelecionadoDetalhe.itens.map(montarItemDeProtocoloPrescricao)
-    : [];
-
-  const fecharPreviaProtocoloPrescricao = (protocoloKey: string) => {
-    // So marca a recomendacao como "decidida" para o diagnostico atual quando
-    // o protocolo fechado e o recomendado - descartar um protocolo escolhido
-    // manualmente nao deve suprimir a recomendacao automatica.
-    if (protocoloPrescricaoRecomendado?.key === protocoloKey) {
-      setProtocoloPrescricaoDecididoPara(diagnosticoTextoConsolidado);
-    }
-    setProtocoloPrescricaoSelecionado("");
-  };
-
-  const selecionarProtocoloPrescricao = (protocoloKey: string) => {
-    if (protocoloPrescricaoSelecionado === protocoloKey) {
-      fecharPreviaProtocoloPrescricao(protocoloKey);
-      return;
-    }
-    setProtocoloPrescricaoSelecionado(protocoloKey);
-  };
-
-  const aplicarProtocoloSelecionado = () => {
-    if (!protocoloPrescricaoSelecionado) return;
-    const protocolo = PROTOCOLOS_PRESCRICAO.find((item) => item.key === protocoloPrescricaoSelecionado);
-    if (!protocolo) return;
-    aplicarProtocoloPrescricao(protocolo);
-    fecharPreviaProtocoloPrescricao(protocolo.key);
-  };
-
-  const descartarProtocoloSelecionado = () => {
-    if (!protocoloPrescricaoSelecionado) return;
-    fecharPreviaProtocoloPrescricao(protocoloPrescricaoSelecionado);
-  };
 
   const buildExamFromCatalog = (item: CatalogoExame, painel?: PainelExame | null): ExameSolicitacao => ({
     ...emptyExam(),
@@ -3185,6 +3009,10 @@ export default function AtendimentoPage() {
   const obterClinicaNome = () => clinicas.find((c) => String(c.id) === form.clinica_id)?.nome || "Nao informada";
 
   const imprimirPrescricao = () => {
+    if (form.prescricao_itens.some((item) => item.id && item.preset_aplicacao_id)) {
+      void baixarPdfAtendimento("prescricao");
+      return;
+    }
     const itens = form.prescricao_itens.filter((item) => item.medicamento_id || (item.medicamento_nome || "").trim());
     const validacaoPrescricao = validarItensPrescricao(form.prescricao_itens);
     setPrescricaoValidationErrors(validacaoPrescricao.errors);
@@ -3692,15 +3520,6 @@ export default function AtendimentoPage() {
       setPrescricaoModoFoco(true);
     }
   }, [workspacePainel]);
-
-  useEffect(() => {
-    if (protocoloPrescricaoSelecionado) return;
-    if (!protocoloPrescricaoRecomendado) return;
-    // Nao reabre a previa automaticamente se o vet ja aplicou ou descartou o
-    // protocolo recomendado para o texto de diagnostico atual.
-    if (protocoloPrescricaoDecididoPara === diagnosticoTextoConsolidado) return;
-    setProtocoloPrescricaoSelecionado(protocoloPrescricaoRecomendado.key);
-  }, [protocoloPrescricaoRecomendado, protocoloPrescricaoSelecionado, protocoloPrescricaoDecididoPara, diagnosticoTextoConsolidado]);
 
   useEffect(() => {
     if (prescricaoValidacaoAtual.total === 0 && prescricaoErrosCount > 0) {
@@ -4437,6 +4256,20 @@ export default function AtendimentoPage() {
           ) : null}
         </div>
 
+        {presetsClinicosAberto ? (
+          <PresetsClinicosModal
+            id={selecionado}
+            podeAplicar={Boolean(selecionado && autosaveState === "saved" && !salvando && !finalizando && !atendimentoConcluido)}
+            fechar={() => setPresetsClinicosAberto(false)}
+            aplicado={async (id) => {
+              if (selecionadoRef.current === id) {
+                await abrirAtendimento(id);
+                setSucesso("Itens revisados adicionados ao atendimento.");
+              }
+            }}
+          />
+        ) : null}
+
         <section className="fc-care-header">
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -4490,6 +4323,9 @@ export default function AtendimentoPage() {
                     Laudar
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
                   </span>
+                </button>
+                <button type="button" className="fc-care-button-secondary" onClick={() => setPresetsClinicosAberto(true)}>
+                  Aplicar preset
                 </button>
                 <button
                   onClick={() => void saveAtendimento()}
@@ -5393,14 +5229,13 @@ export default function AtendimentoPage() {
                     />
                     <AtendimentoPrescricaoWorkspace
                       abrirMedicamentoBuscaRapida={abrirMedicamentoBuscaRapida}
+                      abrirPresetsClinicos={() => setPresetsClinicosAberto(true)}
                     adicionarItemPrescricaoEmBranco={adicionarItemPrescricaoEmBranco}
                     aplicarPresetPrescricao={aplicarPresetPrescricao}
-                    aplicarProtocoloSelecionado={aplicarProtocoloSelecionado}
                     autosaveBadgeClass={autosaveBadgeClass}
                     autosaveLabel={autosaveLabel}
                     cancelarEdicaoPresetPrescricao={cancelarEdicaoPresetPrescricao}
                     classificarAlertaPrescricao={classificarAlertaPrescricao}
-                    descartarProtocoloSelecionado={descartarProtocoloSelecionado}
                     editarPresetPrescricao={editarPresetPrescricao}
                     especieRacaExibicao={especieRacaExibicao}
                     form={form}
@@ -5421,17 +5256,10 @@ export default function AtendimentoPage() {
                     prescricaoSupport={prescricaoSupport}
                     prescricaoTemRascunhoInicial={prescricaoTemRascunhoInicial}
                     prescriptionPresets={prescriptionPresets}
-                    PROTOCOLOS_PRESCRICAO={PROTOCOLOS_PRESCRICAO}
-                    protocoloPrescricaoRecomendado={protocoloPrescricaoRecomendado}
-                    protocoloPrescricaoSelecionado={protocoloPrescricaoSelecionado}
-                    protocoloPrescricaoSelecionadoDetalhe={protocoloPrescricaoSelecionadoDetalhe}
-                    protocoloPrescricaoSelecionadoGatilho={protocoloPrescricaoSelecionadoGatilho}
-                    protocoloPrescricaoSelecionadoItensPreview={protocoloPrescricaoSelecionadoItensPreview}
                     removerPresetPrescricao={removerPresetPrescricao}
                     renderPrescricaoItemCard={renderPrescricaoItemCard}
                     salvarPresetPrescricaoAtual={salvarPresetPrescricaoAtual}
                     selecionarMedicamentoBuscaRapida={selecionarMedicamentoBuscaRapida}
-                    selecionarProtocoloPrescricao={selecionarProtocoloPrescricao}
                     setField={setField}
                     setNomeNovoPresetPrescricao={setNomeNovoPresetPrescricao}
                     setPrescricaoBuscaRapida={atualizarBuscaRapidaPrescricao}
