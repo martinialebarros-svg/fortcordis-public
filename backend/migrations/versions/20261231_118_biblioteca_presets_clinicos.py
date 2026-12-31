@@ -62,7 +62,11 @@ def upgrade(connection, dialect):
                 ).scalars().first()
                 if medicamento_id is None:
                     medicamento_id = connection.execute(catalogo.insert().values(
-                        nome=medicamento, principio_ativo=principio_ativo, ativo=1, parametrizacao_origem="preset-clinico",
+                        nome=medicamento,
+                        principio_ativo=principio_ativo,
+                        ativo=1,
+                        parametrizacao_origem="preset-clinico",
+                        updated_at=func.now(),
                     )).inserted_primary_key[0]
                 item["medicamento_id"] = medicamento_id
                 if item.get("apresentacao") == "Manipulação com forma livre":

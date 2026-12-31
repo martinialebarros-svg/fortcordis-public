@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import MetaData, create_engine
 from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -379,4 +379,21 @@ def test_migracao_endogard_preserva_rascunho_editado(tmp_path):
         assert len(rows) == 2
         assert rows[1]["definicao"]["nome"] == definicao["nome"]
         assert rows[1]["autor_nome"] == "Responsável"
+    engine.dispose()
+
+
+def test_seed_preenche_updated_at_exigido_pelo_catalogo_legado(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'presets-catalogo-legado.db'}")
+    catalogo = Medicamento.__table__.to_metadata(MetaData())
+    catalogo.c.updated_at.nullable = False
+    catalogo.create(engine)
+    Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        migracao = import_module(MIGRATION)
+        migracao.upgrade(conn, "sqlite")
+        migracao.upgrade(conn, "sqlite")
+        medicamentos = conn.execute(catalogo.select().where(catalogo.c.nome == "Doxiciclina")).mappings().all()
+        assert len(medicamentos) == 1
+        assert medicamentos[0]["created_at"] is not None
+        assert medicamentos[0]["updated_at"] is not None
     engine.dispose()
