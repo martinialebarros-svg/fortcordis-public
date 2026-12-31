@@ -2,7 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -268,6 +268,66 @@ class AssistenteIAClinics360Test(unittest.TestCase):
         definitions = {item["name"]: item for item in assistente_ia_tools.TOOL_DEFINITIONS}
         self.assertTrue(definitions["consultar_clinica_360"]["strict"])
         self.assertTrue(definitions["comparar_clinicas_360"]["strict"])
+
+    def test_local_accepts_legacy_text_timestamps(self) -> None:
+        tz = assistente_ia_clinics360.LOCAL_TZ
+        local = assistente_ia_clinics360._local
+        self.assertEqual(local("2026-01-10 09:00:00"), datetime(2026, 1, 10, 9, 0, tzinfo=tz))
+        self.assertEqual(local("2026-01-10T12:00:00Z"), datetime(2026, 1, 10, 9, 0, tzinfo=tz))
+        self.assertEqual(local(date(2026, 1, 10)), datetime(2026, 1, 10, 0, 0, tzinfo=tz))
+        self.assertIsNone(local(""))
+        self.assertIsNone(local("   "))
+        self.assertIsNone(local("nao e data"))
+
+    def test_profile_tolerates_text_timestamps_from_legacy_postgres_columns(self) -> None:
+        # Em stage/producao, clinicas.created_at/updated_at e
+        # agendamentos.created_at/updated_at sao TEXT no Postgres, embora os
+        # models declarem DateTime: o psycopg2 devolve str. Antes da correcao,
+        # _local(str) levantava AttributeError e a rota respondia 500.
+        period = assistente_ia_clinics360._period(90)
+        now = period["now"]
+        clinic = SimpleNamespace(
+            id=1,
+            nome="Clinica Legada",
+            razao_social=None,
+            ativo=True,
+            regiao_operacional=None,
+            cidade=None,
+            estado=None,
+            endereco=None,
+            numero=None,
+            bairro=None,
+            telefone=None,
+            whatsapps=[],
+            email=None,
+            created_at="2026-01-10 09:00:00",
+            updated_at="",
+        )
+        appointment = SimpleNamespace(
+            clinica_id=1,
+            inicio=now - timedelta(days=3),
+            status="Realizado",
+            servico_id=None,
+            created_at=(now - timedelta(days=10)).strftime("%Y-%m-%d %H:%M:%S"),
+            updated_at="data invalida",
+        )
+        scope = {
+            "appointments": [appointment],
+            "transactions": [],
+            "orders": [],
+            "receivables": [],
+            "last_appointments": {1: appointment.inicio},
+            "next_appointments": {},
+            "memories": [],
+            "service_map": {},
+        }
+
+        profile = assistente_ia_clinics360._clinic_profile(clinic, scope, period)
+
+        self.assertEqual(profile["appointments"]["total"], 1)
+        sources = {item["key"]: item for item in profile["provenance"]["sources"]}
+        self.assertTrue(sources["clinics"]["last_updated_at"].startswith("2026-01-10T09:00:00"))
+        self.assertIsNone(sources["appointments"]["last_updated_at"])
 
 
 if __name__ == "__main__":

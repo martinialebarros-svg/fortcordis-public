@@ -271,10 +271,15 @@ describe("NovoAgendamentoModal - busca remota de animal", () => {
     completarDetalhe({ data: PACIENTE_REMOTO });
 
     await waitFor(() => expect(gatilhoAnimal).toHaveTextContent("Zelda"));
-    const campoTutor = Array.from(document.querySelectorAll("label")).find((item) =>
-      item.textContent?.includes("Tutor")
-    )?.parentElement as HTMLElement;
-    expect(within(campoTutor).getByRole("button", { name: /Maria Souza/ })).toBeInTheDocument();
+    // O botao do tutor pode atualizar uma renderizacao depois do animal:
+    // resolve o campo e o botao dentro da espera.
+    await waitFor(() => {
+      const campoTutor = Array.from(document.querySelectorAll("label")).find((item) =>
+        item.textContent?.includes("Tutor")
+      )?.parentElement;
+      if (!campoTutor) throw new Error("Campo Tutor ainda nao foi renderizado.");
+      expect(within(campoTutor).getByRole("button", { name: /Maria Souza/ })).toBeInTheDocument();
+    });
     expect(observacoes).toHaveValue("Nota editada antes da resposta");
   }, 20_000);
 });

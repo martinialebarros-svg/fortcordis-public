@@ -2697,10 +2697,10 @@ def sugerir_equipe_laudo(laudo_id: int, db: Session = Depends(get_db),
     if not laudo:
         raise HTTPException(404, "Laudo não encontrado.")
     if not is_portal_released_status(laudo.status, kind="laudo"):
-        membros = []
+        return []
     exame = db.query(Exame).filter(Exame.laudo_id == laudo.id).order_by(Exame.id.desc()).first()
     if not exame:
-        membros = []
+        return []
     equipe = _equipe_do_exame(db, laudo, exame)
     liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
     membros = [
