@@ -52,6 +52,7 @@ from app.api.v1.endpoints import (
     whatsapp_contexto,
     xml_import,
 )
+from app.api.v1.endpoints import presets_clinicos
 from app.core.runtime_checks import build_runtime_report, validate_startup_or_raise
 from app.core.config import settings
 from app.core.csrf import (
@@ -491,6 +492,7 @@ app.include_router(portal_partners.router, prefix="/api/v1/portal", tags=["porta
 app.include_router(referencias_eco.router, prefix="/api/v1/referencias-eco", tags=["referencias_eco"])
 app.include_router(atendimento_assistente_lotes.router, prefix="/api/v1/atendimentos", tags=["atendimento_assistente"])
 app.include_router(atendimento_assistente.router, prefix="/api/v1/atendimentos", tags=["atendimento_assistente"])
+app.include_router(presets_clinicos.router)
 app.include_router(atendimento.router, prefix="/api/v1/atendimentos", tags=["atendimento"])
 app.include_router(logistica.router, prefix="/api/v1/logistica", tags=["logistica"])
 app.include_router(relatorios.router, prefix="/api/v1/relatorios", tags=["relatorios"])

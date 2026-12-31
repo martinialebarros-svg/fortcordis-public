@@ -1,0 +1,407 @@
+[
+  {
+    "chave": "dmvm-b2-inicial",
+    "nome": "DMVM – B2 inicial",
+    "indicacao": "DMVM com critérios de B2",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Pimobendan",
+        "medicamento": "Pimobendan",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "Fornecimento de 30 dias. Manter o tratamento conforme avaliação veterinária.",
+        "apresentacao": "Manipulação com forma livre",
+        "posologia": {
+          "dose": "0.25",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12,
+          "continuo": true,
+          "quantidade_doses": 60
+        }
+      },
+      {
+        "grupo": "exame",
+        "nome": "Hemograma completo",
+        "selecao": "padrao"
+      },
+      {
+        "grupo": "exame",
+        "nome": "ALT (alanina aminotransferase)",
+        "selecao": "padrao"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Creatinina",
+        "selecao": "padrao"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Radiografia de tórax",
+        "selecao": "padrao"
+      }
+    ],
+    "especie": "Canina",
+    "estagio": "B2",
+    "subcategoria": "DMVM",
+    "tags": [
+      "Cardiologia",
+      "DMVM"
+    ],
+    "descricao": "Remodelamento discreto ou moderado. Sem sinais atuais ou prévios de insuficiência cardíaca congestiva."
+  },
+  {
+    "chave": "dmvm-b2-remodelamento",
+    "nome": "DMVM – B2 avançado / remodelamento importante",
+    "indicacao": "DMVM com remodelamento importante",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Benazepril",
+        "medicamento": "Benazepril",
+        "selecao": "opcional",
+        "condicao": "",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "0.5",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 24
+        }
+      },
+      {
+        "grupo": "medicamento",
+        "nome": "Furosemida",
+        "medicamento": "Furosemida",
+        "selecao": "condicional",
+        "condicao": "Confirme a indicação e reavalie o estágio. Congestão cardíaca confirmada caracteriza estágio C.",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "2",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12
+        }
+      },
+      {
+        "grupo": "exame",
+        "nome": "Sumário de urina (urinálise)",
+        "selecao": "padrao"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Relação proteína/creatinina urinária (RPCU)",
+        "selecao": "padrao"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Ureia",
+        "selecao": "opcional"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Eletrólitos",
+        "selecao": "opcional"
+      },
+      {
+        "grupo": "exame",
+        "nome": "Pressão arterial",
+        "selecao": "opcional"
+      }
+    ],
+    "base": "dmvm-b2-inicial",
+    "especie": "Canina",
+    "estagio": "B2",
+    "subcategoria": "DMVM",
+    "descricao": "Composição do B2 inicial. Categoria interna Fort Cordis, sem subestágio oficial ACVIM.",
+    "observacoes": "Avalie ureia, eletrólitos e pressão arterial antes e após uso de diurético ou bloqueio do sistema renina-angiotensina.",
+    "contraindicacoes": "Evitar furosemida indiscriminada em B2 assintomático. Confirme indicação e estágio."
+  },
+  {
+    "chave": "dirofilariose",
+    "nome": "Dirofilariose canina – conduta individualizada Fort Cordis",
+    "indicacao": "Dirofilariose canina, após avaliação individual",
+    "categoria": "Dirofilariose",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Doxiciclina",
+        "medicamento": "Doxiciclina",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "10",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12,
+          "duracao_dias": 28
+        }
+      },
+      {
+        "grupo": "medicamento",
+        "nome": "Endogard",
+        "exige_faixas": true,
+        "referencia_mcg_kg": "6",
+        "medicamento": "Endogard",
+        "principio_ativo": "Ivermectina",
+        "selecao": "condicional",
+        "condicao": "Confirme a apresentação, tabela de dose e fracionamento da bula brasileira antes do uso.",
+        "texto": "Referência de ivermectina de 6 microgramas/kg. Apresentações para 2,5 kg, 10 kg e 30 kg. Cadastrar as regras verificadas da bula.",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "6",
+          "unidade": "mcg/kg",
+          "via": "Oral",
+          "intervalo_horas": 720,
+          "continuo": true
+        }
+      },
+      {
+        "grupo": "retorno",
+        "nome": "Reavaliar em seis meses",
+        "texto": "Oferecer teste rápido, ecocardiograma e avaliação de eventual novo ciclo de 28 dias de doxiciclina."
+      },
+      {
+        "grupo": "exame",
+        "nome": "Pesquisa de microfilárias",
+        "selecao": "opcional"
+      },
+      {
+        "grupo": "orientacao",
+        "selecao": "opcional",
+        "nome": "Avaliação clínica e orientação",
+        "texto": "Reavaliar o quadro e orientar restrição de atividade conforme indicação veterinária."
+      }
+    ],
+    "especie": "Canina",
+    "observacoes": "Avalie o adulticida de referência da AHS, microfilaremia, risco de reações e tromboembolismo. Endogard não é adulticida. Esta conduta individualizada não equivale ao protocolo adulticida da AHS."
+  },
+  {
+    "chave": "medo-de-ruidos",
+    "nome": "Medo de fogos e ruídos – cães",
+    "indicacao": "Medo de ruídos após avaliação clínica",
+    "categoria": "Comportamental",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Hidroxizina (Hixizine)",
+        "medicamento": "Hidroxizina (Hixizine)",
+        "principio_ativo": "Hidroxizina",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "Uso individualizado extra-bula. A dose de referência é anti-histamínica.",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "2",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12,
+          "dias_do_evento": -1
+        }
+      }
+    ],
+    "especie": "Canina",
+    "observacoes": "A eficácia em fobia de fogos não está estabelecida. Revise risco de sedação, arritmias, prolongamento do QT, hipocalemia e interações, especialmente em cardiopatas."
+  },
+  {
+    "chave": "anlodipino-cao",
+    "nome": "Anlodipino – canina",
+    "indicacao": "Hipertensão sistêmica",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Anlodipino",
+        "medicamento": "Anlodipino",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "0.1",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 24
+        }
+      }
+    ],
+    "especie": "Canina",
+    "observacoes": ""
+  },
+  {
+    "chave": "anlodipino-gato",
+    "nome": "Anlodipino – felina",
+    "indicacao": "Hipertensão sistêmica",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Anlodipino",
+        "medicamento": "Anlodipino",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "0.625",
+          "unidade": "mg/animal",
+          "via": "Oral",
+          "intervalo_horas": 24
+        }
+      }
+    ],
+    "especie": "Felina",
+    "observacoes": "Titular individualmente conforme pressão arterial."
+  },
+  {
+    "chave": "espironolactona-cao",
+    "nome": "Espironolactona – canina",
+    "indicacao": "Adjuvante no estágio C de DMVM",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Espironolactona",
+        "medicamento": "Espironolactona",
+        "selecao": "padrao",
+        "condicao": "",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "2",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 24
+        }
+      }
+    ],
+    "especie": "Canina",
+    "observacoes": ""
+  },
+  {
+    "chave": "sildenafil-cao",
+    "nome": "Sildenafil – canina",
+    "indicacao": "Hipertensão pulmonar",
+    "categoria": "Cardiologia",
+    "fonte": "Briefing clínico Fort Cordis. Referências e forma farmacêutica sujeitas a revisão do veterinário responsável.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Sildenafil",
+        "medicamento": "Sildenafil",
+        "selecao": "condicional",
+        "condicao": "Avalie a causa, doença cardíaca esquerda e risco de edema pulmonar. Não aplicar em edema pulmonar agudo ou descompensado.",
+        "texto": "",
+        "apresentacao": null,
+        "posologia": {
+          "dose": "1",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 8
+        }
+      }
+    ],
+    "especie": "Canina",
+    "observacoes": "Avalie a causa, doença cardíaca esquerda e risco de edema pulmonar. Não aplicar em edema pulmonar agudo ou descompensado."
+  },
+  {
+    "chave": "dmvm-b1-legado",
+    "nome": "DMVM – monitorização B1",
+    "especie": "Canina",
+    "categoria": "Cardiologia",
+    "estagio": "B1",
+    "indicacao": "Monitorização clínica de DMVM B1",
+    "fonte": "Protocolo rápido legado do Fort Cordis. Revisar a indicação e as apresentações antes da publicação.",
+    "itens": [
+      {
+        "grupo": "orientacao",
+        "nome": "Acompanhamento clínico",
+        "texto": "Manter acompanhamento clínico e ecocardiográfico periódico. Registrar tosse, intolerância ao exercício e frequência respiratória em repouso."
+      },
+      {
+        "grupo": "retorno",
+        "nome": "Reavaliação",
+        "retorno_dias": 120
+      }
+    ]
+  },
+  {
+    "chave": "icc-legado",
+    "nome": "ICC compensada – protocolo de referência",
+    "especie": "Canina",
+    "categoria": "Cardiologia",
+    "indicacao": "Insuficiência cardíaca congestiva confirmada",
+    "fonte": "Protocolo rápido legado do Fort Cordis. Revisar a indicação e as apresentações antes da publicação.",
+    "itens": [
+      {
+        "grupo": "medicamento",
+        "nome": "Furosemida",
+        "medicamento": "Furosemida",
+        "selecao": "condicional",
+        "condicao": "Confirme o diagnóstico, a indicação individual e a função renal.",
+        "posologia": {
+          "dose": "2",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12,
+          "continuo": false,
+          "duracao_dias": 7
+        }
+      },
+      {
+        "grupo": "medicamento",
+        "nome": "Pimobendan",
+        "medicamento": "Pimobendan",
+        "selecao": "condicional",
+        "condicao": "Confirme o diagnóstico, a indicação individual e a função renal.",
+        "posologia": {
+          "dose": "0.25",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 12,
+          "continuo": true,
+          "duracao_dias": null
+        }
+      },
+      {
+        "grupo": "medicamento",
+        "nome": "Espironolactona",
+        "medicamento": "Espironolactona",
+        "selecao": "condicional",
+        "condicao": "Confirme o diagnóstico, a indicação individual e a função renal.",
+        "posologia": {
+          "dose": "2",
+          "unidade": "mg/kg/dose",
+          "via": "Oral",
+          "intervalo_horas": 24,
+          "continuo": true,
+          "duracao_dias": null
+        }
+      },
+      {
+        "grupo": "orientacao",
+        "nome": "Monitorização",
+        "texto": "Monitorar frequência respiratória em repouso, apetite e tolerância ao exercício. Retorno imediato se dispneia ou piora clínica."
+      },
+      {
+        "grupo": "retorno",
+        "nome": "Reavaliação",
+        "retorno_dias": 7
+      }
+    ]
+  }
+]
