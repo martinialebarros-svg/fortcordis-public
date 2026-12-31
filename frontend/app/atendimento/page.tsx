@@ -249,7 +249,7 @@ export default function AtendimentoPage() {
   const [prescricaoOrigem, setPrescricaoOrigem] = useState<PrescricaoOrigem | null>(null);
   const [dadosClinicosOrigem, setDadosClinicosOrigem] = useState<PrescricaoOrigem | null>(null);
   const [examesExpandidos, setExamesExpandidos] = useState<Record<string, boolean>>({});
-  const [gerandoPdfTipo, setGerandoPdfTipo] = useState<"prescricao" | "exames" | null>(null);
+  const [gerandoPdfTipo, setGerandoPdfTipo] = useState<"prescricao" | "exames" | "controle_especial" | null>(null);
   const [contextoAplicado, setContextoAplicado] = useState(false);
   const [presetsClinicosAberto, setPresetsClinicosAberto] = useState(false);
   const [autosaveState, setAutosaveState] = useState<"idle" | "local" | "dirty" | "saving" | "saved" | "error">("idle");
@@ -473,7 +473,7 @@ export default function AtendimentoPage() {
   const uploadAbortControllersRef = useRef<Record<string, AbortController>>({});
   const activeUploadSignaturesRef = useRef<Set<string>>(new Set());
   const examUploadDraftsRef = useRef<Record<string, PendingExamUpload>>({});
-  const pdfDownloadInFlightRef = useRef<"prescricao" | "exames" | null>(null);
+  const pdfDownloadInFlightRef = useRef<"prescricao" | "exames" | "controle_especial" | null>(null);
 
   const [prescricaoEntradaModo, setPrescricaoEntradaModo] = useState<"industrializado" | "manipulado" | null>(null);
   const [prescricaoEditorManualAberto, setPrescricaoEditorManualAberto] = useState(false);
@@ -3119,12 +3119,13 @@ export default function AtendimentoPage() {
     );
   };
 
-  const baixarPdfAtendimento = async (tipo: "prescricao" | "exames", modo: "baixar" | "preparar" = "baixar"): Promise<File | null> => {
-    if (tipo === "prescricao" && !hasPrescriptionItems) {
+  const baixarPdfAtendimento = async (tipo: "prescricao" | "exames" | "controle_especial", modo: "baixar" | "preparar" = "baixar"): Promise<File | null> => {
+    const receitaPdf = tipo === "prescricao" || tipo === "controle_especial";
+    if (receitaPdf && !hasPrescriptionItems) {
       setErro("Adicione pelo menos um item na prescricao antes de gerar o PDF.");
       return null;
     }
-    if (tipo === "prescricao") {
+    if (receitaPdf) {
       const validacaoPrescricao = validarItensPrescricao(form.prescricao_itens);
       setPrescricaoValidationErrors(validacaoPrescricao.errors);
       if (validacaoPrescricao.total > 0) {
@@ -3138,7 +3139,7 @@ export default function AtendimentoPage() {
       return null;
     }
 
-    if (pdfDownloadInFlightRef.current || (tipo === "prescricao" && trocaReceitaEmVooRef.current)) {
+    if (pdfDownloadInFlightRef.current || (receitaPdf && trocaReceitaEmVooRef.current)) {
       return null;
     }
 
@@ -3172,12 +3173,18 @@ export default function AtendimentoPage() {
 
       // Com uma receita complementar aberta, o PDF e o dela - o endpoint
       // legado continua servindo a receita do dia.
-      if (tipo === "prescricao" && (formRef.current.prescricao_alvo_id !== alvoReceitaPdf || !editorDeReceitaSincronizado())) {
+      if (receitaPdf && (formRef.current.prescricao_alvo_id !== alvoReceitaPdf || !editorDeReceitaSincronizado())) {
         setErro("Há alterações recentes na prescrição. Salve e gere o PDF novamente.");
         return null;
       }
       const rotaPdf =
-        tipo === "prescricao" && alvoReceitaPdf ? `prescricoes/${alvoReceitaPdf}/pdf` : `${tipo}/pdf`;
+        tipo === "controle_especial"
+          ? (alvoReceitaPdf
+            ? `prescricoes/${alvoReceitaPdf}/controle-especial/pdf`
+            : "prescricao/controle-especial/pdf")
+          : tipo === "prescricao" && alvoReceitaPdf
+            ? `prescricoes/${alvoReceitaPdf}/pdf`
+            : `${tipo}/pdf`;
       const response = await api.get(`/atendimentos/${atendimentoId}/${rotaPdf}`, {
         responseType: "blob",
         params: { impressao: Date.now() },
@@ -3188,7 +3195,7 @@ export default function AtendimentoPage() {
       const blob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: "application/pdf" });
       await validarPdfDocumento(blob);
 
-      if (tipo === "prescricao") {
+      if (receitaPdf) {
         // A primeira geracao marca a receita como emitida no servidor; espelha
         // isso no badge sem recarregar o atendimento inteiro.
         const idEmitida = alvoReceitaPdf || receitas.find((item) => item.sequencia === 1)?.id || null;
@@ -3204,9 +3211,11 @@ export default function AtendimentoPage() {
       }
 
       const fallbackFilename =
-        tipo === "prescricao"
-          ? `receita_atendimento_${atendimentoId}.pdf`
-          : `solicitacao_exames_atendimento_${atendimentoId}.pdf`;
+        tipo === "controle_especial"
+          ? `receituario_controle_especial_atendimento_${atendimentoId}.pdf`
+          : tipo === "prescricao"
+            ? `receita_atendimento_${atendimentoId}.pdf`
+            : `solicitacao_exames_atendimento_${atendimentoId}.pdf`;
       const filename = parseDownloadFilename(response.headers?.["content-disposition"], fallbackFilename);
       const arquivo = new File([blob], filename, { type: "application/pdf" });
       if (modo === "preparar") {
@@ -3222,7 +3231,13 @@ export default function AtendimentoPage() {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(downloadUrl);
 
-      setSucesso(tipo === "prescricao" ? "PDF da receita gerado com sucesso." : "PDF da solicitacao de exames gerado com sucesso.");
+      setSucesso(
+        tipo === "controle_especial"
+          ? "PDF do receituario de controle especial gerado com sucesso."
+          : tipo === "prescricao"
+            ? "PDF da receita gerado com sucesso."
+            : "PDF da solicitacao de exames gerado com sucesso.",
+      );
       setErro("");
       return arquivo;
     } catch (e: any) {

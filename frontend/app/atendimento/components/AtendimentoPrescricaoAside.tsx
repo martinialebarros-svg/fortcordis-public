@@ -74,6 +74,15 @@ export default function AtendimentoPrescricaoAside(props: AtendimentoPrescricaoA
           </button>
           <button
             type="button"
+            onClick={() => baixarPdfAtendimento("controle_especial")}
+            disabled={!hasPrescriptionItems || salvando || Boolean(gerandoPdfTipo)}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            {gerandoPdfTipo === "controle_especial" ? "Gerando PDF..." : "Receituário especial"}
+          </button>
+          <button
+            type="button"
             onClick={() => setPrescricaoModoFoco((prev: boolean) => !prev)}
             className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
           >

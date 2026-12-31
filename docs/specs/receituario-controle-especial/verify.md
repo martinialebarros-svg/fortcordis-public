@@ -1,0 +1,15 @@
+# Verificação
+
+| Critério | Estado | Evidência |
+| --- | --- | --- |
+| CA-001 | atendido | `backend/tests/test_receituario_controle_especial.py` gera o PDF e confere as duas vias, comprador, fornecedor, paciente, tutor e item. A amostra em `/opt/cursor/artifacts/receituario_controle_especial_amostra.pdf` tem 2 páginas A4, uma por via. |
+| CA-002 | atendido | O mesmo teste cobre tutor sem endereço e quantidade em branco. Campos sem cadastro saem com linha rotulada. |
+| CA-003 | atendido | O teste de API usa nome do usuário, CRMV de `configuracoes_usuario` e endereço da empresa em `configuracoes`. |
+| CA-004 | atendido | O teste de assinatura em imagem encontra a figura no PDF. |
+| CA-005 | atendido | A rota da receita complementar imprime só os itens dela. |
+| CA-006 | atendido | `GET .../prescricao/pdf` continua devolvendo `RECEITA VETERINARIA`, sem o título do receituário especial. |
+| CA-007 | atendido | Receita sem itens devolve 404. |
+| CA-008 | atendido | `AtendimentoPrescricaoAside.test.tsx` clica em **Receituário especial** e confere a chamada `controle_especial`. |
+| CA-009 | atendido | O PDF traz a validade de 10 dias da RDC 471/2021 e os prazos de 30/180 dias. |
+
+Testes locais: 7 testes novos do receituário, 373 testes `test_atendimento*.py`, Vitest (194 arquivos, 3331 testes), `node --test` com Node 20, `tsc --noEmit` e `next build`.
