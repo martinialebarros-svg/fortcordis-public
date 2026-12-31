@@ -247,6 +247,86 @@ class LaudoPortalWhatsappSeletorTest(unittest.TestCase):
             engine.dispose()
             tmpdir.cleanup()
 
+    def _get_equipe_http(self, engine, laudo_id: int):
+        """Chama GET /laudos/{id}/portal/equipe pela rota real, sem servidor."""
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.core.security import get_current_user
+        from app.db.database import get_db
+
+        sessions = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+        def _db():
+            with sessions() as db:
+                yield db
+
+        app = FastAPI()
+        app.include_router(laudos.router, prefix="/api/v1")
+        app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[get_current_user] = self._current_user
+        with TestClient(app) as client:
+            return client.get(f"/api/v1/laudos/{laudo_id}/portal/equipe")
+
+    def _build_http_session(self):
+        tmpdir, db, engine = self._build_session()
+        db.close()
+        engine.dispose()
+        # O TestClient atende a rota em outra thread.
+        engine = create_engine(
+            f"sqlite:///{Path(tmpdir.name) / 'laudo-portal-whatsapp-seletor.db'}",
+            connect_args={"check_same_thread": False},
+        )
+        return tmpdir, sessionmaker(bind=engine, autocommit=False, autoflush=False)(), engine
+
+    def test_equipe_de_laudo_sem_exame_responde_200_com_lista_vazia(self) -> None:
+        tmpdir, db, engine = self._build_http_session()
+        try:
+            laudo = self._build_laudo(db)
+            db.query(PortalPartnerReleaseTarget).delete()
+            db.query(Exame).delete()
+            db.commit()
+
+            resposta = self._get_equipe_http(engine, laudo.id)
+
+            self.assertEqual(resposta.status_code, 200, resposta.text)
+            self.assertEqual(resposta.json(), [])
+        finally:
+            db.close()
+            engine.dispose()
+            tmpdir.cleanup()
+
+    def test_equipe_de_laudo_nao_liberado_responde_200_com_lista_vazia(self) -> None:
+        from app.models.agendamento import Agendamento
+        from app.models.atendimento_clinico import AtendimentoClinico
+
+        tmpdir, db, engine = self._build_http_session()
+        try:
+            Agendamento.__table__.create(engine)
+            AtendimentoClinico.__table__.create(engine)
+            laudo = self._build_laudo(db)
+            # Com equipe no agendamento: só o guarda de status deixa a lista vazia.
+            db.add_all([
+                PortalPartnerProfile(id=6, tipo=PORTAL_PARTNER_TYPE_VETERINARIO, ativo=True,
+                                     nome_exibicao="Teste", whatsapp="5585966660004"),
+                Agendamento(id=10, paciente_id=1, clinica_id=8, inicio=datetime(2026, 7, 4),
+                            cirurgiao_id=6),
+            ])
+            laudo.agendamento_id = 10
+            db.commit()
+            self.assertEqual(laudos.sugerir_equipe_laudo(laudo.id, db, self._current_user())[0]["partner_id"], 6)
+            laudo.status = "Rascunho"
+            db.commit()
+            self.assertFalse(laudos.is_portal_released_status(laudo.status, kind="laudo"))
+
+            resposta = self._get_equipe_http(engine, laudo.id)
+
+            self.assertEqual(resposta.status_code, 200, resposta.text)
+            self.assertEqual(resposta.json(), [])
+        finally:
+            db.close()
+            engine.dispose()
+            tmpdir.cleanup()
+
     def test_envia_so_para_o_veterinario_escolhido(self) -> None:
         tmpdir, db, engine = self._build_session()
         try:
