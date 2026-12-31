@@ -9,6 +9,13 @@
 | CA-005 | atendido | Migrações 118 e 119 executadas duas vezes em SQLite e PostgreSQL 16. A revisão do Endogard acrescenta três apresentações e oito pesos verificados na bula, com testes de cálculo e bloqueio fora da tabela. |
 | CA-006 | pendente | Homologação executada localmente com pacientes fictícios. Stage precisa receber a versão e permitir acesso com uma conta sintética. |
 
+## Compatibilidade com Stage
+
+O primeiro deploy encontrou a restrição `NOT NULL` de `medicamentos.updated_at`
+durante o seed da migração 118. O workflow reverteu a instalação. O seed passou a
+preencher o timestamp e a regressão foi verificada com a mesma restrição em
+SQLite e PostgreSQL 16. [Primeira execução em Stage](https://github.com/martinialebarros-svg/fortcordis-public/actions/runs/52956023361)
+
 ## Uso
 
 1. Em Atendimento, abra **Aplicar preset**. Para administrar a biblioteca,

@@ -10,6 +10,7 @@
 - CA-004. Itens escolhidos entram nos módulos existentes, preservando documentos
   anteriores e evitando duplicidade. O prontuário guarda trilha de auditoria.
 - CA-005. Dados iniciais entram por migração idempotente e ficam disponíveis
-  para revisão conforme a indicação e a fonte de cada protocolo.
+  para revisão conforme a indicação e a fonte de cada protocolo. O cadastro de
+  medicamentos respeita os timestamps exigidos pelo catálogo legado.
 - CA-006. A homologação em Stage verifica administração pelo navegador, aplicação
   com paciente fictício, prévia, assinatura existente e controle de envio.
