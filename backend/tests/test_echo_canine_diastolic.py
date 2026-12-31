@@ -17,7 +17,8 @@ from app.schemas.ai_echo import EchoStructureRequest
 from app.services.ai_echo_context import safe_measurement_context
 from app.utils.ecocardiograma_medidas import extrair_medidas_ecocardiograma_da_descricao
 from app.utils.echo_canine_diastolic import (
-    CHOI_METHOD, PEREIRA_METHOD, PW_METHOD, WESS_LATERAL_METHOD,
+    CHOI_METHOD, PEREIRA_METHOD, PW_METHOD, SCHOBER_CLICK_METHOD, SCHOBER_ECG_METHOD, WESS_LATERAL_METHOD,
+    STEPIEN_TDI_METHOD, TSAI_TDI_METHOD, VURUCU_TDI_METHOD,
     WESS_SEPTAL_METHOD, canine_diastolic_references,
 )
 from app.utils.echo_diastolic import diastolic_notes, diastolic_references
@@ -132,6 +133,21 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
                     self.assertNotIn("max", ref)
                 self.assertEqual(measurements, before)
 
+    def test_schober_percentiles_require_population_and_matching_triv_acquisition(self):
+        measurements = {**MEASUREMENTS, "Diastolica_metodo": SCHOBER_ECG_METHOD, "Diastolica_ondas": "separadas"}
+        for age, weight in (("2 meses", 10), ("20 anos", 10), ("3–5 anos", 10),
+                            ("10 anos", 43.1), ("10 anos", 1.9), ("10 anos", None), (None, 10)):
+            with self.subTest(age=age, weight=weight):
+                refs = canine_diastolic_references(measurements, "Canina", age=age, weight_kg=weight)
+                self.assertEqual(refs["Onda_A"]["kind"], "unconfirmed")
+                self.assertEqual(refs["TRIV"]["kind"], "unconfirmed")
+        for age, expected in (("3 meses", "31–62"), ("2 anos", "40–65"), ("4 anos", "43–63"),
+                              ("6 anos", "41–65"), ("10 anos", "41–73"), ("19 anos", "41–73")):
+            with self.subTest(age=age):
+                refs = canine_diastolic_references(measurements, "Canina", age=age, weight_kg=10)
+                self.assertEqual(refs["TRIV"]["text"], f"P10–P90: {expected} ms")
+                self.assertEqual(refs["E_TRIV"]["kind"], "unconfirmed")
+
     def test_species_dispatcher_preserves_feline_evidence_and_aliases(self):
         measurements = {**MEASUREMENTS, **PROTOCOL}
         for species in ("Canina", "Canino", "Cão", "Cachorro", "Dog", "Dogs"):
@@ -171,6 +187,55 @@ class CanineDiastolicEvidenceTest(unittest.TestCase):
     def test_invalid_numeric_values_do_not_acquire_evidence(self):
         for value in (True, False, "nan", "inf", "-1", "0", "", None):
             self.assertEqual(canine_diastolic_references({"Onda_E": value, **PROTOCOL}, "Canina", age="3 anos", weight_kg=10), {})
+
+    def test_breed_specific_tissue_consultations_roundtrip_and_remain_neutral(self):
+        for method, age, weight, aliases, conflict, expected in (
+            (TSAI_TDI_METHOD, "8 meses", 4, ("Maltês", " Maltese "), "Maltês mestiço", {
+                "e_doppler": "Média ± DP: 0,0804 ± 0,0122 m/s",
+                "a_doppler": "Média ± DP: 0,0583 ± 0,0103 m/s",
+                "doppler_tecidual_relacao": "Média ± DP: 1,40 ± 0,19",
+                "E_E_linha": "Média ± DP: 9,13 ± 1,86",
+            }),
+            (STEPIEN_TDI_METHOD, "6 meses", 10, ("Whippet", "WHIPPET"), "Greyhound", {
+                "e_doppler": "IR95%: 0,07–0,29 m/s",
+                "a_doppler": "Mediana: 0,09 m/s",
+            }),
+            (VURUCU_TDI_METHOD, "4 anos", 12, ("Buldogue Francês", "Bulldog  Francês", "FRENCH BULLDOG"), "Bulldog Inglês", {
+                "e_doppler": "IR95%: 0,06–0,10 m/s",
+                "a_doppler": "IR95%: 0,03–0,09 m/s",
+                "doppler_tecidual_relacao": "IR95%: 0,78–1,84",
+            }),
+        ):
+            with self.subTest(method=method):
+                measurements = {**MEASUREMENTS, **PROTOCOL, "TDI_metodo": method}
+                self.assertIn(method, ECHO_REFERENCE_METHOD_VALUES["TDI_metodo"])
+                description = _montar_descricao_ecocardiograma(measurements, {})
+                restored = extrair_medidas_ecocardiograma_da_descricao(description)
+                self.assertEqual(restored["TDI_metodo"], method)
+                request = EchoStructureRequest.model_validate({"edited_transcript": "Exame sintético.", "current_measurements": restored})
+                self.assertEqual(request.current_measurements["TDI_metodo"], method)
+                for breed in aliases:
+                    refs = diastolic_references(restored, "Canina", age=age, weight_kg=weight, breed=breed)
+                    for key, text in expected.items():
+                        self.assertEqual(refs[key]["text"], text)
+                        self.assertEqual(refs[key]["kind"], "descriptive")
+                        self.assertNotIn("min", refs[key])
+                        self.assertNotIn("max", refs[key])
+                outside = diastolic_references(restored, "Canina", age="2 meses", weight_kg=weight, breed=aliases[0])
+                self.assertEqual(outside["e_doppler"]["kind"], "unconfirmed")
+                fused = diastolic_references({**restored, "TDI_ondas": "fundidas"}, "Canina", age=age, weight_kg=weight, breed=aliases[0])
+                self.assertEqual(fused["e_doppler"]["kind"], "uninterpretable")
+                payload = report(restored)
+                payload["paciente"].update(idade=age, peso=weight, raca=aliases[0])
+                study_doi = refs["e_doppler"]["doi"]
+                self.assertIn(study_doi, pdf_text(payload))
+                for breed in (conflict, None):
+                    incompatible = diastolic_references(restored, "Canina", age=age, weight_kg=weight, breed=breed)
+                    self.assertEqual(incompatible["e_doppler"]["kind"], "unconfirmed")
+                    self.assertEqual(incompatible["e_doppler"]["doi"], "")
+                    self.assertIn("raça", incompatible["e_doppler"]["note"].lower())
+                    payload["paciente"]["raca"] = breed
+                    self.assertNotIn(study_doi, pdf_text(payload))
 
     def test_confirmed_canine_fusion_excludes_invalid_peaks_from_ai_without_losing_independent_inputs(self):
         measurements = {**MEASUREMENTS, **PROTOCOL, "Diastolica_ondas": "fundidas"}
@@ -282,6 +347,22 @@ class CanineDiastolicPdfTest(unittest.TestCase):
         self.assertNotIn("0.50 - 1.09", text)
         self.assertNotIn("Faixas de referência indisponíveis para este paciente", text)
         self.assertEqual(payload, before)
+
+    def test_schober_pdf_keeps_percentiles_and_roc_cutoffs_neutral_and_method_specific(self):
+        measurements = {**MEASUREMENTS, "Diastolica_metodo": SCHOBER_ECG_METHOD, "Diastolica_ondas": "separadas"}
+        saved = _montar_descricao_ecocardiograma(measurements, {})
+        self.assertEqual(extrair_medidas_ecocardiograma_da_descricao(saved), measurements)
+        ecg = pdf_text(report(measurements))
+        self.assertIn("P10–P90: 0,35–0,67 m/s", ecg)
+        self.assertIn("P10–P90: 40–65 ms", ecg)
+        self.assertIn("traçados distintos com ECG", ecg)
+        self.assertNotIn("2,50 em 45 cães", ecg)
+        click = pdf_text(report({**measurements, "Diastolica_metodo": SCHOBER_CLICK_METHOD}))
+        self.assertIn("P10–P90: 0,35–0,67 m/s", click)
+        self.assertNotIn("P10–P90: 40–65 ms", click)
+        self.assertIn("2,50 em 45 cães", click)
+        self.assertIn("1,88 em 18 cães", click)
+        self.assertIn("10.1111/j.1939-1676.2010.0592.x", click)
 
     def test_unknown_method_does_not_reinstate_legacy_catalog_or_feline_sources(self):
         catalog = {"especie": "Canina", "peso_kg": 5, "mv_e_min": .50, "mv_e_max": 1.09,

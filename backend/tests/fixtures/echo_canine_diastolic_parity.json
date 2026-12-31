@@ -1,5 +1,5 @@
 {
-  "description": "Explicit canine methods: only PW E has an individual RI95%; other evidence is mean/SD; fusion leaves independent measurements eligible.",
+  "description": "Canine evidence remains neutral: published age percentiles, observed diagnostic cuts and older consultation data. Fusion leaves independent measurements eligible.",
   "measurements": {
     "Onda_E": "0.47",
     "Onda_A": "0.67",
@@ -30,6 +30,42 @@
       "statistic": "reference_interval_95",
       "doi": "10.1111/jsap.13472",
       "numeric_text": "0,51-1,10 m/s"
+    },
+    "schober_e": {
+      "kind": "descriptive",
+      "statistic": "percentile_10_90",
+      "doi": "10.2460/ajvr.2001.62.1447",
+      "numeric_text": "P10–P90: 0,54–0,92 m/s"
+    },
+    "schober_a": {
+      "kind": "descriptive",
+      "statistic": "percentile_10_90",
+      "doi": "10.2460/ajvr.2001.62.1447",
+      "numeric_text": "P10–P90: 0,35–0,67 m/s"
+    },
+    "schober_ea": {
+      "kind": "descriptive",
+      "statistic": "percentile_10_90",
+      "doi": "10.2460/ajvr.2001.62.1447",
+      "numeric_text": "P10–P90: 0,93–1,86"
+    },
+    "schober_td": {
+      "kind": "descriptive",
+      "statistic": "percentile_10_90",
+      "doi": "10.2460/ajvr.2001.62.1447",
+      "numeric_text": "P10–P90: 53–107 ms"
+    },
+    "schober_triv": {
+      "kind": "descriptive",
+      "statistic": "percentile_10_90",
+      "doi": "10.2460/ajvr.2001.62.1447",
+      "numeric_text": "P10–P90: 40–65 ms"
+    },
+    "schober_e_triv": {
+      "kind": "descriptive",
+      "statistic": "disease_roc_cutoff",
+      "doi": "10.1111/j.1939-1676.2010.0592.x",
+      "numeric_text": "Consultar cortes por cardiopatia"
     },
     "pereira_a": {
       "kind": "descriptive",
@@ -229,6 +265,46 @@
         "a_doppler": "fusion",
         "doppler_tecidual_relacao": "fusion",
         "E_E_linha": "fusion"
+      }
+    },
+    {
+      "id": "schober_ecg_distinct_traces",
+      "species": "Canina",
+      "protocol": {
+        "Diastolica_metodo": "canino_nao_sedado_pw_apical_schober_ecg",
+        "Diastolica_ondas": "separadas"
+      },
+      "expected": {
+        "Onda_E": "schober_e",
+        "Onda_A": "schober_a",
+        "E_A": "schober_ea",
+        "TD": "schober_td",
+        "TRIV": "schober_triv",
+        "E_TRIV": "unconfirmed",
+        "e_doppler": "unconfirmed",
+        "a_doppler": "unconfirmed",
+        "doppler_tecidual_relacao": "unconfirmed",
+        "E_E_linha": "unconfirmed"
+      }
+    },
+    {
+      "id": "schober_click_same_trace",
+      "species": "Canina",
+      "protocol": {
+        "Diastolica_metodo": "canino_nao_sedado_pw_apical_schober_clique",
+        "Diastolica_ondas": "separadas"
+      },
+      "expected": {
+        "Onda_E": "schober_e",
+        "Onda_A": "schober_a",
+        "E_A": "schober_ea",
+        "TD": "schober_td",
+        "TRIV": "unconfirmed",
+        "E_TRIV": "schober_e_triv",
+        "e_doppler": "unconfirmed",
+        "a_doppler": "unconfirmed",
+        "doppler_tecidual_relacao": "unconfirmed",
+        "E_E_linha": "unconfirmed"
       }
     },
     {

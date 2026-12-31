@@ -12,6 +12,7 @@ import { FELINE_DIASTOLIC_KEYS } from "@/lib/echo-feline-diastolic-reference";
 import { lowWeightAgeContext, lowWeightEstimateText, makeLowWeightReference } from "@/lib/echo-low-weight-reference";
 import { canonicalPediatricMeasurement } from "@/lib/echo-feline-pediatric-reference";
 import { echoSupplementalReferences } from "@/lib/echo-supplemental-reference";
+import type { EchoReferencePopulationContext } from "@/lib/echo-reference-population";
 
 // Mapeamento de parâmetros das medidas para os campos da referência
 // As chaves devem corresponder aos 'key' definidos na nova aba Medidas
@@ -109,7 +110,7 @@ const DIASTOLIC_KEYS = new Set<string>(FELINE_DIASTOLIC_KEYS);
  * individual reference interval receives a numerical comparison status. */
 export function compararMedidasDiastolicas(
   medidas: Record<string, string>, especie: string,
-  context: { age?: unknown; weightKg?: unknown } = {},
+  context: EchoReferencePopulationContext = {},
 ): Record<string, ComparacaoMedida> {
   // Explicit canonical entries also win when cleared or invalid; retain history.
   const values = { ...medidas };
@@ -152,7 +153,7 @@ export function compararMedidasDiastolicasFelinas(medidas: Record<string, string
 
 export function compararMedidasComplementares(
   medidas: Record<string, string>, especie: string,
-  context: { age?: unknown; weightKg?: unknown } = {},
+  context: { age?: unknown; weightKg?: unknown; breed?: unknown } = {},
 ): Record<string, ComparacaoMedida> {
   const comparisons: Record<string, ComparacaoMedida> = {};
   for (const [key, reference] of Object.entries(echoSupplementalReferences(medidas, especie, context))) {

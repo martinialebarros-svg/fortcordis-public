@@ -4,6 +4,7 @@ import { ECHO_REFERENCE_METHOD_VALUES } from "./echo-reference-policy";
 import { isFelineEchoSpecies, normalizeEchoSpecies } from "./echo-species";
 import { deriveOutflowGradients, ECHO_OUTFLOW_KEYS, isOutflowMetadataKey } from "./echo-outflow";
 import { FELINE_DIASTOLIC_KEYS } from "./echo-feline-diastolic-reference";
+import { CANINE_FLOW_METHODS, CANINE_TDI_METHODS } from "./echo-canine-diastolic-reference";
 import { normalizePulmonaryStoredValue } from "./echo-pulmonary-probability";
 
 const DIASTOLIC_KEYS = new Set<string>(FELINE_DIASTOLIC_KEYS);
@@ -221,9 +222,9 @@ export function deriveAutomaticEchoMeasurements(
   // Existing canine records without acquisition metadata retain their prior
   // calculation behavior. An explicit wave review guards each domain separately.
   const canineFlowReviewed = canine && (["separadas", "fundidas", "nao_confirmadas"].includes(measurements.Diastolica_ondas)
-    || ["canino_nao_sedado_pw_apical", "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo"].includes(measurements.Diastolica_metodo));
+    || CANINE_FLOW_METHODS.some((method) => method === measurements.Diastolica_metodo));
   const canineTissueReviewed = canine && (["separadas", "fundidas", "nao_confirmadas"].includes(measurements.TDI_ondas)
-    || ["canino_pw_anel_septal_choi", "canino_pw_basal_septal_wess", "canino_pw_basal_lateral_wess"].includes(measurements.TDI_metodo));
+    || CANINE_TDI_METHODS.some((method) => method === measurements.TDI_metodo));
   const mitralMeasurable = !(feline || canineFlowReviewed) || measurements.Diastolica_ondas === "separadas";
   const tissueMeasurable = !(feline || canineTissueReviewed) || measurements.TDI_ondas === "separadas";
   if (mitralMeasurable && eWave !== null && aWave !== null) {

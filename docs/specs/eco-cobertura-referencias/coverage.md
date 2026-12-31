@@ -16,6 +16,18 @@ Inventário estático em 28/11/2026: 63 campos quantitativos no editor (incluind
 
 Fontes e exclusões detalhadas em [literatura felina](literature-feline.md) e [literatura canina](literature-canine.md). Não foi demonstrado ranking mundial de adoção. Os estudos são selecionados pela correspondência com o parâmetro e pela evidência primária acessível.
 
+## Ampliação canina de 29/12/2026
+
+| Parâmetro | Comparação ou consulta |
+| --- | --- |
+| Diâmetro máximo do átrio esquerdo | IP95% de Treibert em 2D paraesternal direito, eixo curto no início da diástole, conforme peso e aquisição. |
+| Raiz aórtica | IP95% de Wiegel para Pug no método sueco confirmado. Média ± DP de Hansson para consulta da coorte de Cavalier King Charles Spaniel. |
+| VDF e VSF | Consulta de Serres em mL/m² para a coorte saudável e de Romito em mL para Pug, ambas por Teichholz em modo M. |
+| Onda E, onda A, E/A e TD | P10–P90 de Schober e Luis Fuentes em cinco faixas etárias, a partir dos três meses, conforme técnica. |
+| TRIV | P10–P90 por idade para a diferença dos dois tempos com ECG. A referência existente de Pereira corresponde ao fim do fluxo e mantém seu próprio domínio. |
+| E/TRIV | Cortes de Schober por cardiopatia e desfecho, para consulta em traçado simultâneo, com unidade cm/s por ms. |
+| e′, a′, e′/a′ e E/e′ | Consultas separadas para Maltês (anel lateral), Whippet norte-americano (basal lateral em três câmaras) e Buldogue Francês (anel septal), conforme os desfechos publicados. |
+
 ## Proteções e lacunas reconciliadas
 
 - Todas as idades foram consideradas na busca e no domínio de aplicação. Não há autorização para preencher lacunas de filhotes ou idosos por extrapolação de adultos. Para estudos explicitamente adultos sem extremos etários, a barreira de 12 meses é política conservadora do sistema, não idade de inclusão publicada nem validação específica de pacientes geriátricos.
@@ -30,13 +42,13 @@ Fontes e exclusões detalhadas em [literatura felina](literature-feline.md) e [l
 
 | Grupo | Decisão baseada na revisão |
 | --- | --- |
-| FE e volumes Teichholz, M e 2D | Não aplicar limites Simpson. Não acrescentada faixa genérica sem método correspondente. |
+| FE Teichholz e volumes Teichholz 2D | As referências de Simpson se destinam a medidas obtidas por Simpson. As novas consultas de volume Teichholz são específicas do modo M. |
 | Espessuras 2D adultas | Não copiar limites de modo M. Manter fonte pediátrica específica quando aplicável. |
 | AP/AP-Ao e diâmetros da AP direita | Grosso 2023 identificado, porém tabelas/domínio completos não obtidos nesta pesquisa; nenhum número retirado apenas do resumo para implantação. Painel HP existente permanece contextual. |
 | MAPSE canino | IC da média/limiares em Schober não são RI universal; RI de English Springer Spaniel não é referência de todas as raças. |
 | Fluxo aórtico canino | Petrus contém discrepância entre resumo e quadro 2. Nenhuma versão escolhida silenciosamente como comparador. |
 | Saídas adultas felinas e fluxo auricular | Extremos observados e limiares de coortes patológicas não convertidos em normalidade. Fontes de contexto existentes não equivalem a intervalo aplicado. |
-| Cães em crescimento | Estudos de raças e pequenas amostras identificados; dados não suficientes para adicionar modelo genérico verificado. Não extrapolar Cornell/Visser. |
+| Cães em crescimento | A cobertura de fluxo transmitral de Schober começa aos três meses. A de Doppler tecidual depende da coorte e do sítio. A aplicação dos modelos estruturais Cornell, Visser e Treibert exige idade adulta. |
 | Gradientes, regurgitações, dp/dt, PAD/PSAP | Dependem de local, carga, doença e qualidade do sinal. Diretrizes e painel HP são contexto distinto de RI de normalidade; sem faixas inventadas para preencher a interface. |
 
 Os dados descritivos são exibidos com fonte e estatística, em apresentação neutra. As cores dos intervalos elegíveis indicam posição numérica e não diagnóstico ou estadiamento.
