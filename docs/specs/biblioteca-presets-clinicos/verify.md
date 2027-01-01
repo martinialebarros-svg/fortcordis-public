@@ -7,7 +7,7 @@
 | CA-003 | atendido | Testes de mg/kg/dose, mg/kg/dia, dose fixa, microgramas/kg, volume, frações, intervalo de 30 dias, duração e diferença de dose. Pimobendan de 2,5 mg em cão de 10 kg e anlodipino de 0,625 mg em gatos de 4 kg e 6 kg. |
 | CA-004 | atendido | Combinação de versões, itens duplicados bloqueados, reaplicação idempotente e rascunho gravado. A edição de um template preserva a prescrição aplicada. Alterar peso ou apresentação invalida a emissão de uma receita pendente de revisão. Prévia, receita e exames validados com identidade e assinatura fictícias. Preparar PDF para WhatsApp ficou bloqueado sem confirmar o destinatário. |
 | CA-005 | atendido | Migrações 118 e 119 executadas duas vezes em SQLite e PostgreSQL 16. A revisão do Endogard acrescenta três apresentações e oito pesos verificados na bula, com testes de cálculo e bloqueio fora da tabela. |
-| CA-006 | pendente | Stage autenticado com registros fictícios. Validados dirofilariose, B2, dose fixa felina, PDFs, histórico e bloqueio de WhatsApp. A assinatura no PDF foi exercitada localmente. Falta verificar no Stage a assinatura de teste e o fluxo administrativo pela interface. |
+| CA-006 | atendido | Stage autenticado com registros fictícios. Validados administração pela interface, permissão de publicação, dirofilariose, B2, dose fixa felina, PDFs com assinatura de teste, histórico e bloqueio de WhatsApp sem confirmação do destinatário. |
 
 ## Evidências de homologação em Stage
 
@@ -23,6 +23,14 @@
   receita emitida e os exames persistidos.
 - Dose fixa felina pela API autenticada. Com uma apresentação sintética,
   a prévia calculou 0,625 mg tanto aos 4 kg quanto aos 6 kg.
+- Administração no Chromium em Stage. Uma conta administradora criou, salvou e
+  publicou um preset de orientação pela interface. O histórico exibiu a versão
+  ativa e a orientação foi aplicada ao atendimento fictício. O veterinário sem
+  papel de administrador recebeu HTTP 403 ao tentar publicar.
+- Assinatura no Stage. O veterinário sintético cadastrou uma assinatura de
+  teste no próprio perfil. Na receita fictícia emitida por essa conta, a
+  imagem incorporada ao PDF coincidiu com a imagem de teste.
+- O veterinário sintético foi desativado ao fim do ensaio.
 - Os atendimentos, pacientes e tutores fictícios foram removidos. As cópias
   dos presets e o medicamento usados no ensaio foram desativados.
 
@@ -60,7 +68,7 @@ microgramas de ivermectina por kg e a referência de 6 µg/kg. A revisão també
 confirma a contraindicação de uso simultâneo com compostos piperazínicos.
 [Bula oficial da Virbac](https://br.virbac.com/files/live/sites/virbac-br/files/predefined-files/products/Bula%20Endogar.pdf)
 
-Em Stage, repita o fluxo com paciente canino e paciente felino fictícios.
-Confirme que apenas usuários autorizados publicam. Exercite um preset recém-criado,
-a prévia e os PDFs com a assinatura de teste, o bloqueio antes de confirmar o
-destinatário e a persistência dos documentos emitidos antes de editar um modelo.
+A falha posterior no teste de Gestão vinha de uma data fixa que coincidiu com o
+dia da execução. O commit `51090bb` atualizou a data de teste. A verificação de
+Gestão e a implantação passaram na execução de Stage do commit `7381f3d`.
+[Execução confirmada](https://github.com/martinialebarros-svg/fortcordis-public/actions/runs/53186794595)
