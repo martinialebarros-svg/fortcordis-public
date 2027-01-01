@@ -1,14 +1,14 @@
 """Endpoints para gerenciamento de ordens de servico."""
 
 import json
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -26,9 +26,7 @@ from app.models.clinica import Clinica
 from app.models.configuracao import Configuracao
 from app.models.configuracao import ConfiguracaoUsuario
 from app.models.financeiro import (
-    BandeiraCartao,
     CreditoFinanceiro,
-    FormaPagamentoConfiguracao,
     OrdemServicoPagamento,
     Transacao,
 )
@@ -67,94 +65,34 @@ from app.services.ordens_servico_recibo_dados import (  # noqa: F401 - reexporta
     _carregar_dados_emissor_recibo_empresa,
     _gerar_pdf_recibos_para_ids,
 )
+from app.schemas.ordem_servico import (  # noqa: F401 - reexportados; as rotas, o portal e os testes importam de ordens_servico
+    OrdemServicoUpdate,
+    OrdemServicoAjustarValorInput,
+    OrdemServicoPagamentoItemInput,
+    OrdemServicoReceberInput,
+    OrdemServicoReceberLoteItemInput,
+    OrdemServicoPagamentoLoteItemInput,
+    OrdensServicoReceberLoteInput,
+    OrdemServicoWhatsAppInput,
+    OrdensServicoWhatsAppAgrupadoInput,
+    OrdemServicoWhatsAppTemplateKey,
+)
+from app.services.ordens_servico_recebimento_calculos import (  # noqa: F401 - reexportados; as rotas, o portal e os testes importam de ordens_servico
+    _normalizar_codigo_pagamento,
+    _resolve_forma_pagamento_config,
+    _obter_bandeira_nome,
+    _montar_momento_recebimento,
+    _calcular_valores_pagamento,
+    _calcular_saldo_credito_cliente,
+    _ratear_centavos,
+    _preparar_rateio_recebimento_lote,
+)
 
 router = APIRouter()
 
 OS_STATUSES = {"Pendente", "Pago", "Cancelado"}
 ORIGENS_ATENDIMENTO_OS = {"clinica_parceira", "domiciliar"}
 OS_VALOR_MAXIMO = Decimal("99999999.99")
-
-
-class OrdemServicoUpdate(BaseModel):
-    paciente_id: Optional[int] = None
-    clinica_id: Optional[int] = None
-    servico_id: Optional[int] = None
-    data_atendimento: Optional[datetime] = None
-    tipo_horario: Optional[str] = Field(default=None, pattern="^(comercial|plantao)$")
-
-    valor_servico: Optional[float] = Field(default=None, ge=0)
-    desconto: Optional[float] = Field(default=None, ge=0)
-
-    observacoes: Optional[str] = None
-    status: Optional[str] = None
-    recalcular_preco: bool = False
-
-
-class OrdemServicoAjustarValorInput(BaseModel):
-    valor_final_esperado: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
-    novo_valor_final: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)
-    motivo: str = Field(..., max_length=500)
-
-
-class OrdemServicoPagamentoItemInput(BaseModel):
-    forma_pagamento_config_id: Optional[int] = Field(default=None, ge=1)
-    forma_pagamento: Optional[str] = None
-    bandeira_id: Optional[int] = Field(default=None, ge=1)
-    valor: float = Field(..., gt=0)
-    data_recebimento: Optional[date] = None
-    taxa_percentual: Optional[float] = Field(default=None, ge=0)
-    taxa_fixa: Optional[float] = Field(default=None, ge=0)
-    observacoes: Optional[str] = None
-
-
-class OrdemServicoReceberInput(BaseModel):
-    forma_pagamento: Optional[str] = "dinheiro"
-    data_recebimento: Optional[date] = None
-    pagamentos: Optional[List[OrdemServicoPagamentoItemInput]] = None
-    valor_final_esperado: Optional[Decimal] = None
-    saldo_em_aberto_esperado: Optional[Decimal] = Field(default=None, ge=0)
-    idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=128)
-    desconto: Optional[float] = Field(default=None, ge=0)
-    valor_credito_utilizado: float = Field(default=0, ge=0)
-    destino_credito_excedente: str = Field(default="cliente", pattern="^(cliente|clinica|nenhum)$")
-    observacoes_credito: Optional[str] = None
-
-
-class OrdemServicoReceberLoteItemInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    os_id: int = Field(..., ge=1)
-    valor_final_esperado: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
-    saldo_em_aberto_esperado: Optional[Decimal] = Field(default=None, ge=0)
-
-
-class OrdemServicoPagamentoLoteItemInput(OrdemServicoPagamentoItemInput):
-    model_config = ConfigDict(extra="forbid")
-
-    valor: Decimal = Field(..., gt=0, max_digits=13, decimal_places=2)
-    taxa_percentual: Optional[Decimal] = Field(default=None, ge=0, le=100)
-    taxa_fixa: Optional[Decimal] = Field(default=None, ge=0, le=Decimal("99999999999.99"))
-
-
-class OrdensServicoReceberLoteInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    ordens: List[OrdemServicoReceberLoteItemInput] = Field(..., min_length=1, max_length=200)
-    pagamentos: List[OrdemServicoPagamentoLoteItemInput] = Field(..., min_length=1, max_length=20)
-    data_recebimento: Optional[date] = None
-    idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=128)
-
-
-class OrdemServicoWhatsAppInput(BaseModel):
-    idempotency_key: str = Field(..., min_length=8, max_length=128)
-    destination: Optional[str] = Field(default=None, max_length=32)
-
-
-class OrdensServicoWhatsAppAgrupadoInput(OrdemServicoWhatsAppInput):
-    os_ids: List[int] = Field(..., min_length=2, max_length=20)
-
-
-OrdemServicoWhatsAppTemplateKey = Literal["receiptAvailable", "pendingPaymentReminder"]
 
 
 def _bloquear_os_para_escrita(db: Session, os_id: int) -> Optional[OrdemServico]:
@@ -183,10 +121,6 @@ def _bloquear_os_para_escrita(db: Session, os_id: int) -> Optional[OrdemServico]
     return query.first()
 
 
-def _normalizar_codigo_pagamento(valor: Optional[str]) -> str:
-    return str(valor or "").strip().lower().replace(" ", "_")
-
-
 def _normalizar_origem_atendimento_os(valor: Optional[str]) -> Optional[str]:
     raw = str(valor or "").strip().lower()
     if not raw or raw == "todos":
@@ -204,72 +138,6 @@ def _normalizar_origem_atendimento_os(valor: Optional[str]) -> Optional[str]:
             detail="Origem de atendimento invalida. Use clinica_parceira ou domiciliar.",
         )
     return origem
-
-
-def _resolve_forma_pagamento_config(
-    db: Session,
-    forma_pagamento_config_id: Optional[int] = None,
-    forma_pagamento_codigo: Optional[str] = None,
-) -> Optional[FormaPagamentoConfiguracao]:
-    if forma_pagamento_config_id:
-        config = (
-            db.query(FormaPagamentoConfiguracao)
-            .filter(FormaPagamentoConfiguracao.id == forma_pagamento_config_id)
-            .first()
-        )
-        if not config:
-            raise HTTPException(status_code=400, detail="Forma de pagamento configurada nao encontrada.")
-        return config
-
-    codigo = _normalizar_codigo_pagamento(forma_pagamento_codigo)
-    if not codigo:
-        return None
-
-    return (
-        db.query(FormaPagamentoConfiguracao)
-        .filter(func.lower(FormaPagamentoConfiguracao.codigo) == codigo)
-        .first()
-    )
-
-
-def _obter_bandeira_nome(
-    db: Session,
-    bandeira_id: Optional[int],
-    forma_config: Optional[FormaPagamentoConfiguracao],
-) -> Optional[str]:
-    id_bandeira = bandeira_id or (forma_config.bandeira_id if forma_config else None)
-    if not id_bandeira:
-        return None
-    bandeira = db.query(BandeiraCartao).filter(BandeiraCartao.id == id_bandeira).first()
-    if not bandeira:
-        raise HTTPException(status_code=400, detail="Bandeira de cartao informada nao encontrada.")
-    return str(bandeira.nome or "").strip() or None
-
-
-def _montar_momento_recebimento(data_recebimento: Optional[date], now: datetime) -> datetime:
-    if data_recebimento is None:
-        return now
-    return datetime.combine(
-        data_recebimento,
-        now.time().replace(microsecond=0),
-    )
-
-
-def _calcular_valores_pagamento(
-    valor_bruto: float,
-    taxa_percentual: float,
-    taxa_fixa: float,
-) -> Tuple[float, float]:
-    taxa = round((float(valor_bruto) * float(taxa_percentual) / 100.0) + float(taxa_fixa), 2)
-    if taxa < 0:
-        taxa = 0.0
-    if taxa > float(valor_bruto) + 1e-9:
-        raise HTTPException(
-            status_code=400,
-            detail="A taxa calculada nao pode ser maior que o valor bruto do pagamento.",
-        )
-    valor_liquido = round(float(valor_bruto) - taxa, 2)
-    return taxa, valor_liquido
 
 
 def _calcular_valor_servico(
@@ -414,40 +282,6 @@ def _recebimentos_ativos_por_os_subquery(db: Session):
         .group_by(OrdemServicoPagamento.ordem_servico_id)
         .subquery()
     )
-
-
-def _calcular_saldo_credito_cliente(
-    db: Session,
-    *,
-    paciente_id: Optional[int],
-    tutor_id: Optional[int],
-) -> float:
-    if tutor_id:
-        if paciente_id:
-            filtro = or_(
-                CreditoFinanceiro.tutor_id == tutor_id,
-                and_(
-                    CreditoFinanceiro.tutor_id.is_(None),
-                    CreditoFinanceiro.paciente_id == paciente_id,
-                ),
-            )
-        else:
-            filtro = CreditoFinanceiro.tutor_id == tutor_id
-    elif paciente_id:
-        filtro = CreditoFinanceiro.paciente_id == paciente_id
-    else:
-        return 0.0
-
-    saldo = (
-        db.query(func.coalesce(func.sum(CreditoFinanceiro.valor), 0.0))
-        .filter(
-            CreditoFinanceiro.tipo_destino == "cliente",
-            CreditoFinanceiro.status == "Ativo",
-            filtro,
-        )
-        .scalar()
-    )
-    return round(float(saldo or 0), 2)
 
 
 def _gerar_pdf_cobranca_pendencias(
@@ -1663,79 +1497,6 @@ def gerar_recibos_os_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-
-
-def _ratear_centavos(total: int, pesos: List[int]) -> List[int]:
-    """Maior resto deterministico; conserva a soma inclusive para centavos."""
-    soma = sum(pesos)
-    if soma == 0:
-        if total:
-            raise ValueError("Rateio sem base para um valor positivo.")
-        return [0] * len(pesos)
-    parcelas = [total * peso // soma for peso in pesos]
-    faltantes = total - sum(parcelas)
-    ordem = sorted(range(len(pesos)), key=lambda i: (-(total * pesos[i] % soma), i))
-    for indice in ordem[:faltantes]:
-        parcelas[indice] += 1
-    return parcelas
-
-
-def _preparar_rateio_recebimento_lote(
-    db: Session,
-    valores_os: List[int],
-    pagamentos: List[OrdemServicoPagamentoLoteItemInput],
-) -> Tuple[List[List[OrdemServicoPagamentoItemInput]], List[List[Decimal]]]:
-    valores_pagamentos = [int(item.valor * 100) for item in pagamentos]
-    if sum(valores_pagamentos) != sum(valores_os):
-        raise HTTPException(
-            status_code=422,
-            detail="O total dos pagamentos deve ser exatamente igual ao total das OS do lote.",
-        )
-    restantes = list(valores_pagamentos)
-    matriz = []
-    for valor_os in valores_os:
-        parcelas = _ratear_centavos(valor_os, restantes)
-        matriz.append(parcelas)
-        restantes = [valor - parcela for valor, parcela in zip(restantes, parcelas)]
-
-    por_os: List[List[OrdemServicoPagamentoItemInput]] = [[] for _ in valores_os]
-    taxas_por_os: List[List[Decimal]] = [[] for _ in valores_os]
-    for indice, pagamento in enumerate(pagamentos):
-        config = _resolve_forma_pagamento_config(
-            db, pagamento.forma_pagamento_config_id, pagamento.forma_pagamento,
-        )
-        _obter_bandeira_nome(db, pagamento.bandeira_id, config)
-        percentual = _to_decimal(
-            pagamento.taxa_percentual if pagamento.taxa_percentual is not None
-            else (config.taxa_percentual if config else 0),
-        )
-        fixa = _to_decimal(
-            pagamento.taxa_fixa if pagamento.taxa_fixa is not None
-            else (config.taxa_fixa if config else 0),
-        )
-        if (
-            not percentual.is_finite() or not fixa.is_finite()
-            or percentual < 0 or percentual > 100 or fixa < 0
-            or fixa > pagamento.valor or fixa != fixa.quantize(CENTAVO)
-        ):
-            raise HTTPException(status_code=422, detail="Taxa invalida para o pagamento do lote.")
-        taxa, _ = _calcular_valores_pagamento(float(pagamento.valor), float(percentual), float(fixa))
-        pesos = [linha[indice] for linha in matriz]
-        taxas = _ratear_centavos(int(Decimal(str(taxa)) * 100), pesos)
-        fixas = _ratear_centavos(int(fixa * 100), pesos)
-        for indice_os, bruto in enumerate(pesos):
-            if not bruto:
-                continue
-            por_os[indice_os].append(OrdemServicoPagamentoItemInput(
-                **{
-                    **pagamento.model_dump(),
-                    "valor": float(Decimal(bruto) / 100),
-                    "taxa_percentual": float(percentual),
-                    "taxa_fixa": float(Decimal(fixas[indice_os]) / 100),
-                },
-            ))
-            taxas_por_os[indice_os].append(Decimal(taxas[indice_os]) / 100)
-    return por_os, taxas_por_os
 
 
 @router.patch("/receber-lote")
