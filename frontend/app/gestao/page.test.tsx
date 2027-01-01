@@ -202,5 +202,5 @@ it("associa premissas ao recorte exato e deixa todos os campos desconhecidos nos
   expect(premissasDoContexto(specific, context).saldo_inicial).toBe(500);
   expect(premissasDoContexto(specific, { ...context, regiao: "Norte" }).saldo_inicial).toBeNull();
   expect(premissasDoContexto(specific, { ...context, clinica_id: 2 }).horas_atendimento).toBeNull();
-  expect(premissasDoContexto(specific, { ...context, data_fim: "2027-01-01" }).saldo_inicial).toBeNull();
+  expect(premissasDoContexto(specific, { ...context, data_fim: "1999-12-31" }).saldo_inicial).toBeNull();
 });
