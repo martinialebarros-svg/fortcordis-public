@@ -9,6 +9,7 @@ import axios from "axios";
 import { refreshBrowserSession, restoreBrowserSession, type BrowserSession } from "@/lib/auth-session";
 import FrontendPerformanceMonitor from "@/components/observability/FrontendPerformanceMonitor";
 import { FortinhoProvider } from "@/components/fortinho/FortinhoProvider";
+import AvisosToaster from "@/components/system/AvisosToaster";
 import { usesDashboardShell } from "@/lib/dashboard-shell-routes";
 import {
   Calendar,
@@ -637,6 +638,8 @@ export function DashboardShell({
   return (
     <DashboardShellContext.Provider value={true}>
       <DashboardFrame>{children}</DashboardFrame>
+      {/* Fora do DashboardFrame: ligar ou desligar o Fortinho remonta o quadro e apagaria os avisos. */}
+      <AvisosToaster />
     </DashboardShellContext.Provider>
   );
 }

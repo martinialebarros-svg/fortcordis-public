@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import api from "@/lib/axios";
+import { avisar } from "@/lib/avisos";
 import GoogleMapsAdminPanel from "@/components/google-maps/GoogleMapsAdminPanel";
 import ChavesApiPanel from "@/components/configuracoes/ChavesApiPanel";
 import { useRoutePerformanceReady } from "@/lib/use-route-performance-ready";
@@ -706,17 +707,17 @@ export default function ConfiguracoesPage() {
     );
 
     if (itens.length === 0) {
-      alert("Nao ha permissoes para salvar.");
+      avisar.atencao("Nao ha permissoes para salvar.");
       return;
     }
 
     try {
       setSalvandoPermissoes(true);
       await api.put("/admin/permissoes", { itens });
-      alert("Permissoes salvas com sucesso.");
+      avisar.sucesso("Permissoes salvas com sucesso.");
     } catch (error: any) {
       const detalhe = error?.response?.data?.detail;
-      alert(typeof detalhe === "string" ? detalhe : "Erro ao salvar permissoes.");
+      avisar.erro(typeof detalhe === "string" ? detalhe : "Erro ao salvar permissoes.");
     } finally {
       setSalvandoPermissoes(false);
     }
@@ -753,12 +754,12 @@ export default function ConfiguracoesPage() {
     const senha = usuarioForm.senha.trim();
 
     if (!nome || !email) {
-      alert("Informe nome e email.");
+      avisar.atencao("Informe nome e email.");
       return;
     }
 
     if (!modoEdicaoUsuario && !senha) {
-      alert("Informe a senha para criar o usuario.");
+      avisar.atencao("Informe a senha para criar o usuario.");
       return;
     }
 
@@ -777,16 +778,16 @@ export default function ConfiguracoesPage() {
       setSalvandoUsuarioSistema(true);
       if (modoEdicaoUsuario && usuarioForm.id) {
         await api.put(`/admin/usuarios/${usuarioForm.id}`, payload);
-        alert("Usuario atualizado com sucesso.");
+        avisar.sucesso("Usuario atualizado com sucesso.");
       } else {
         await api.post("/admin/usuarios", payload);
-        alert("Usuario criado com sucesso.");
+        avisar.sucesso("Usuario criado com sucesso.");
       }
       limparFormularioUsuario();
       await Promise.all([carregarUsuariosPermissoes(), carregarAuditoria()]);
     } catch (error: any) {
       const detalhe = error?.response?.data?.detail;
-      alert(typeof detalhe === "string" ? detalhe : "Erro ao salvar usuario.");
+      avisar.erro(typeof detalhe === "string" ? detalhe : "Erro ao salvar usuario.");
     } finally {
       setSalvandoUsuarioSistema(false);
     }
@@ -803,10 +804,10 @@ export default function ConfiguracoesPage() {
         limparFormularioUsuario();
       }
       await Promise.all([carregarUsuariosPermissoes(), carregarAuditoria()]);
-      alert("Usuario desativado.");
+      avisar.sucesso("Usuario desativado.");
     } catch (error: any) {
       const detalhe = error?.response?.data?.detail;
-      alert(typeof detalhe === "string" ? detalhe : "Erro ao desativar usuario.");
+      avisar.erro(typeof detalhe === "string" ? detalhe : "Erro ao desativar usuario.");
     }
   };
 
@@ -1085,9 +1086,9 @@ export default function ConfiguracoesPage() {
         agenda_excecoes: payload.agenda_excecoes,
         agenda_rota_regras: payload.agenda_rota_regras,
       }));
-      alert("Configurações da empresa salvas com sucesso!");
+      avisar.sucesso("Configurações da empresa salvas com sucesso!");
     } catch (error) {
-      alert("Erro ao salvar configurações da empresa.");
+      avisar.erro("Erro ao salvar configurações da empresa.");
     } finally {
       setSalvando(false);
     }
@@ -1116,7 +1117,7 @@ export default function ConfiguracoesPage() {
 
   const adicionarFeriado = () => {
     if (!novoFeriadoData) {
-      alert("Selecione a data do feriado.");
+      avisar.atencao("Selecione a data do feriado.");
       return;
     }
 
@@ -1144,7 +1145,7 @@ export default function ConfiguracoesPage() {
 
   const adicionarExcecao = () => {
     if (!novaExcecaoData) {
-      alert("Selecione a data da excecao.");
+      avisar.atencao("Selecione a data da excecao.");
       return;
     }
 
@@ -1247,7 +1248,7 @@ export default function ConfiguracoesPage() {
       };
 
       if (proximaConfig.notificacoes_push && proximaConfig.notificacoes_push_tipos.length === 0) {
-        alert("Selecione pelo menos um tipo de evento para notificacao push.");
+        avisar.atencao("Selecione pelo menos um tipo de evento para notificacao push.");
         return;
       }
       if (
@@ -1256,7 +1257,7 @@ export default function ConfiguracoesPage() {
         (proximaConfig.notificacoes_push_lembrete_horas < 1 ||
           proximaConfig.notificacoes_push_lembrete_horas > 168)
       ) {
-        alert("Defina o lembrete de pendencia entre 1 e 168 horas.");
+        avisar.atencao("Defina o lembrete de pendencia entre 1 e 168 horas.");
         return;
       }
 
@@ -1270,27 +1271,27 @@ export default function ConfiguracoesPage() {
         if (!suportaPushWeb) {
           proximaConfig = { ...proximaConfig, notificacoes_push: false };
           setConfigUsuario(proximaConfig);
-          alert("Este navegador/URL nao suporta push web. Use localhost ou HTTPS.");
+          avisar.atencao("Este navegador/URL nao suporta push web. Use localhost ou HTTPS.");
         } else if (Notification.permission === "default") {
           const permissao = await Notification.requestPermission();
           if (permissao !== "granted") {
             proximaConfig = { ...proximaConfig, notificacoes_push: false };
             setConfigUsuario(proximaConfig);
-            alert("Permissao de notificacoes nao concedida. Push foi desativado.");
+            avisar.atencao("Permissao de notificacoes nao concedida. Push foi desativado.");
           }
         } else if (Notification.permission === "denied") {
           proximaConfig = { ...proximaConfig, notificacoes_push: false };
           setConfigUsuario(proximaConfig);
-          alert("Notificacoes bloqueadas no navegador para este site.");
+          avisar.atencao("Notificacoes bloqueadas no navegador para este site.");
         }
       }
 
       await api.put("/configuracoes/usuario", proximaConfig);
       await syncPushNotificationsNow(false);
       requestPushSync(proximaConfig.notificacoes_push);
-      alert("Configurações pessoais salvas com sucesso!");
+      avisar.sucesso("Configurações pessoais salvas com sucesso!");
     } catch (error) {
-      alert("Erro ao salvar configurações pessoais.");
+      avisar.erro("Erro ao salvar configurações pessoais.");
     } finally {
       setSalvando(false);
     }
@@ -1301,7 +1302,7 @@ export default function ConfiguracoesPage() {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert("Arquivo muito grande. Máximo: 5MB");
+      avisar.atencao("Arquivo muito grande. Máximo: 5MB");
       return;
     }
 
@@ -1317,9 +1318,9 @@ export default function ConfiguracoesPage() {
       reader.readAsDataURL(file);
       
       setConfigEmpresa((prev) => ({ ...prev, tem_logomarca: true }));
-      alert("Logomarca atualizada com sucesso!");
+      avisar.sucesso("Logomarca atualizada com sucesso!");
     } catch (error) {
-      alert("Erro ao fazer upload da logomarca.");
+      avisar.erro("Erro ao fazer upload da logomarca.");
     }
   };
 
@@ -1328,7 +1329,7 @@ export default function ConfiguracoesPage() {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert("Arquivo muito grande. Máximo: 5MB");
+      avisar.atencao("Arquivo muito grande. Máximo: 5MB");
       return;
     }
 
@@ -1343,9 +1344,9 @@ export default function ConfiguracoesPage() {
       reader.readAsDataURL(file);
       
       setConfigEmpresa((prev) => ({ ...prev, tem_assinatura: true }));
-      alert("Assinatura do sistema atualizada com sucesso!");
+      avisar.sucesso("Assinatura do sistema atualizada com sucesso!");
     } catch (error) {
-      alert("Erro ao fazer upload da assinatura.");
+      avisar.erro("Erro ao fazer upload da assinatura.");
     }
   };
 
@@ -1354,7 +1355,7 @@ export default function ConfiguracoesPage() {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert("Arquivo muito grande. Máximo: 5MB");
+      avisar.atencao("Arquivo muito grande. Máximo: 5MB");
       return;
     }
 
@@ -1369,9 +1370,9 @@ export default function ConfiguracoesPage() {
       reader.readAsDataURL(file);
       
       setConfigUsuario((prev) => ({ ...prev, tem_assinatura: true }));
-      alert("Assinatura pessoal atualizada com sucesso!");
+      avisar.sucesso("Assinatura pessoal atualizada com sucesso!");
     } catch (error) {
-      alert("Erro ao fazer upload da assinatura pessoal.");
+      avisar.erro("Erro ao fazer upload da assinatura pessoal.");
     }
   };
 
@@ -1382,9 +1383,9 @@ export default function ConfiguracoesPage() {
       await api.delete("/configuracoes/logomarca");
       setPreviewLogo(null);
       setConfigEmpresa((prev) => ({ ...prev, tem_logomarca: false }));
-      alert("Logomarca removida com sucesso!");
+      avisar.sucesso("Logomarca removida com sucesso!");
     } catch (error) {
-      alert("Erro ao remover logomarca.");
+      avisar.erro("Erro ao remover logomarca.");
     }
   };
 
@@ -1395,9 +1396,9 @@ export default function ConfiguracoesPage() {
       await api.delete("/configuracoes/assinatura");
       setPreviewAssinaturaSistema(null);
       setConfigEmpresa((prev) => ({ ...prev, tem_assinatura: false }));
-      alert("Assinatura removida com sucesso!");
+      avisar.sucesso("Assinatura removida com sucesso!");
     } catch (error) {
-      alert("Erro ao remover assinatura.");
+      avisar.erro("Erro ao remover assinatura.");
     }
   };
 
