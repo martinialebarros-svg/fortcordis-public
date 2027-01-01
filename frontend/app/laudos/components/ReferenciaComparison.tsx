@@ -22,6 +22,7 @@ interface ReferenciaComparisonProps {
   especie?: "Canina" | "Felina" | string;
   peso?: number;
   idade?: string | null;
+  raca?: string | null;
   medidas: Record<string, string>;
   onMedidaChange: (key: string, value: string) => void;
   onEditPatient?: () => void;
@@ -37,7 +38,7 @@ const CATEGORIAS = {
 const formatarPeso = (valor: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(valor);
 const positive = (value: unknown) => Number(String(value ?? "").replace(",", ".")) > 0;
 
-export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaChange, onEditPatient }: ReferenciaComparisonProps) {
+export function ReferenciaComparison({ especie, peso, idade, raca, medidas, onMedidaChange, onEditPatient }: ReferenciaComparisonProps) {
   const { buscarReferencia, compararMedidas, loading } = useReferenciaEco();
   const [referencia, setReferencia] = useState<ReferenciaEco | null>(null);
   const plano2D: Echo2DView | "" = medidas.VE_vista_2D === "eixo_curto" || medidas.VE_vista_2D === "eixo_longo"
@@ -73,12 +74,12 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
     [referencia, medidasParaReferencia, peso, idade]);
   const pediatrico = isFelinePediatricContext(especie, idade);
   const referenciasDiastolicas = useMemo(
-    () => compararMedidasDiastolicas(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso }),
-    [medidasParaReferencia, especie, idade, peso],
+    () => compararMedidasDiastolicas(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso, breed: raca }),
+    [medidasParaReferencia, especie, idade, peso, raca],
   );
   const referenciasComplementares = useMemo(
-    () => compararMedidasComplementares(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso }),
-    [medidasParaReferencia, especie, idade, peso],
+    () => compararMedidasComplementares(medidasParaReferencia, especie ?? "", { age: idade, weightKg: peso, breed: raca }),
+    [medidasParaReferencia, especie, idade, peso, raca],
   );
   // This clinical limit is independent of the weight-based catalog, but its
   // acquisition must still be confirmed for the current examination.
@@ -112,7 +113,8 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
   const mostrarLegendaCores = !aproximacaoJuvenil || Object.entries(comparacoes).some(([key, item]) =>
     !referenciaAtual?.pediatric_reference?.ranges[canonicalPediatricMeasurement(key)]
     && ["normal", "aumentado", "diminuido"].includes(item.status));
-  const metodoAeAoCanino = isCanineEchoSpecies(especie) && !origemAeAoAmbigua && Number.isFinite(aeAoCanino) && aeAoCanino > 0 ? (
+  const metodoAeAoCanino = isCanineEchoSpecies(especie) && !origemAeAoAmbigua
+    && ((Number.isFinite(aeAoCanino) && aeAoCanino > 0) || positive(medidasSeguras.Aorta)) ? (
     <div className="p-3 bg-blue-50 rounded-lg space-y-2 text-left">
       <label htmlFor="metodo-ae-ao-canino" className="block text-sm font-medium text-blue-900">Método de obtenção de AE/Ao</label>
       <select id="metodo-ae-ao-canino" value={medidas.AE_Ao_metodo || ""}
@@ -192,7 +194,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
         {metodoAeAoCanino}
         <FelinePediatricProtocol especie={especie} peso={peso} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
         <EchoDiastolicProtocol especie={especie} medidas={medidas} onMedidaChange={onMedidaChange} />
-        <EchoSupplementalProtocol especie={especie} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
+        <EchoSupplementalProtocol especie={especie} idade={idade} raca={raca} medidas={medidas} onMedidaChange={onMedidaChange} />
       </div>
     );
   }
@@ -278,7 +280,7 @@ export function ReferenciaComparison({ especie, peso, idade, medidas, onMedidaCh
 
       <EchoDiastolicProtocol especie={especie} medidas={medidas} onMedidaChange={onMedidaChange} />
       <FelinePediatricProtocol especie={especie} peso={peso} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
-      <EchoSupplementalProtocol especie={especie} idade={idade} medidas={medidas} onMedidaChange={onMedidaChange} />
+      <EchoSupplementalProtocol especie={especie} idade={idade} raca={raca} medidas={medidas} onMedidaChange={onMedidaChange} />
 
       {temMedidas2D && isCanineEchoSpecies(referencia?.especie) && (
         <div className="p-3 bg-blue-50 rounded-lg space-y-2">

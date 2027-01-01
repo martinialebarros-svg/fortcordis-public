@@ -2,16 +2,14 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from sqlalchemy import exists, func, literal, or_, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from pydantic import BaseModel, Field, StrictBool
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 import json
 import logging
 import os
 import re
-import unicodedata
-from zoneinfo import ZoneInfo
 
 from app.api.v1.endpoints.atendimento.arquivos_anexos import _excluir_anexos_por_exame
 from app.api.v1.endpoints.atendimento.exames import _motivo_bloqueio_exclusao_exame
@@ -23,7 +21,6 @@ from app.models.atendimento_clinico import AnexoAtendimento, AtendimentoClinico
 from app.models.laudo import Laudo, Exame
 from app.models.portal_partner import (
     PORTAL_PARTNER_TYPE_VETERINARIO,
-    PortalPartnerClinicLink,
     PortalPartnerProfile,
     PortalPartnerReleaseTarget,
 )
@@ -87,12 +84,98 @@ from app.utils.ecocardiograma_medidas import (
     extrair_medidas_ecocardiograma_da_descricao,
 )
 from app.utils.ecocardiograma_qualitativa import extrair_qualitativa_ecocardiograma_da_descricao
-from app.utils.echo_diastolic_aliases import ECHO_DIASTOLIC_CANONICAL_KEYS
-from app.utils.echo_pulmonary_probability import HP_MEASUREMENT_KEYS, encode_pulmonary_measurement
-from app.utils.paciente_idade import referencia_documento, idade_do_paciente, dados_idade_paciente, alteracoes_idade
+from app.utils.paciente_idade import referencia_documento, idade_do_paciente, dados_idade_paciente
 from app.utils.paciente_helpers import (
     data_civil_referencia,
     normalizar_sexo_paciente,
+)
+from app.services.laudo_conteudo_clinico import (  # noqa: F401 - reexportados; testes e laudo_pdf_service usam laudos.<nome>
+    ULTRASSOM_ORGAOS_ABDOMINAIS,
+    ULTRASSOM_ORGAOS_LABELS,
+    _to_int_or_none,
+    _normalizar_pressao_arterial,
+    _normalizar_sexo_paciente,
+    _normalizar_ecocardiograma_cabecalho,
+    _normalizar_ultrassonografia_abdominal,
+    _montar_descricao_ultrassonografia_abdominal,
+    _listar_campos_qualitativa_ecocardiograma,
+    _montar_descricao_ecocardiograma,
+    _get_ecocardiograma_estruturado_aspectos,
+    _normalizar_ecocardiograma_estruturado,
+    _montar_bloco_legado_ecocardiograma_estruturado,
+    _derivar_legado_de_ecocardiograma_estruturado,
+    _extrair_pressao_arterial_de_anexos,
+    _extrair_ultrassonografia_abdominal_de_anexos,
+    _extrair_ecocardiograma_cabecalho_de_anexos,
+    _extrair_ecocardiograma_estruturado_de_anexos,
+    _extrair_ultrassonografia_abdominal_do_descricao,
+    _classificar_pressao_media,
+)
+from app.services.laudo_portal_liberacao import (  # noqa: F401 - reexportados; testes usam laudos.<nome>
+    ORIGEM_PARCEIRO_NOMEADO,
+    ORIGEM_PARCEIRO_VINCULO,
+    _veterinarios_destinatarios_do_laudo,
+    _to_optional_int,
+    _load_veterinario_parceiro_or_422,
+    _portal_veterinario_liberado,
+    _load_exam_id_by_laudo_id_map,
+    _difusao_by_clinic_id,
+    _partners_liberados_by_exame_id,
+    _load_portal_downloads_by_laudo_id,
+    _serialize_portal_release_state,
+    _upsert_portal_partner_release_target,
+    _build_portal_release_success_message,
+)
+from app.services.laudo_dados_apoio import (  # noqa: F401 - reexportados; testes e laudo_pdf_service usam laudos.<nome>
+    _gerar_nome_key,
+    _legacy_now_dt,
+    _to_float_or_none,
+    _resolver_ou_criar_paciente,
+    _parse_data_exame,
+    DATE_ONLY_PATTERN,
+    OPERATIONAL_TIME_ZONE,
+    _parse_filtro_data,
+    _extrair_clinic_id,
+    _ANEXOS_UNSET,
+    _carregar_anexos_dict,
+    _serializar_anexos,
+    ELETROCARDIOGRAMA_EXTERNAL_PDF_KEY,
+    _serializar_pdf_externo_laudo,
+    _extrair_pdf_externo_laudo,
+    ORIGEM_ATENDIMENTO_DOMICILIAR,
+    ORIGEM_ATENDIMENTO_CLINICA,
+    _normalizar_origem_laudo,
+    _origem_agendamento,
+    _resolver_origem_laudo,
+    _laudo_e_domiciliar,
+    _carregar_agendamento_laudo,
+    _carregar_agendamento_por_id,
+    _naive_datetime,
+)
+from app.services.laudo_aviso_whatsapp import (  # noqa: F401 - reexportados; testes usam laudos.<nome>
+    _registered_clinic_whatsapp_numbers,
+    _registered_partner_whatsapp_numbers,
+    _normalized_whatsapp_numbers,
+    DESTINO_AVISO_CLINICA,
+    _chave_destino_veterinario,
+    _partner_whatsapp_idempotency_key,
+    _erro_aviso_whatsapp,
+    _link_fallback_idempotency_key,
+    _partner_whatsapp_idempotency_key_por_vinculo,
+    _iso_ou_nulo,
+    _resumo_destino_aviso_whatsapp,
+    _mensagem_aviso_whatsapp,
+    _equipe_do_exame,
+    _load_envios_whatsapp_tutor,
+)
+from app.services.laudo_anexos_portal import (  # noqa: F401 - reexportados; testes e rotas usam laudos.<nome>
+    PORTAL_LAUDO_ATTACHMENT_ORIGIN,
+    ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION,
+    _resolver_atendimento_id_para_anexo_portal,
+    _buscar_anexo_portal_laudo_existente,
+    _buscar_anexo_portal_laudo_atual,
+    _resolver_atendimento_id_para_anexo_laudo,
+    _vincular_pdf_externo_ao_portal,
 )
 
 router = APIRouter()
@@ -100,17 +183,10 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-_ANEXOS_UNSET = object()
-
 PORTAL_LAUDO_RELEASE_MESSAGE = "Laudo liberado no portal para destinatarios autorizados."
 PORTAL_LAUDO_ATTACHMENT_DESCRIPTION = "PDF do laudo liberado no portal para destinatarios autorizados."
-PORTAL_LAUDO_ATTACHMENT_ORIGIN = "portal_laudo"
 TIPO_LAUDO_ELETROCARDIOGRAMA = "eletrocardiograma"
-ELETROCARDIOGRAMA_EXTERNAL_PDF_KEY = "eletrocardiograma_pdf"
 ELETROCARDIOGRAMA_UPLOAD_ORIGIN = "laudo_eletrocardiograma_upload"
-ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION = "PDF do eletrocardiograma."
-OPERATIONAL_TIME_ZONE = ZoneInfo("America/Fortaleza")
-DATE_ONLY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class PortalReportWhatsAppRequest(BaseModel):
@@ -120,27 +196,6 @@ class PortalReportWhatsAppRequest(BaseModel):
     # todos os destinos elegiveis, que e o contrato de antes do seletor.
     destinos: list[str] | None = Field(default=None, max_length=50)
 
-ULTRASSOM_ORGAOS_ABDOMINAIS = [
-    ("figado", "Figado"),
-    ("vesicula_biliar", "Vesicula biliar"),
-    ("estomago", "Estomago"),
-    ("alcas_intestinais", "Alcas intestinais"),
-    ("duodeno", "Duodeno"),
-    ("colon", "Colon"),
-    ("juncao_ileo_ceco_colica", "Juncao ileo-ceco-colica"),
-    ("baco", "Baco"),
-    ("rins", "Rins"),
-    ("bexiga", "Bexiga"),
-    ("pancreas", "Pancreas"),
-    ("adrenais", "Adrenais"),
-    ("prostata", "Prostata"),
-    ("testiculos", "Testiculos"),
-    ("utero", "Utero"),
-    ("ovarios", "Ovários"),
-]
-
-ULTRASSOM_ORGAOS_LABELS = {key: label for key, label in ULTRASSOM_ORGAOS_ABDOMINAIS}
-
 
 def _exigir_laudo_apto_para_emissao(laudo) -> None:
     if laudo is None:
@@ -149,68 +204,6 @@ def _exigir_laudo_apto_para_emissao(laudo) -> None:
         exigir_laudo_completo(laudo)
     except LaudoIncompletoError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-def _gerar_nome_key(nome: Optional[str]) -> str:
-    """Gera chave normalizada para compatibilidade com schema legado."""
-    if not nome:
-        return ""
-    texto = unicodedata.normalize("NFKD", nome)
-    texto = "".join(c for c in texto if not unicodedata.combining(c))
-    texto = texto.lower().strip()
-    texto = re.sub(r"[^a-z0-9\s]", "", texto)
-    texto = re.sub(r"\s+", " ", texto)
-    return texto
-
-
-def _legacy_now_dt() -> datetime:
-    return datetime.utcnow()
-
-
-def _to_float_or_none(value: Any) -> Optional[float]:
-    if value in (None, ""):
-        return None
-    try:
-        if isinstance(value, str):
-            value = value.replace(",", ".").strip()
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _to_int_or_none(value: Any) -> Optional[int]:
-    if value in (None, ""):
-        return None
-    try:
-        if isinstance(value, str):
-            value = value.replace(",", ".").strip()
-        return int(round(float(value)))
-    except (TypeError, ValueError):
-        return None
-
-
-def _parse_data_exame(value: Any) -> Optional[datetime]:
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value
-    if isinstance(value, date):
-        return datetime(value.year, value.month, value.day, tzinfo=OPERATIONAL_TIME_ZONE)
-    if isinstance(value, str):
-        value = value.strip()
-        if not value:
-            return None
-        if DATE_ONLY_PATTERN.fullmatch(value):
-            try:
-                parsed_date = datetime.strptime(value, "%Y-%m-%d")
-            except ValueError:
-                return None
-            return parsed_date.replace(tzinfo=OPERATIONAL_TIME_ZONE)
-        try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-    return None
 
 
 def _label_tipo_exame_portal(laudo: Laudo) -> str:
@@ -224,171 +217,6 @@ def _label_tipo_exame_portal(laudo: Laudo) -> str:
     if tipo in labels:
         return labels[tipo]
     return str(laudo.titulo or laudo.tipo or "Laudo").strip() or "Laudo"
-
-
-def _registered_clinic_whatsapp_numbers(clinica: Any) -> list[str]:
-    values = list(getattr(clinica, "whatsapps", None) or [])
-    values.append(getattr(clinica, "telefone", None))
-    return _normalized_whatsapp_numbers(values)
-
-
-def _registered_partner_whatsapp_numbers(partner: Any) -> list[str]:
-    """Numeros do veterinario parceiro, na ordem em que valem como destino."""
-    return _normalized_whatsapp_numbers(
-        [getattr(partner, "whatsapp", None), getattr(partner, "telefone", None)]
-    )
-
-
-def _normalized_whatsapp_numbers(values: list[Any]) -> list[str]:
-    numbers: list[str] = []
-    for value in values:
-        try:
-            normalized = normalize_whatsapp_number(value)
-        except HTTPException:
-            continue
-        if normalized not in numbers:
-            numbers.append(normalized)
-    return numbers
-
-
-ORIGEM_PARCEIRO_NOMEADO = "nomeado"
-ORIGEM_PARCEIRO_VINCULO = "vinculo_clinica"
-
-# Chaves de destino do aviso por WhatsApp: e com elas que o seletor da tela diz
-# quem deve receber, e sob elas que o ultimo envio fica guardado no laudo.
-DESTINO_AVISO_CLINICA = "clinica"
-
-
-def _chave_destino_veterinario(partner_id: Any) -> str:
-    return f"veterinario:{int(partner_id)}"
-
-
-def _veterinarios_destinatarios_do_laudo(
-    db: Session,
-    *,
-    veterinario_nomeado: Any | None,
-    clinic_id: Any,
-) -> list[tuple[Any, str]]:
-    """Veterinarios parceiros que recebem este laudo, na ordem em que sao tratados.
-
-    Primeiro o nomeado no laudo, depois os que tem vinculo com difusao ligada na
-    clinica de origem. Deduplicado por parceiro: quem e nomeado e tambem difunde
-    entra uma vez so, pelo caminho do nomeado (RF-009).
-    """
-    destinatarios: list[tuple[Any, str]] = []
-    ja_incluidos: set[int] = set()
-
-    if veterinario_nomeado is not None:
-        destinatarios.append((veterinario_nomeado, ORIGEM_PARCEIRO_NOMEADO))
-        ja_incluidos.add(int(veterinario_nomeado.id))
-
-    resolved_clinic_id = _to_optional_int(clinic_id)
-    if resolved_clinic_id is None:
-        return destinatarios
-
-    por_vinculo = (
-        db.query(PortalPartnerProfile)
-        .join(PortalPartnerClinicLink, PortalPartnerClinicLink.partner_id == PortalPartnerProfile.id)
-        .filter(
-            PortalPartnerClinicLink.clinica_id == resolved_clinic_id,
-            PortalPartnerClinicLink.receber_todos_laudos.is_(True),
-            PortalPartnerProfile.tipo == PORTAL_PARTNER_TYPE_VETERINARIO,
-            PortalPartnerProfile.ativo.is_(True),
-        )
-        .order_by(
-            func.lower(PortalPartnerProfile.nome_exibicao).asc(),
-            PortalPartnerProfile.id.asc(),
-        )
-        .all()
-    )
-    for partner in por_vinculo:
-        if int(partner.id) in ja_incluidos:
-            continue
-        ja_incluidos.add(int(partner.id))
-        destinatarios.append((partner, ORIGEM_PARCEIRO_VINCULO))
-    return destinatarios
-
-
-def _partner_whatsapp_idempotency_key(base_key: str) -> str:
-    """Chave derivada para o parceiro.
-
-    O aviso vai para dois numeros com conteudo diferente, e o servico do
-    WhatsApp recusa a mesma chave com conteudo diferente. A chave da clinica
-    continua sendo a recebida do cliente; a do parceiro deriva dela, dentro do
-    limite de 128 caracteres que o servico aceita.
-    """
-    return f"{str(base_key)[:124]}-vet"
-
-
-def _erro_aviso_whatsapp(exc: WhatsAppTemplateDeliveryError) -> str:
-    if isinstance(exc, WhatsAppTemplateDeliveryUncertain):
-        return (
-            "Não foi possível confirmar o envio pelo WhatsApp. "
-            "Confira a conversa antes de reenviar: a mensagem pode ter chegado."
-        )
-    return str(exc)
-
-
-def _link_fallback_idempotency_key(base_key: str) -> str:
-    """Chave da degradacao para o modelo sem link.
-
-    O servico do WhatsApp recusa a mesma chave com conteudo diferente (409), e a
-    tentativa com link ja pode ter gravado a chave original. A degradacao precisa
-    entao de chave propria.
-    """
-    return f"{str(base_key)[:121]}-nolink"
-
-
-def _partner_whatsapp_idempotency_key_por_vinculo(base_key: str, partner_id: int) -> str:
-    """Chave dos veterinarios que entram por vinculo de clinica.
-
-    O nomeado mantem `<base>-vet`, a chave ja em producao desde #151. Os demais
-    derivam com o proprio id para nao colidir entre si nem com a do nomeado,
-    dentro do limite de 128 caracteres.
-    """
-    sufixo = f"-vet{int(partner_id)}"
-    return f"{str(base_key)[: 128 - len(sufixo)]}{sufixo}"
-
-
-def _iso_ou_nulo(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
-
-
-def _resumo_destino_aviso_whatsapp(
-    *,
-    destination: str | None,
-    result: dict[str, Any] | None,
-    erro: str | None,
-    motivo: str | None,
-) -> dict[str, Any]:
-    if destination is None:
-        return {"status": "ignorado", "motivo": motivo}
-    if erro is not None:
-        return {"status": "falhou", "destination_suffix": destination[-4:], "erro": erro}
-    return {
-        "status": "enviado",
-        "destination_suffix": destination[-4:],
-        "message_id": (result or {}).get("message_id"),
-        "idempotent": bool((result or {}).get("idempotent")),
-    }
-
-
-def _mensagem_aviso_whatsapp(
-    *,
-    clinica_enviada: bool,
-    parceiro_enviado: bool,
-    parceiro_erro: str | None,
-) -> str:
-    if clinica_enviada and parceiro_enviado:
-        destinos = "para a clinica e para o veterinario parceiro"
-    elif parceiro_enviado:
-        destinos = "para o veterinario parceiro"
-    else:
-        destinos = "para a clinica"
-    mensagem = f"Aviso enviado {destinos} pelo WhatsApp oficial da Fort Cordis."
-    if parceiro_erro:
-        mensagem = f"{mensagem} O envio para o veterinario parceiro falhou: {parceiro_erro}"
-    return mensagem
 
 
 def _sincronizar_exame_liberado_para_portal(
@@ -436,65 +264,6 @@ def _sincronizar_exame_liberado_para_portal(
     return exame
 
 
-def _resolver_atendimento_id_para_anexo_portal(
-    db: Session,
-    laudo: Laudo,
-    exame: Exame,
-) -> int:
-    if exame.atendimento_id:
-        return int(exame.atendimento_id)
-
-    if laudo.agendamento_id:
-        atendimento = (
-            db.query(AtendimentoClinico)
-            .filter(
-                AtendimentoClinico.agendamento_id == laudo.agendamento_id,
-                AtendimentoClinico.paciente_id == laudo.paciente_id,
-            )
-            .order_by(AtendimentoClinico.id.desc())
-            .first()
-        )
-        if atendimento:
-            exame.atendimento_id = atendimento.id
-            return int(atendimento.id)
-
-    return 0
-
-
-def _buscar_anexo_portal_laudo_existente(
-    db: Session,
-    *,
-    exame_id: int,
-    dedupe_key: str,
-) -> AnexoAtendimento | None:
-    return (
-        db.query(AnexoAtendimento)
-        .filter(
-            AnexoAtendimento.exame_id == exame_id,
-            AnexoAtendimento.origem == PORTAL_LAUDO_ATTACHMENT_ORIGIN,
-            AnexoAtendimento.dedupe_key == dedupe_key,
-        )
-        .order_by(AnexoAtendimento.id.desc())
-        .first()
-    )
-
-
-def _buscar_anexo_portal_laudo_atual(
-    db: Session,
-    *,
-    exame_id: int,
-) -> AnexoAtendimento | None:
-    return (
-        db.query(AnexoAtendimento)
-        .filter(
-            AnexoAtendimento.exame_id == exame_id,
-            AnexoAtendimento.origem == PORTAL_LAUDO_ATTACHMENT_ORIGIN,
-        )
-        .order_by(AnexoAtendimento.id.desc())
-        .first()
-    )
-
-
 def _buscar_anexo_pdf_externo_laudo(
     db: Session,
     laudo: Laudo,
@@ -514,58 +283,6 @@ def _buscar_anexo_pdf_externo_laudo(
         return None
     if require_existing_file and (not anexo.caminho_arquivo or not os.path.exists(anexo.caminho_arquivo)):
         return None
-    return anexo
-
-
-def _resolver_atendimento_id_para_anexo_laudo(
-    db: Session,
-    *,
-    laudo: Laudo,
-    anexo: AnexoAtendimento | None = None,
-    exame: Exame | None = None,
-) -> int:
-    if anexo and anexo.atendimento_id is not None:
-        return int(anexo.atendimento_id)
-
-    if exame and exame.atendimento_id is not None:
-        return int(exame.atendimento_id)
-
-    if laudo.agendamento_id and laudo.paciente_id:
-        atendimento = (
-            db.query(AtendimentoClinico)
-            .filter(
-                AtendimentoClinico.agendamento_id == laudo.agendamento_id,
-                AtendimentoClinico.paciente_id == laudo.paciente_id,
-            )
-            .order_by(AtendimentoClinico.id.desc())
-            .first()
-        )
-        if atendimento:
-            return int(atendimento.id)
-
-    return 0
-
-
-def _vincular_pdf_externo_ao_portal(
-    db: Session,
-    *,
-    laudo: Laudo,
-    exame: Exame,
-    anexo: AnexoAtendimento,
-) -> AnexoAtendimento:
-    if not exame.id:
-        db.flush()
-
-    atendimento_id = _resolver_atendimento_id_para_anexo_portal(db, laudo, exame)
-    anexo.atendimento_id = atendimento_id
-    anexo.exame_id = exame.id
-    anexo.tipo = "documento"
-    anexo.descricao = ELETROCARDIOGRAMA_UPLOAD_ATTACHMENT_DESCRIPTION
-    anexo.mime_type = anexo.mime_type or "application/pdf"
-    anexo.origem = PORTAL_LAUDO_ATTACHMENT_ORIGIN
-    if anexo.arquivo_hash:
-        anexo.dedupe_key = build_upload_dedupe_key(exame.id, anexo.arquivo_hash)
-    anexo.url = f"/api/v1/portal/anexos/{anexo.id}/arquivo"
     return anexo
 
 
@@ -681,1051 +398,6 @@ def _sincronizar_publicacao_laudo_no_portal(
         current_user=current_user,
     )
     return exame, anexo, old_path, new_path
-
-
-def _parse_filtro_data(value: Optional[str]) -> Optional[date]:
-    if value is None:
-        return None
-
-    texto = str(value).strip()
-    if not texto:
-        return None
-
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
-        try:
-            return datetime.strptime(texto, fmt).date()
-        except ValueError:
-            continue
-
-    return None
-
-
-def _extrair_clinic_id(clinica: Any) -> Optional[int]:
-    if isinstance(clinica, dict):
-        clinic_id = clinica.get("id")
-        try:
-            return int(clinic_id) if clinic_id not in (None, "") else None
-        except (TypeError, ValueError):
-            return None
-    if isinstance(clinica, (int, str)):
-        try:
-            return int(clinica)
-        except (TypeError, ValueError):
-            return None
-    return None
-
-
-def _normalizar_pressao_arterial(raw: Any) -> Optional[Dict[str, Any]]:
-    if not isinstance(raw, dict):
-        return None
-
-    pas_1 = _to_int_or_none(raw.get("pas_1"))
-    pas_2 = _to_int_or_none(raw.get("pas_2"))
-    pas_3 = _to_int_or_none(raw.get("pas_3"))
-
-    medidas_validas = [v for v in (pas_1, pas_2, pas_3) if isinstance(v, int) and v > 0]
-    pas_media = _to_int_or_none(raw.get("pas_media"))
-    if pas_media is not None and pas_media <= 0:
-        pas_media = None
-    if pas_media is None and medidas_validas:
-        pas_media = int(round(sum(medidas_validas) / len(medidas_validas)))
-
-    manguito = (raw.get("manguito") or "").strip()
-    membro = (raw.get("membro") or "").strip()
-    decubito = (raw.get("decubito") or "").strip()
-    obs_extra = (raw.get("obs_extra") or "").strip()
-    metodo = (raw.get("metodo") or "Doppler").strip() or "Doppler"
-
-    # Evita anexar pressão em laudos eco quando apenas campos padrão foram enviados.
-    # Para considerar pressão válida, é obrigatório ter ao menos uma PAS/média > 0.
-    if not (medidas_validas or pas_media):
-        return None
-
-    return {
-        "pas_1": pas_1,
-        "pas_2": pas_2,
-        "pas_3": pas_3,
-        "pas_media": pas_media,
-        "metodo": metodo,
-        "manguito": manguito,
-        "membro": membro,
-        "decubito": decubito,
-        "obs_extra": obs_extra,
-    }
-
-
-def _normalizar_sexo_paciente(sexo: Any) -> str:
-    return normalizar_sexo_paciente(sexo)
-
-
-def _normalizar_ecocardiograma_cabecalho(raw: Any) -> Optional[Dict[str, Any]]:
-    if not isinstance(raw, dict):
-        return None
-
-    ritmo = str(raw.get("ritmo") or "").strip()
-    estado = str(raw.get("estado") or "").strip()
-    fc = str(raw.get("fc") or "").strip()
-    versao = _to_int_or_none(raw.get("versao")) or 1
-
-    if not ritmo and not estado and not fc:
-        return None
-
-    return {
-        "versao": versao,
-        "ritmo": ritmo,
-        "estado": estado,
-        "fc": fc,
-    }
-
-
-def _carregar_anexos_dict(anexos_raw: Any) -> Dict[str, Any]:
-    anexos_data: Dict[str, Any] = {}
-    if isinstance(anexos_raw, dict):
-        anexos_data = dict(anexos_raw)
-    elif isinstance(anexos_raw, str) and anexos_raw.strip():
-        try:
-            parsed = json.loads(anexos_raw)
-            if isinstance(parsed, dict):
-                anexos_data = parsed
-        except json.JSONDecodeError:
-            anexos_data = {}
-    return anexos_data
-
-
-def _serializar_pdf_externo_laudo(
-    anexos_raw: Any,
-    payload: Dict[str, Any],
-) -> str:
-    anexos_data = _carregar_anexos_dict(anexos_raw)
-    anexos_data[ELETROCARDIOGRAMA_EXTERNAL_PDF_KEY] = payload
-    return json.dumps(anexos_data, ensure_ascii=False)
-
-
-def _extrair_pdf_externo_laudo(anexos_raw: Any) -> Optional[Dict[str, Any]]:
-    anexos_data = _carregar_anexos_dict(anexos_raw)
-    pdf_data = anexos_data.get(ELETROCARDIOGRAMA_EXTERNAL_PDF_KEY)
-    return pdf_data if isinstance(pdf_data, dict) else None
-
-
-def _to_optional_int(value: Any) -> Optional[int]:
-    if value in (None, ""):
-        return None
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if parsed > 0 else None
-
-
-ORIGEM_ATENDIMENTO_DOMICILIAR = "domiciliar"
-ORIGEM_ATENDIMENTO_CLINICA = "clinica_parceira"
-
-
-def _normalizar_origem_laudo(value: Any) -> Optional[str]:
-    if value is None or not isinstance(value, str):
-        return None
-    raw = value.strip().lower()
-    if not raw:
-        return None
-    aliases = {
-        "clinica": ORIGEM_ATENDIMENTO_CLINICA,
-        "clinica_parceira": ORIGEM_ATENDIMENTO_CLINICA,
-        "parceira": ORIGEM_ATENDIMENTO_CLINICA,
-        "domiciliar": ORIGEM_ATENDIMENTO_DOMICILIAR,
-    }
-    origem = aliases.get(raw)
-    if origem is None:
-        raise HTTPException(
-            status_code=422,
-            detail="Origem de atendimento invalida. Use clinica_parceira ou domiciliar.",
-        )
-    return origem
-
-
-def _origem_agendamento(agendamento: Any) -> Optional[str]:
-    if agendamento is None:
-        return None
-    raw = str(getattr(agendamento, "origem_atendimento", None) or "").strip().lower()
-    if raw == ORIGEM_ATENDIMENTO_DOMICILIAR:
-        return ORIGEM_ATENDIMENTO_DOMICILIAR
-    if raw:
-        return ORIGEM_ATENDIMENTO_CLINICA
-    return None
-
-
-def _resolver_origem_laudo(*, origem_informada: Any = None, agendamento: Any = None) -> Optional[str]:
-    origem_form = _normalizar_origem_laudo(origem_informada)
-    origem_agenda = _origem_agendamento(agendamento)
-    if origem_form == ORIGEM_ATENDIMENTO_DOMICILIAR or origem_agenda == ORIGEM_ATENDIMENTO_DOMICILIAR:
-        return ORIGEM_ATENDIMENTO_DOMICILIAR
-    return origem_form or origem_agenda
-
-
-def _laudo_e_domiciliar(laudo: Any, agendamento: Any = None) -> bool:
-    if str(getattr(laudo, "origem_atendimento", None) or "").strip().lower() == ORIGEM_ATENDIMENTO_DOMICILIAR:
-        return True
-    return _origem_agendamento(agendamento) == ORIGEM_ATENDIMENTO_DOMICILIAR
-
-
-def _carregar_agendamento_laudo(db: Session, laudo: Any):
-    agendamento_id = _to_optional_int(getattr(laudo, "agendamento_id", None))
-    if agendamento_id is None:
-        return None
-    from app.models.agendamento import Agendamento
-    return db.query(Agendamento).filter(Agendamento.id == agendamento_id).first()
-
-
-def _carregar_agendamento_por_id(db: Session, agendamento_id: Any):
-    resolved = _to_optional_int(agendamento_id)
-    if resolved is None:
-        return None
-    from app.models.agendamento import Agendamento
-    return db.query(Agendamento).filter(Agendamento.id == resolved).first()
-
-
-def _load_veterinario_parceiro_or_422(
-    db: Session,
-    partner_id: Any,
-) -> tuple[Optional[int], Optional[PortalPartnerProfile]]:
-    resolved_partner_id = _to_optional_int(partner_id)
-    if resolved_partner_id is None:
-        return None, None
-
-    partner = db.query(PortalPartnerProfile).filter(PortalPartnerProfile.id == resolved_partner_id).first()
-    if partner is None or not bool(partner.ativo) or partner.tipo != PORTAL_PARTNER_TYPE_VETERINARIO:
-        raise HTTPException(
-            status_code=422,
-            detail="Selecione um veterinario parceiro ativo para vincular o encaminhamento.",
-        )
-    return resolved_partner_id, partner
-
-
-def _portal_veterinario_liberado(
-    db: Session,
-    *,
-    laudo_id: int,
-    veterinario_parceiro_id: Any,
-    exame_id_by_laudo_id: dict[int, int] | None = None,
-) -> bool:
-    resolved_partner_id = _to_optional_int(veterinario_parceiro_id)
-    if resolved_partner_id is None:
-        return False
-
-    exame_id = None
-    if exame_id_by_laudo_id is not None:
-        exame_id = exame_id_by_laudo_id.get(int(laudo_id))
-    if exame_id is None:
-        exame = (
-            db.query(Exame)
-            .filter(Exame.laudo_id == laudo_id)
-            .order_by(Exame.id.desc())
-            .first()
-        )
-        exame_id = getattr(exame, "id", None)
-    if exame_id is None:
-        return False
-
-    target = (
-        db.query(PortalPartnerReleaseTarget.id)
-        .filter(
-            PortalPartnerReleaseTarget.partner_id == resolved_partner_id,
-            PortalPartnerReleaseTarget.exame_id == exame_id,
-            PortalPartnerReleaseTarget.revoked_at.is_(None),
-        )
-        .first()
-    )
-    return target is not None
-
-
-def _load_exam_id_by_laudo_id_map(db: Session, laudo_ids: list[int]) -> dict[int, int]:
-    unique_ids = sorted({int(item) for item in laudo_ids if item})
-    if not unique_ids:
-        return {}
-
-    exams = (
-        db.query(Exame.laudo_id, Exame.id)
-        .filter(Exame.laudo_id.in_(unique_ids))
-        .order_by(Exame.id.desc())
-        .all()
-    )
-    exam_id_by_laudo_id: dict[int, int] = {}
-    for laudo_id, exam_id in exams:
-        if laudo_id is None or exam_id is None:
-            continue
-        exam_id_by_laudo_id.setdefault(int(laudo_id), int(exam_id))
-    return exam_id_by_laudo_id
-
-
-def _difusao_by_clinic_id(
-    db: Session,
-    clinic_ids: list[Any],
-) -> dict[int, list[PortalPartnerProfile]]:
-    """Veterinarios com difusao ligada, agrupados por clinica, em uma consulta so.
-
-    Serve a listagem de laudos, que serializa muitos laudos de uma vez: sem o
-    agrupamento seria uma consulta por laudo.
-    """
-    resolved_ids = sorted({int(item) for item in clinic_ids if _to_optional_int(item) is not None})
-    if not resolved_ids:
-        return {}
-
-    rows = (
-        db.query(PortalPartnerClinicLink.clinica_id, PortalPartnerProfile)
-        .join(PortalPartnerProfile, PortalPartnerClinicLink.partner_id == PortalPartnerProfile.id)
-        .filter(
-            PortalPartnerClinicLink.clinica_id.in_(resolved_ids),
-            PortalPartnerClinicLink.receber_todos_laudos.is_(True),
-            PortalPartnerProfile.tipo == PORTAL_PARTNER_TYPE_VETERINARIO,
-            PortalPartnerProfile.ativo.is_(True),
-        )
-        .order_by(
-            func.lower(PortalPartnerProfile.nome_exibicao).asc(),
-            PortalPartnerProfile.id.asc(),
-        )
-        .all()
-    )
-    agrupado: dict[int, list[PortalPartnerProfile]] = {}
-    for clinica_id, partner in rows:
-        agrupado.setdefault(int(clinica_id), []).append(partner)
-    return agrupado
-
-
-def _partners_liberados_by_exame_id(
-    db: Session,
-    exame_ids: list[Any],
-) -> dict[int, set[int]]:
-    """Parceiros com target ativo, por exame, em uma consulta so."""
-    resolved_ids = sorted({int(item) for item in exame_ids if _to_optional_int(item) is not None})
-    if not resolved_ids:
-        return {}
-
-    rows = (
-        db.query(PortalPartnerReleaseTarget.exame_id, PortalPartnerReleaseTarget.partner_id)
-        .filter(
-            PortalPartnerReleaseTarget.exame_id.in_(resolved_ids),
-            PortalPartnerReleaseTarget.revoked_at.is_(None),
-        )
-        .all()
-    )
-    agrupado: dict[int, set[int]] = {}
-    for exame_id, partner_id in rows:
-        agrupado.setdefault(int(exame_id), set()).add(int(partner_id))
-    return agrupado
-
-
-def _load_portal_downloads_by_laudo_id(
-    db: Session,
-    exame_id_by_laudo_id: dict[int, int],
-    partner_laudo_ids: set[int],
-) -> dict[int, dict[str, Any]]:
-    if not exame_id_by_laudo_id:
-        return {}
-
-    laudo_id_by_exame_id = {
-        exame_id: laudo_id for laudo_id, exame_id in exame_id_by_laudo_id.items()
-    }
-    states: dict[int, dict[str, Any]] = {
-        laudo_id: {
-            "portal_clinica_baixado_em": None,
-            "portal_veterinario_baixado_em": None,
-        }
-        for laudo_id in exame_id_by_laudo_id
-    }
-    exams = (
-        db.query(Exame.id, Exame.visualizado_portal_em)
-        .filter(Exame.id.in_(list(laudo_id_by_exame_id)))
-        .all()
-    )
-    for exame_id, downloaded_at in exams:
-        laudo_id = laudo_id_by_exame_id.get(int(exame_id))
-        if laudo_id is not None:
-            states[laudo_id]["portal_clinica_baixado_em"] = downloaded_at
-
-    partner_exam_ids = [
-        exame_id
-        for laudo_id, exame_id in exame_id_by_laudo_id.items()
-        if laudo_id in partner_laudo_ids
-    ]
-    if not partner_exam_ids:
-        return states
-
-    partner_targets = (
-        db.query(
-            PortalPartnerReleaseTarget.exame_id,
-            PortalPartnerReleaseTarget.downloaded_at,
-        )
-        .filter(
-            PortalPartnerReleaseTarget.exame_id.in_(partner_exam_ids),
-            PortalPartnerReleaseTarget.revoked_at.is_(None),
-        )
-        .all()
-    )
-    for exame_id, downloaded_at in partner_targets:
-        laudo_id = laudo_id_by_exame_id.get(int(exame_id))
-        if laudo_id is not None and downloaded_at is not None:
-            current = states[laudo_id]["portal_veterinario_baixado_em"]
-            if current is None or downloaded_at < current:
-                states[laudo_id]["portal_veterinario_baixado_em"] = downloaded_at
-    return states
-
-
-def _serialize_portal_release_state(
-    db: Session,
-    *,
-    laudo: Laudo,
-    portal_veterinario_liberado: bool | None = None,
-    exame_id_by_laudo_id: dict[int, int] | None = None,
-    difusao_by_clinic_id: dict[int, list[PortalPartnerProfile]] | None = None,
-    liberados_by_exame_id: dict[int, set[int]] | None = None,
-    nome_parceiro_nomeado: str | None = None,
-) -> dict[str, Any]:
-    clinic_available = _to_optional_int(laudo.clinic_id) is not None
-    clinic_released = clinic_available and is_portal_released_status(laudo.status, kind="laudo")
-
-    # Quem recebe este laudo nao e so o veterinario nomeado: os vinculados a
-    # clinica com difusao ligada recebem tambem, e precisam aparecer aqui —
-    # e desta lista que a tela decide o que dizer no aviso por WhatsApp.
-    named_partner_id = _to_optional_int(laudo.veterinario_parceiro_id)
-    named_nome = nome_parceiro_nomeado
-    if named_partner_id is not None and named_nome is None:
-        # A listagem ja traz o nome pelo join; so as rotas de um laudo so consultam.
-        named_nome = (
-            db.query(PortalPartnerProfile.nome_exibicao)
-            .filter(PortalPartnerProfile.id == named_partner_id)
-            .scalar()
-        )
-
-    if difusao_by_clinic_id is None:
-        difusao_by_clinic_id = _difusao_by_clinic_id(db, [laudo.clinic_id])
-
-    destinatarios: list[tuple[int, str | None, str]] = []
-    ja_incluidos: set[int] = set()
-    if named_partner_id is not None:
-        destinatarios.append((named_partner_id, named_nome, ORIGEM_PARCEIRO_NOMEADO))
-        ja_incluidos.add(named_partner_id)
-    for partner in difusao_by_clinic_id.get(_to_optional_int(laudo.clinic_id) or -1, []):
-        if int(partner.id) in ja_incluidos:
-            continue
-        ja_incluidos.add(int(partner.id))
-        destinatarios.append((int(partner.id), partner.nome_exibicao, ORIGEM_PARCEIRO_VINCULO))
-
-    exame_id = (exame_id_by_laudo_id or {}).get(int(laudo.id)) if exame_id_by_laudo_id else None
-    if exame_id is None and destinatarios:
-        exame = (
-            db.query(Exame)
-            .filter(Exame.laudo_id == laudo.id)
-            .order_by(Exame.id.desc())
-            .first()
-        )
-        exame_id = getattr(exame, "id", None)
-
-    if liberados_by_exame_id is None:
-        liberados_by_exame_id = _partners_liberados_by_exame_id(db, [exame_id] if exame_id else [])
-    liberados = liberados_by_exame_id.get(int(exame_id), set()) if exame_id else set()
-
-    destinos_veterinarios = [
-        {
-            "partner_id": partner_id,
-            "nome": str(nome or "").strip() or None,
-            "origem": origem,
-            "liberado": partner_id in liberados,
-        }
-        for partner_id, nome, origem in destinatarios
-    ]
-
-    vet_available = bool(destinos_veterinarios)
-    if portal_veterinario_liberado is None:
-        portal_veterinario_liberado = any(item["liberado"] for item in destinos_veterinarios)
-
-    pending_destinations: list[str] = []
-    if clinic_available and not clinic_released:
-        pending_destinations.append("clinica")
-    if vet_available and not all(item["liberado"] for item in destinos_veterinarios):
-        pending_destinations.append("veterinario_parceiro")
-    return {
-        "portal_clinica_disponivel": clinic_available,
-        "portal_clinica_liberado": clinic_released,
-        "portal_download_suspenso": laudo.portal_download_suspenso,
-        "portal_veterinario_disponivel": vet_available,
-        "portal_veterinario_liberado": bool(portal_veterinario_liberado),
-        "portal_veterinarios_destinos": destinos_veterinarios,
-        "portal_destinos_pendentes": pending_destinations,
-        "portal_pode_liberar": bool(pending_destinations),
-    }
-
-
-def _upsert_portal_partner_release_target(
-    db: Session,
-    *,
-    partner_id: int,
-    exame_id: int,
-    laudo_id: int,
-    created_by_user_id: int | None,
-    released_at: datetime,
-    contexto: dict[str, Any],
-) -> tuple[PortalPartnerReleaseTarget, bool]:
-    target = (
-        db.query(PortalPartnerReleaseTarget)
-        .filter(
-            PortalPartnerReleaseTarget.partner_id == partner_id,
-            PortalPartnerReleaseTarget.exame_id == exame_id,
-        )
-        .first()
-    )
-    contexto_json = json.dumps(contexto or {}, ensure_ascii=False, default=str)
-    if target is None:
-        target = PortalPartnerReleaseTarget(
-            partner_id=partner_id,
-            exame_id=exame_id,
-            laudo_id=laudo_id,
-            permitir_download=True,
-            released_at=released_at,
-            created_by_user_id=created_by_user_id,
-            contexto_json=contexto_json,
-        )
-        db.add(target)
-        db.flush()
-        return target, True
-
-    was_inactive = target.revoked_at is not None
-    target.laudo_id = laudo_id
-    target.permitir_download = True
-    target.contexto_json = contexto_json
-    if target.created_by_user_id is None:
-        target.created_by_user_id = created_by_user_id
-    if was_inactive:
-        target.revoked_at = None
-        target.released_at = released_at
-        target.downloaded_at = None
-    return target, was_inactive
-
-
-def _build_portal_release_success_message(
-    *,
-    clinic_released_now: bool,
-    partner_released_now: bool,
-    clinic_notification_destination: str | None,
-    partner_notification_destination: str | None,
-) -> str:
-    if clinic_released_now and partner_released_now:
-        if clinic_notification_destination and partner_notification_destination:
-            return (
-                "Laudo liberado no portal da clinica parceira e do veterinario parceiro. "
-                f"Emails enviados para {clinic_notification_destination} e {partner_notification_destination}."
-            )
-        return "Laudo liberado no portal da clinica parceira e do veterinario parceiro."
-    if clinic_released_now:
-        if clinic_notification_destination:
-            return f"Laudo liberado no portal da clinica parceira. Email enviado para {clinic_notification_destination}."
-        return "Laudo liberado no portal da clinica parceira."
-    if partner_released_now:
-        if partner_notification_destination:
-            return f"Laudo liberado no portal do veterinario parceiro. Email enviado para {partner_notification_destination}."
-        return "Laudo liberado no portal do veterinario parceiro."
-    return "Portal atualizado para os destinatarios ja vinculados."
-
-
-def _normalizar_ultrassonografia_abdominal(raw: Any) -> Optional[Dict[str, Any]]:
-    if not isinstance(raw, dict):
-        return None
-
-    qualitativa_raw = raw.get("qualitativa")
-    if not isinstance(qualitativa_raw, dict):
-        qualitativa_raw = raw
-
-    qualitativa: Dict[str, str] = {}
-    for key, _label in ULTRASSOM_ORGAOS_ABDOMINAIS:
-        texto = str(qualitativa_raw.get(key) or "").strip()
-        if texto:
-            qualitativa[key] = texto
-
-    observacoes_gerais = str(raw.get("observacoes_gerais") or raw.get("observacoes") or "").strip()
-    sexo_paciente = _normalizar_sexo_paciente(raw.get("sexo_paciente") or raw.get("sexo"))
-
-    if not qualitativa and not observacoes_gerais and not sexo_paciente:
-        return None
-
-    return {
-        "versao": 1,
-        "sexo_paciente": sexo_paciente,
-        "qualitativa": qualitativa,
-        "observacoes_gerais": observacoes_gerais,
-    }
-
-
-def _montar_descricao_ultrassonografia_abdominal(data: Optional[Dict[str, Any]]) -> str:
-    if not data:
-        return ""
-
-    qualitativa = data.get("qualitativa") or {}
-    observacoes_gerais = str(data.get("observacoes_gerais") or "").strip()
-
-    linhas = ["## Ultrassonografia Abdominal"]
-    for key, label in ULTRASSOM_ORGAOS_ABDOMINAIS:
-        texto = str(qualitativa.get(key) or "").strip()
-        if texto:
-            linhas.append(f"- {label}: {texto}")
-
-    if observacoes_gerais:
-        linhas.extend(["", "## Observacoes Gerais", observacoes_gerais])
-
-    return "\n".join(linhas).strip()
-
-
-def _listar_campos_qualitativa_ecocardiograma() -> List[str]:
-    return ["valvas", "camaras", "funcao", "pericardio", "vasos", "ad_vd"]
-
-
-def _montar_descricao_ecocardiograma(
-    medidas: Optional[Dict[str, Any]],
-    qualitativa: Optional[Dict[str, Any]],
-) -> str:
-    medidas = medidas or {}
-    qualitativa = qualitativa or {}
-
-    descricao_parts = ["## Medidas Ecocardiograficas\n"]
-    for key, value in medidas.items():
-        if key in HP_MEASUREMENT_KEYS:
-            descricao_parts.append(f"- {key}: {encode_pulmonary_measurement(value)}")
-            continue
-        if value or key in ECHO_DIASTOLIC_CANONICAL_KEYS:
-            # Keep explicit clears alongside historical aliases when creating a
-            # report; None denotes a blank, never a fabricated numeric value.
-            descricao_parts.append(f"- {key}: {'' if value is None else value}")
-
-    descricao_parts.append("\n## Avaliacao Qualitativa\n")
-    for key, value in qualitativa.items():
-        texto_original = str(value or "")
-        texto = texto_original.strip()
-        if texto:
-            if "\n" in texto:
-                descricao_parts.append(f"- {key}:")
-                descricao_parts.extend(texto_original.strip("\n").splitlines())
-            else:
-                descricao_parts.append(f"- {key}: {texto}")
-
-    return "\n".join(descricao_parts)
-
-
-def _get_ecocardiograma_estruturado_aspectos() -> List[Dict[str, str]]:
-    from app.services.frases_ecocardiograma_estruturado_teste_service import DEFAULT_ASPECTS
-
-    return [
-        {
-            "key": str(item.get("key") or "").strip(),
-            "label": str(item.get("label") or "").strip(),
-            "legacy_field": str(item.get("legacy_field") or "").strip(),
-        }
-        for item in DEFAULT_ASPECTS
-        if str(item.get("key") or "").strip()
-    ]
-
-
-def _normalizar_ecocardiograma_estruturado(raw: Any) -> Optional[Dict[str, Any]]:
-    if not isinstance(raw, dict):
-        return None
-
-    aspectos = _get_ecocardiograma_estruturado_aspectos()
-    aspectos_map = {item["key"]: item for item in aspectos}
-    textos_raw = raw.get("textos")
-    if not isinstance(textos_raw, dict):
-        textos_raw = {}
-    preset_textos_raw = raw.get("preset_textos")
-    if not isinstance(preset_textos_raw, dict):
-        preset_textos_raw = {}
-
-    textos: Dict[str, str] = {}
-    preset_textos: Dict[str, str] = {}
-    for aspecto_key in aspectos_map:
-        texto = str(textos_raw.get(aspecto_key) or "").strip()
-        if texto:
-            textos[aspecto_key] = texto
-        preset_texto = str(preset_textos_raw.get(aspecto_key) or "").strip()
-        if preset_texto:
-            preset_textos[aspecto_key] = preset_texto
-
-    preset_id = _to_int_or_none(raw.get("preset_id"))
-    preset_label = str(raw.get("preset_label") or "").strip()
-    usar_no_laudo = bool(raw.get("usar_no_laudo"))
-    modo = str(raw.get("modo") or "teste").strip() or "teste"
-    versao = _to_int_or_none(raw.get("versao")) or 1
-    updated_at = str(raw.get("updated_at") or "").strip() or datetime.now().isoformat()
-
-    if not textos and preset_id is None and not preset_label:
-        return None
-
-    return {
-        "versao": versao,
-        "modo": modo,
-        "usar_no_laudo": usar_no_laudo,
-        "preset_id": preset_id,
-        "preset_label": preset_label,
-        "preset_textos": preset_textos,
-        "updated_at": updated_at,
-        "textos": textos,
-    }
-
-
-def _montar_bloco_legado_ecocardiograma_estruturado(
-    itens: List[Dict[str, str]],
-) -> str:
-    if not itens:
-        return ""
-    if len(itens) == 1:
-        return itens[0]["texto"]
-    linhas: List[str] = []
-    for item in itens:
-        texto = str(item["texto"] or "").strip().replace("\n", "\n    ")
-        linhas.append(f'  - {item["label"]}: {texto}')
-    return "\n".join(linhas)
-
-
-def _derivar_legado_de_ecocardiograma_estruturado(
-    data: Optional[Dict[str, Any]],
-) -> Dict[str, Any]:
-    qualitativa = {campo: "" for campo in _listar_campos_qualitativa_ecocardiograma()}
-    conclusao = ""
-
-    if not data:
-        return {"qualitativa": qualitativa, "conclusao": conclusao}
-
-    textos = data.get("textos") or {}
-    if not isinstance(textos, dict):
-        textos = {}
-
-    agrupados: Dict[str, List[Dict[str, str]]] = {}
-    for aspecto in _get_ecocardiograma_estruturado_aspectos():
-        legacy_field = aspecto["legacy_field"]
-        if legacy_field == "conclusao":
-            conclusao = str(textos.get(aspecto["key"]) or "").strip()
-            continue
-
-        if legacy_field not in qualitativa:
-            continue
-
-        texto = str(textos.get(aspecto["key"]) or "").strip()
-        if not texto:
-            continue
-
-        agrupados.setdefault(legacy_field, []).append(
-            {"label": aspecto["label"], "texto": texto}
-        )
-
-    for legacy_field in qualitativa:
-        qualitativa[legacy_field] = _montar_bloco_legado_ecocardiograma_estruturado(
-            agrupados.get(legacy_field, [])
-        )
-
-    return {"qualitativa": qualitativa, "conclusao": conclusao}
-
-
-def _serializar_anexos(
-    anexos_raw: Any,
-    pressao_arterial: Any = _ANEXOS_UNSET,
-    ultrassonografia_abdominal: Any = _ANEXOS_UNSET,
-    ecocardiograma_cabecalho: Any = _ANEXOS_UNSET,
-    ecocardiograma_estruturado: Any = _ANEXOS_UNSET,
-) -> Optional[str]:
-    anexos_data = _carregar_anexos_dict(anexos_raw)
-
-    if pressao_arterial is not _ANEXOS_UNSET:
-        if pressao_arterial:
-            anexos_data["pressao_arterial"] = pressao_arterial
-        else:
-            anexos_data.pop("pressao_arterial", None)
-
-    if ultrassonografia_abdominal is not _ANEXOS_UNSET:
-        if ultrassonografia_abdominal:
-            anexos_data["ultrassonografia_abdominal"] = ultrassonografia_abdominal
-        else:
-            anexos_data.pop("ultrassonografia_abdominal", None)
-
-    if ecocardiograma_cabecalho is not _ANEXOS_UNSET:
-        if ecocardiograma_cabecalho:
-            anexos_data["ecocardiograma_cabecalho"] = ecocardiograma_cabecalho
-        else:
-            anexos_data.pop("ecocardiograma_cabecalho", None)
-
-    if ecocardiograma_estruturado is not _ANEXOS_UNSET:
-        if ecocardiograma_estruturado:
-            anexos_data["ecocardiograma_estruturado"] = ecocardiograma_estruturado
-        else:
-            anexos_data.pop("ecocardiograma_estruturado", None)
-
-    if not anexos_data:
-        return None
-    return json.dumps(anexos_data, ensure_ascii=False)
-
-
-def _extrair_pressao_arterial_de_anexos(anexos_raw: Any) -> Optional[Dict[str, Any]]:
-    if not anexos_raw:
-        return None
-    if isinstance(anexos_raw, dict):
-        return _normalizar_pressao_arterial(anexos_raw.get("pressao_arterial"))
-    if isinstance(anexos_raw, str):
-        try:
-            parsed = json.loads(anexos_raw)
-            if isinstance(parsed, dict):
-                return _normalizar_pressao_arterial(parsed.get("pressao_arterial"))
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
-def _extrair_ultrassonografia_abdominal_de_anexos(anexos_raw: Any) -> Optional[Dict[str, Any]]:
-    if not anexos_raw:
-        return None
-    if isinstance(anexos_raw, dict):
-        return _normalizar_ultrassonografia_abdominal(anexos_raw.get("ultrassonografia_abdominal"))
-    if isinstance(anexos_raw, str):
-        try:
-            parsed = json.loads(anexos_raw)
-            if isinstance(parsed, dict):
-                return _normalizar_ultrassonografia_abdominal(parsed.get("ultrassonografia_abdominal"))
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
-def _extrair_ecocardiograma_cabecalho_de_anexos(anexos_raw: Any) -> Optional[Dict[str, Any]]:
-    if not anexos_raw:
-        return None
-    if isinstance(anexos_raw, dict):
-        return _normalizar_ecocardiograma_cabecalho(anexos_raw.get("ecocardiograma_cabecalho"))
-    if isinstance(anexos_raw, str):
-        try:
-            parsed = json.loads(anexos_raw)
-            if isinstance(parsed, dict):
-                return _normalizar_ecocardiograma_cabecalho(parsed.get("ecocardiograma_cabecalho"))
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
-def _extrair_ecocardiograma_estruturado_de_anexos(anexos_raw: Any) -> Optional[Dict[str, Any]]:
-    if not anexos_raw:
-        return None
-    if isinstance(anexos_raw, dict):
-        return _normalizar_ecocardiograma_estruturado(anexos_raw.get("ecocardiograma_estruturado"))
-    if isinstance(anexos_raw, str):
-        try:
-            parsed = json.loads(anexos_raw)
-            if isinstance(parsed, dict):
-                return _normalizar_ecocardiograma_estruturado(parsed.get("ecocardiograma_estruturado"))
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
-def _extrair_ultrassonografia_abdominal_do_descricao(descricao_raw: Any) -> Optional[Dict[str, Any]]:
-    descricao = str(descricao_raw or "").strip()
-    if not descricao:
-        return None
-
-    qualitativa: Dict[str, str] = {}
-    for key, label in ULTRASSOM_ORGAOS_ABDOMINAIS:
-        pattern = rf"-\s*{re.escape(label)}:\s*(.+?)(?=\n-|\n##|\Z)"
-        match = re.search(pattern, descricao, re.DOTALL | re.IGNORECASE)
-        if match:
-            qualitativa[key] = match.group(1).strip()
-
-    observacoes_gerais = ""
-    observacoes_match = re.search(r"## Observacoes Gerais\s*(.+)$", descricao, re.DOTALL | re.IGNORECASE)
-    if observacoes_match:
-        observacoes_gerais = observacoes_match.group(1).strip()
-
-    if not qualitativa and not observacoes_gerais:
-        return None
-
-    return {
-        "versao": 1,
-        "sexo_paciente": "",
-        "qualitativa": qualitativa,
-        "observacoes_gerais": observacoes_gerais,
-    }
-
-
-def _classificar_pressao_media(pas_media: Optional[int]) -> str:
-    if pas_media is None or pas_media <= 0:
-        return "Sem classificação (média indisponível)"
-    if pas_media <= 140:
-        return "Normal (110 a 140 mmHg)"
-    if pas_media <= 159:
-        return "Levemente elevada (141 a 159 mmHg)"
-    if pas_media <= 179:
-        return "Moderadamente elevada (160 a 179 mmHg)"
-    return "Severamente elevada (>=180 mmHg)"
-
-
-def _resolver_ou_criar_paciente(paciente: Dict[str, Any], db: Session) -> int:
-    from app.models.paciente import Paciente
-    from app.models.tutor import Tutor
-
-    from app.services.tutor_identidade_service import exigir_tutor_utilizavel
-
-    try:
-        raw_tutor_id = paciente.get("tutor_id")
-        tutor_id = int(raw_tutor_id) if raw_tutor_id not in (None, "") else None
-    except (TypeError, ValueError):
-        raise HTTPException(422, "ID do tutor invalido.")
-    if tutor_id is not None and tutor_id <= 0:
-        raise HTTPException(422, "ID do tutor invalido.")
-    paciente_existente_por_id = None
-    if paciente.get("id") not in (None, ""):
-        try:
-            paciente_existente_por_id = db.get(Paciente, int(paciente["id"]))
-        except (TypeError, ValueError):
-            raise HTTPException(422, "ID do paciente invalido.")
-        if not paciente_existente_por_id:
-            raise HTTPException(404, "Paciente informado nao encontrado.")
-        if tutor_id and tutor_id != paciente_existente_por_id.tutor_id:
-            raise HTTPException(409, "Tutor diferente do paciente selecionado. Corrija o vinculo no cadastro do paciente.")
-        tutor_id = paciente_existente_por_id.tutor_id
-
-    if tutor_id:
-        tutor_id = exigir_tutor_utilizavel(db, tutor_id).id
-    elif (paciente.get("tutor") or "").strip():
-        # Um nome digitado nao e uma selecao de identidade, mesmo se unico.
-        tutor = Tutor(
-            nome=paciente["tutor"].strip(),
-            nome_key=_gerar_nome_key(paciente["tutor"]),
-            telefone=paciente.get("telefone", ""),
-            identificacao_pendente=True,
-            origem_cadastro="Cadastro pelo laudo",
-            ativo=1,
-            created_at=_legacy_now_dt(),
-        )
-        db.add(tutor)
-        db.flush()
-        tutor_id = tutor.id
-
-    def _atualizar_paciente_existente_sem_limpar_campos(db_paciente: Any) -> None:
-        houve_alteracao = False
-
-        nome_payload = (paciente.get("nome") or "").strip()
-        if nome_payload and nome_payload != (db_paciente.nome or ""):
-            db_paciente.nome = nome_payload
-            db_paciente.nome_key = _gerar_nome_key(nome_payload)
-            houve_alteracao = True
-
-        especie_payload = (paciente.get("especie") or "").strip()
-        if especie_payload and especie_payload != (db_paciente.especie or ""):
-            db_paciente.especie = especie_payload
-            houve_alteracao = True
-
-        raca_payload = (paciente.get("raca") or "").strip()
-        if raca_payload and raca_payload != (db_paciente.raca or ""):
-            db_paciente.raca = raca_payload
-            houve_alteracao = True
-
-        sexo_payload = normalizar_sexo_paciente(paciente.get("sexo"))
-        if sexo_payload and sexo_payload != (db_paciente.sexo or ""):
-            db_paciente.sexo = sexo_payload
-            houve_alteracao = True
-
-        peso_payload = _to_float_or_none(paciente.get("peso"))
-        if peso_payload is not None:
-            peso_atual = _to_float_or_none(db_paciente.peso_kg)
-            if peso_atual is None or abs(peso_atual - peso_payload) > 0.000001:
-                db_paciente.peso_kg = peso_payload
-                houve_alteracao = True
-
-        if tutor_id is not None and tutor_id != db_paciente.tutor_id:
-            db_paciente.tutor_id = tutor_id
-            houve_alteracao = True
-
-        for key, value in alteracoes_idade(db_paciente, paciente,
-                data_referencia=paciente.get("data_exame") or paciente.get("data")).items():
-            setattr(db_paciente, key, value)
-            houve_alteracao = True
-
-        if db_paciente.ativo != 1:
-            db_paciente.ativo = 1
-            houve_alteracao = True
-
-        if houve_alteracao:
-            db_paciente.updated_at = _legacy_now_dt()
-
-    paciente_id = paciente.get("id")
-    if paciente_id not in (None, ""):
-        try:
-            paciente_id = int(paciente_id)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=422, detail="ID do paciente invalido.")
-
-        paciente_existente = db.query(Paciente).filter(Paciente.id == paciente_id).first()
-        if not paciente_existente:
-            raise HTTPException(status_code=404, detail="Paciente informado nao encontrado.")
-
-        if paciente_existente.mesclado_em_id:
-            raise HTTPException(409, f"Paciente mesclado. Selecione o cadastro principal #{paciente_existente.mesclado_em_id}.")
-        _atualizar_paciente_existente_sem_limpar_campos(paciente_existente)
-        return paciente_existente.id
-
-    paciente_nome_input = (paciente.get("nome") or "").strip()
-    if not paciente_nome_input:
-        raise HTTPException(status_code=422, detail="Nome do paciente e obrigatorio para salvar o laudo.")
-
-    if tutor_id is None:
-        raise HTTPException(
-            status_code=422,
-            detail="Informe o tutor do paciente antes de salvar o laudo.",
-        )
-
-    paciente_nome = paciente_nome_input or "Paciente sem nome"
-    paciente_nome_key = _gerar_nome_key(paciente_nome)
-    paciente_especie = (paciente.get("especie") or "Canina").strip() or "Canina"
-
-    paciente_query = db.query(Paciente).filter(Paciente.nome_key == paciente_nome_key, Paciente.mesclado_em_id.is_(None))
-    if tutor_id is None:
-        paciente_query = paciente_query.filter(Paciente.tutor_id.is_(None))
-    else:
-        paciente_query = paciente_query.filter(Paciente.tutor_id == tutor_id)
-    paciente_query = paciente_query.filter(Paciente.especie.ilike(paciente_especie))
-
-    paciente_existente = paciente_query.order_by(Paciente.id.desc()).first()
-    if paciente_existente:
-        _atualizar_paciente_existente_sem_limpar_campos(paciente_existente)
-        return paciente_existente.id
-
-    novo_paciente = Paciente(
-        nome=paciente_nome,
-        nome_key=paciente_nome_key,
-        especie=paciente_especie,
-        raca=paciente.get("raca", ""),
-        sexo=normalizar_sexo_paciente(paciente.get("sexo", "")),
-        peso_kg=_to_float_or_none(paciente.get("peso")),
-        tutor_id=tutor_id,
-        observacoes=None,
-        ativo=1,
-        created_at=_legacy_now_dt(),
-    )
-    for key, value in alteracoes_idade(novo_paciente, paciente,
-            data_referencia=paciente.get("data_exame") or paciente.get("data")).items():
-        setattr(novo_paciente, key, value)
-    db.add(novo_paciente)
-    try:
-        db.commit()
-        db.refresh(novo_paciente)
-        return novo_paciente.id
-    except IntegrityError:
-        db.rollback()
-        paciente_query = db.query(Paciente).filter(Paciente.nome_key == paciente_nome_key, Paciente.mesclado_em_id.is_(None))
-        if tutor_id is None:
-            paciente_query = paciente_query.filter(Paciente.tutor_id.is_(None))
-        else:
-            paciente_query = paciente_query.filter(Paciente.tutor_id == tutor_id)
-        paciente_query = paciente_query.filter(Paciente.especie.ilike(paciente_especie))
-        paciente_existente = paciente_query.order_by(Paciente.id.desc()).first()
-        if not paciente_existente:
-            raise
-        return paciente_existente.id
-
-
-def _naive_datetime(valor):
-    if valor is None:
-        return None
-    return valor.replace(tzinfo=None) if valor.tzinfo else valor
 
 
 @router.get("/laudos/pendentes")
@@ -4018,46 +2690,6 @@ def liberar_laudo_para_portal_clinica(
     )
 
 
-def _equipe_do_exame(db: Session, laudo: Laudo, exame: Exame):
-    from app.models.agendamento import Agendamento
-
-    if exame.paciente_id != laudo.paciente_id:
-        return {}
-    agenda_id = laudo.agendamento_id
-    if exame.atendimento_id:
-        atendimento = db.get(AtendimentoClinico, exame.atendimento_id)
-        if not atendimento or atendimento.paciente_id != laudo.paciente_id:
-            return {}
-        if agenda_id and atendimento.agendamento_id != agenda_id:
-            return {}
-        if laudo.clinic_id and atendimento.clinica_id != laudo.clinic_id:
-            return {}
-        agenda_id = atendimento.agendamento_id
-    if not agenda_id:
-        return {}
-    ag = db.get(Agendamento, agenda_id)
-    if not ag or ag.paciente_id != laudo.paciente_id or ag.clinica_id != laudo.clinic_id:
-        return {}
-    papeis: dict[int, list[str]] = {}
-    for pid, papel in ((ag.cirurgiao_id, "Cirurgião"),
-                       (ag.anestesista_id, "Anestesista")):
-        if pid:
-            papeis.setdefault(pid, []).append(papel)
-    if not papeis:
-        return {}
-    parceiros = db.query(PortalPartnerProfile).filter(
-        PortalPartnerProfile.id.in_(papeis),
-        PortalPartnerProfile.tipo == PORTAL_PARTNER_TYPE_VETERINARIO,
-        PortalPartnerProfile.ativo.is_(True),
-    ).all()
-    # Uma tela aberta antes de uma revogação não pode devolver o acesso.
-    liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
-    return {
-        f"equipe:{ag.id}:{ag.equipe_versao or 0}:{exame.id}:{vet.id}:" + ("avisar" if vet.id in liberados else "liberar"): (vet, papeis[vet.id])
-        for vet in parceiros
-    }
-
-
 @router.get("/laudos/{laudo_id}/portal/equipe")
 def sugerir_equipe_laudo(laudo_id: int, db: Session = Depends(get_db),
                          current_user: User = Depends(get_current_user)):
@@ -4065,10 +2697,10 @@ def sugerir_equipe_laudo(laudo_id: int, db: Session = Depends(get_db),
     if not laudo:
         raise HTTPException(404, "Laudo não encontrado.")
     if not is_portal_released_status(laudo.status, kind="laudo"):
-        membros = []
+        return []
     exame = db.query(Exame).filter(Exame.laudo_id == laudo.id).order_by(Exame.id.desc()).first()
     if not exame:
-        membros = []
+        return []
     equipe = _equipe_do_exame(db, laudo, exame)
     liberados = _partners_liberados_by_exame_id(db, [exame.id]).get(exame.id, set())
     membros = [
@@ -4584,33 +3216,6 @@ def revogar_link_laudo_portal(
         "revogados": revogados,
         "dispositivos_revogados": dispositivos_revogados,
     }
-
-
-def _load_envios_whatsapp_tutor(db: Session, laudos: list[Laudo]) -> dict[int, dict[str, Any]]:
-    """Recupera envios antigos pela auditoria, em lote e sem reenviar o PDF."""
-    from app.models.auditoria_evento import AuditoriaEvento
-
-    envios = {
-        laudo.id: laudo.whatsapp_envios["tutor"]
-        for laudo in laudos
-        if (laudo.whatsapp_envios or {}).get("tutor", {}).get("status")
-    }
-    pendentes = [str(laudo.id) for laudo in laudos if laudo.id not in envios]
-    if pendentes:
-        registros = (
-            db.query(AuditoriaEvento.entidade_id, func.max(AuditoriaEvento.created_at))
-            .filter(
-                AuditoriaEvento.modulo == "laudos",
-                AuditoriaEvento.entidade == "laudo",
-                AuditoriaEvento.acao == "LAUDO_DOMICILIAR_PDF_WHATSAPP_ENVIADO",
-                AuditoriaEvento.entidade_id.in_(pendentes),
-            )
-            .group_by(AuditoriaEvento.entidade_id)
-            .all()
-        )
-        for laudo_id, enviado_em in registros:
-            envios[int(laudo_id)] = {"status": "enviado", "em": enviado_em.isoformat(), "erro": None}
-    return envios
 
 
 @router.post("/laudos/{laudo_id}/whatsapp-tutor")

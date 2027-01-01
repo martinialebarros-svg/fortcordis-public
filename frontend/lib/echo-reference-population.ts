@@ -1,4 +1,4 @@
-export type EchoReferencePopulationContext = { age?: unknown; weightKg?: unknown };
+export type EchoReferencePopulationContext = { age?: unknown; weightKg?: unknown; breed?: unknown };
 export type EchoReferencePopulation = {
   minAgeMonths?: number; maxAgeMonths?: number;
   minAgeExclusive?: boolean;

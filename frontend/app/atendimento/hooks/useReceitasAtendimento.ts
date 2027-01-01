@@ -24,7 +24,7 @@ export interface UseReceitasAtendimentoParams {
   selecionadoRef: MutableRefObject<number | null>;
   abrirAtendimentoRequestIdRef: MutableRefObject<number>;
   salvamentoAtendimentoEmVooRef: MutableRefObject<Promise<number | null> | null>;
-  pdfDownloadInFlightRef: MutableRefObject<"exames" | "prescricao" | null>;
+  pdfDownloadInFlightRef: MutableRefObject<"exames" | "prescricao" | "controle_especial" | null>;
   setPrescricaoEditorManualAberto: Dispatch<SetStateAction<boolean>>;
   focoItemManualRef: MutableRefObject<string | null>;
   setMedicamentoBuscaPorItem: Dispatch<SetStateAction<Record<number, string>>>;

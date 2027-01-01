@@ -1223,7 +1223,8 @@ def _supplemental_references_for_pdf(dados_pdf: Dict[str, Any]) -> Dict[str, Any
         measurements.pop("DIVEd_normalizado", None)
     if {"AE_diametro_max", "AE_diametro_min"} & ambiguous:
         measurements.pop("Fracao_encurtamento_AE", None)
-    return supplemental_references(measurements, (dados_pdf.get("paciente") or {}).get("especie"),
+    patient = dados_pdf.get("paciente") or {}
+    return supplemental_references(measurements, patient.get("especie"), breed=patient.get("raca"),
                                    **_reference_patient_context(dados_pdf))
 
 
@@ -1240,7 +1241,8 @@ def criar_secao_referencias_eco(dados_pdf: Dict[str, Any]) -> List:
         for valor in (_to_float(medidas.get("Vmax_aorta")), _to_float(medidas.get("Vmax_pulmonar")))
     )
     tem_limiar_ae_ao_canino = canine_ae_ao_clinical_limit_applies(dados_pdf)
-    consultas_diastolicas = diastolic_references(medidas, paciente.get("especie"), **_reference_patient_context(dados_pdf))
+    consultas_diastolicas = diastolic_references(medidas, paciente.get("especie"), breed=paciente.get("raca"),
+                                                **_reference_patient_context(dados_pdf))
     bibliografia_diastolica = [ref["bibliography"] for ref in consultas_diastolicas.values() if ref["bibliography"]]
     consultas_complementares = _supplemental_references_for_pdf(dados_pdf)
     bibliografia_complementar = [ref["bibliography"] for ref in consultas_complementares.values() if ref["bibliography"]]
@@ -1960,6 +1962,7 @@ def gerar_pdf_laudo_eco(
             tem_consulta_diastolica = any(
                 ref["kind"] in {"descriptive", "reference_interval"} for ref in diastolic_references(
                     dados_pdf.get("medidas") or {}, (dados_pdf.get("paciente") or {}).get("especie"),
+                    breed=(dados_pdf.get("paciente") or {}).get("raca"),
                     **_reference_patient_context(dados_pdf),
                 ).values()
             ) or any(ref["kind"] in {"descriptive", "reference_interval"}
@@ -2091,6 +2094,7 @@ def gerar_pdf_laudo_eco(
         params_diastolica = aplicar_referencia_eco(params_diastolica, referencia_eco)
         consultas_diastolicas = diastolic_references(
             dados_pdf.get("medidas") or {}, (dados_pdf.get("paciente") or {}).get("especie"),
+            breed=(dados_pdf.get("paciente") or {}).get("raca"),
             **_reference_patient_context(dados_pdf),
         )
         indices_diastolicos_a_confirmar = diastolic_indices_awaiting_confirmation(
@@ -2177,7 +2181,10 @@ def gerar_pdf_laudo_eco(
                 for nota in notas_saidas_para_pdf(medidas_pdf):
                     bloco_tabela.extend([Spacer(1, 1 * mm), Paragraph(_esc(nota), create_pdf_styles()["ReferenciaTexto"])])
             if titulo == "Diastólica":
-                for nota in diastolic_notes(medidas_pdf, (dados_pdf.get("paciente") or {}).get("especie"), **_reference_patient_context(dados_pdf)):
+                for nota in diastolic_notes(
+                    medidas_pdf, (dados_pdf.get("paciente") or {}).get("especie"), breed=(dados_pdf.get("paciente") or {}).get("raca"),
+                    **_reference_patient_context(dados_pdf),
+                ):
                     bloco_tabela.extend([Spacer(1, 1 * mm), Paragraph(_esc(nota), create_pdf_styles()["ReferenciaTexto"])])
             if titulo == "Diastólica" and consultas_diastolicas:
                 # The branded header can leave space for the table but not for

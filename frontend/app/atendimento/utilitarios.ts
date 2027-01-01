@@ -718,6 +718,15 @@ export const buildAtendimentoPayload = (form: AtendimentoForm) => {
   };
 };
 
+// O servidor aplica str.strip() no nome do medicamento. Use o mesmo conjunto
+// de espaços ao salvar e comparar a receita para reconhecer a versão gravada.
+const espacosNoNomeDoMedicamento = new RegExp("[\\p{White_Space}\\u001c-\\u001f]+", "gu");
+
+const normalizarNomeDoMedicamento = (nome: string) =>
+  nome.replace(espacosNoNomeDoMedicamento, (trecho, inicio: number) =>
+    inicio === 0 || inicio + trecho.length === nome.length ? "" : trecho
+  );
+
 export const buildPrescricaoPayload = (form: AtendimentoForm) => ({
       orientacoes_gerais: form.prescricao_orientacoes,
       retorno_dias: form.prescricao_retorno_dias ? Number(form.prescricao_retorno_dias) : null,
@@ -725,7 +734,7 @@ export const buildPrescricaoPayload = (form: AtendimentoForm) => ({
         .map((item, index) => ({
           id: item.id,
           medicamento_id: item.medicamento_id,
-          medicamento_nome: item.medicamento_nome,
+          medicamento_nome: normalizarNomeDoMedicamento(item.medicamento_nome || ""),
           apresentacao_selecionada: item.apresentacao_selecionada,
           dose: item.dose,
           frequencia: item.frequencia,

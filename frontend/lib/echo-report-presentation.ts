@@ -199,12 +199,12 @@ export function canineAeAoClinicalReference(measurements: Record<string, string>
   return "<1,60 (2D, eixo curto)";
 }
 
-export function buildEchoReportGroups(measurements: Record<string, string>, reference: ReferenciaEco | null, ambiguousKeys: Set<string> = new Set(), weightKg?: number, species = reference?.especie ?? "", age?: string | null): EchoReportGroup[] {
+export function buildEchoReportGroups(measurements: Record<string, string>, reference: ReferenciaEco | null, ambiguousKeys: Set<string> = new Set(), weightKg?: number, species = reference?.especie ?? "", age?: string | null, breed?: string | null): EchoReportGroup[] {
   measurements = normalizeDiastolicAliases(measurements);
   const currentAge = age === undefined ? reference?.patient_age : age;
   const referenceCarrier = reference || makeLowWeightReference(species, weightKg, 0, {}, age);
   const safeReference = resolveEchoReferenceForMeasurements(referenceCarrier, measurements, weightKg, age);
-  const referenceContext = { age: currentAge, weightKg: weightKg ?? reference?.patient_weight_kg };
+  const referenceContext = { age: currentAge, weightKg: weightKg ?? reference?.patient_weight_kg, breed };
   const diastolicReferences = echoDiastolicReferences(measurements, species, referenceContext);
   const supplementalReferences = echoSupplementalReferences(measurements, species, referenceContext);
   const pendingIndices = new Set<string>();

@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,6 +22,18 @@ from app.services import push_scheduler_service
 
 
 class PushSchedulerServiceTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # ``_SCHEDULER_RUN_LOCK`` e global do modulo e tambem e usada pela
+        # thread ``push-scheduler-worker``, que o startup do app sobe quando
+        # outro teste entra num ``TestClient`` (papel ``all``). Se essa thread
+        # estiver no meio de um ciclo, ou sobreviver ao ``join(timeout=5)`` do
+        # shutdown, ``run_push_scheduler_due_once`` devolve ``processed=0``
+        # sem processar nada. Cada teste usa uma trava propria para nao
+        # depender do estado deixado por outros testes.
+        lock_patcher = patch.object(push_scheduler_service, "_SCHEDULER_RUN_LOCK", threading.Lock())
+        lock_patcher.start()
+        self.addCleanup(lock_patcher.stop)
+
     def _build_session_factory(self, tmpdir: str):
         db_path = Path(tmpdir) / "push-scheduler-service-test.db"
         engine = create_engine(f"sqlite:///{db_path}")
@@ -157,6 +170,19 @@ class PushSchedulerServiceTest(unittest.TestCase):
                     verify.close()
             finally:
                 engine.dispose()
+
+    def test_run_due_once_skips_cycle_when_local_run_lock_is_busy(self) -> None:
+        session_factory = Mock()
+        run_lock = push_scheduler_service._SCHEDULER_RUN_LOCK
+        self.assertTrue(run_lock.acquire(blocking=False))
+        try:
+            with patch.object(push_scheduler_service, "SessionLocal", session_factory):
+                payload = push_scheduler_service.run_push_scheduler_due_once(limit=50)
+        finally:
+            run_lock.release()
+
+        self.assertEqual(payload, {"processed": 0, "sent": 0, "cancelled": 0, "errors": 0})
+        session_factory.assert_not_called()
 
     def test_fetch_next_due_row_uses_skip_locked_on_postgres(self) -> None:
         now = datetime.now(timezone.utc)

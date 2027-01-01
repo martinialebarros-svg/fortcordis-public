@@ -417,6 +417,19 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
             esperas_mesmo_local.append(max(0, folga_next - transicao_mesmo_local_min))
         preferencia_ancora_ordem = 0 if esperas_mesmo_local else 1
         espera_ancora_min = min(esperas_mesmo_local) if esperas_mesmo_local else 999999
+        prioridade_encaixe, folga_encaixe_min = disponibilidade._prioridade_encaixe_sugestao(
+            destino_base=destino_base,
+            destino_anterior=destino_anterior if isinstance(destino_anterior, dict) else None,
+            destino_proximo=destino_proximo if isinstance(destino_proximo, dict) else None,
+            mesmo_local_prev=mesmo_local_prev,
+            mesmo_local_next=mesmo_local_next,
+            folga_prev=folga_prev,
+            folga_next=folga_next,
+            tempo_prev=tempo_prev,
+            tempo_next=tempo_next,
+            transicao_mesmo_local_min=transicao_mesmo_local_min,
+            limite_rota_min=limite_trecho_vizinho_min,
+        )
 
         risco = 0
         if margem_prev is not None and margem_prev < (transicao_mesmo_local_min if mesmo_local_prev else margem_segura_min):
@@ -447,6 +460,9 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
                 "espera_ancora_min": espera_ancora_min if preferencia_ancora_ordem == 0 else None,
                 "preferencia_ancora_adjacente_ordem": 0 if folga_ancora_adjacente_min is not None else 1,
                 "folga_ancora_adjacente_min": folga_ancora_adjacente_min,
+                "prioridade_encaixe": prioridade_encaixe,
+                "folga_encaixe_min": folga_encaixe_min if prioridade_encaixe < 2 else None,
+                "adjacente_regiao": prioridade_encaixe == 1,
                 "fim_rota": bool(fim_rota),
                 "tempo_ate_base_min": tempo_ate_base_min,
                 "ajuste_base_score": ajuste_base_score,
@@ -502,24 +518,9 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
         )
 
 
-    sugestoes.sort(
-        key=lambda item: (
-            int(item.get("preferencia_ancora_ordem", 1)),
-            (
-                int(item.get("espera_ancora_min"))
-                if item.get("espera_ancora_min") is not None
-                else 999999
-            ),
-            int(item.get("preferencia_ancora_adjacente_ordem", 1)),
-            (
-                int(item.get("folga_ancora_adjacente_min"))
-                if item.get("folga_ancora_adjacente_min") is not None
-                else 999999
-            ),
-            item["score"],
-            item["risco"],
-            item["inicio"],
-        )
+    disponibilidade._ordenar_sugestoes_horario(
+        sugestoes,
+        tem_agendamentos_no_dia=bool(agendamentos_dia_todos),
     )
     disponibilidade._marcar_slots_adjacentes_ancora(
         sugestoes,
@@ -571,6 +572,9 @@ def _sugerir_horarios_agenda(payload, db, current_user, *, resolver_viagem=None,
         "tem_agendamentos_no_dia": bool(agendamentos_dia_todos),
         "total_ancoras_mesma_clinica": len(ancoras_mesma_clinica),
         "tem_ancora_mesma_clinica_no_dia": bool(ancoras_mesma_clinica),
+        "tem_ancora_mesma_regiao_no_dia": any(
+            int(item.get("prioridade_encaixe", 2)) == 1 for item in sugestoes
+        ),
         "total_encontrados": len(sugestoes),
         "teve_rota_sem_estimativa": teve_rota_sem_estimativa,
         "items": top_items,

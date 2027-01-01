@@ -1,6 +1,6 @@
 # Spec — Copiloto clínico do laudo
 
-Data: 2026-10-02, adaptado em 2026-12-23
+Data: 2026-10-02, adaptado em 2026-12-23 e corrigido em 2026-12-26
 Status: implementado e desligado por padrão
 
 ## Contrato de interface
@@ -39,6 +39,10 @@ Falhas contam para orçamento; chamadas pendentes aguardam timeout + margem.
 
 ## Interpretação e evidência
 
+RF-016. Protocolos de aquisição e estado das ondas confirmados pelo examinador acompanham
+o retrato. Se a avaliação de HP canina revisada indica probabilidade alta e a conclusão ou
+a descrição a nega, um alerta fixo aparece sem depender do modelo.
+
 RF-007. Saída estruturada limita a 12 achados: alerta/correção/frase/conclusão,
 prioridade, campo-alvo, texto proposto, evidências literais do rascunho e referências.
 Não usar confiança numérica do modelo como probabilidade diagnóstica.
@@ -66,12 +70,17 @@ canina2020, EPIC2016 e estudo de métodos/vistas felinos2026. Não considerar o 
 inteiro como evidência alta nem ensaio terapêutico como prova de qualquer limiar.
 
 RF-011. Vincular sugestão somente a IDs existentes, tema e espécie aplicáveis. A
-origem do paciente precisa corresponder literalmente aos campos do retrato: números
-exatos e campos textuais integrais, preservando negações/qualificadores, sem provar
-achado apenas por raça/idade/espécie. A proposta exige origem pertinente ao campo-alvo;
+origem do paciente precisa corresponder aos campos do retrato: mesmo número e campos
+textuais integrais, preservando negações/qualificadores, sem provar achado apenas por
+raça/idade/espécie. Só diferenças de formato são toleradas (vírgula decimal, zeros,
+unidade correta, caixa, acento, espaço, pontuação final) e o painel mostra sempre o valor
+do rascunho, não o escrito pelo modelo. Também podem ser citados o conteúdo real da
+avaliação de HP, protocolos, medidas excluídas e campos ou vista vazios; estes nunca sustentam texto. A proposta exige origem pertinente ao campo-alvo;
 ritmo/FC/condição de aquisição isolados não autorizam normalizar uma estrutura vazia.
 Referências inexistentes, incompatíveis ou dados de origem inventados descartam a
-sugestão. Essa validação não verifica integralmente a implicação semântica do artigo.
+sugestão. O painel informa quantas foram descartadas, o campo e o motivo, sem repetir a
+afirmação rejeitada; a auditoria guarda só o código e o caminho técnico. Proposta sem
+fonte vira alerta sem texto aplicável. Essa validação não verifica integralmente a implicação semântica do artigo.
 A síntese exibida é determinística (contagem e ressalva), não replica diagnóstico
 livre do modelo que poderia reintroduzir cartões descartados.
 
@@ -114,6 +123,8 @@ retry automático; não há treinamento/memória automática ou alegação de re
 - CA-007: testes unitários, regressão do ditado, TypeScript/ESLint e build local.
 - CA-008: desligado por padrão; sem a flag, o painel não aparece e a rota recusa a revisão.
 - CA-009: referências por idade e método, com medidas não confirmadas declaradas.
+- CA-011: diferença só de formato não descarta sugestão; dado inventado descarta e é avisado.
+- CA-012: métodos e ondas fundidas chegam ao modelo; HP alta negada no texto gera alerta fixo.
 - CA-010: nos dois editores, aplicar um campo preserva os demais e a descrição oficial.
 
 A homologação clínica com casos sintéticos e o provedor real é condição para ligar a

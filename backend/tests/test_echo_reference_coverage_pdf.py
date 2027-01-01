@@ -28,9 +28,9 @@ PEDIATRIC = {"AE_diametro_max": "9", "Pediatria_protocolo": "gunther_harrington_
              "AE_diametro_metodo": "2d_eixo_longo_fim_sistole"}
 
 
-def report(measurements, species="Felina", age="5 anos", weight="4.3"):
+def report(measurements, species="Felina", age="5 anos", weight="4.3", breed="SRD"):
     return {"paciente": {"nome": "QA REFERENCIAS SINTETICAS", "tutor": "QA", "especie": species,
-                         "idade": age, "peso": weight, "raca": "SRD", "sexo": "Fêmea", "data_exame": "2026-11-28"},
+                         "idade": age, "peso": weight, "raca": breed, "sexo": "Fêmea", "data_exame": "2026-11-28"},
             "medidas": deepcopy(measurements), "qualitativa": {}, "clinica": "QA",
             "conclusao": "TESTE SINTETICO DE SOFTWARE. SEM FINALIDADE CLINICA."}
 
@@ -190,6 +190,60 @@ class EchoReferenceCoveragePDFTest(unittest.TestCase):
             text = pdf_text(report({**measurements, "Pulmonar_fluxo_metodo": method}, species="Canina", weight="10"))
             self.assertNotIn("Petrus", text)
             self.assertIn("IP95%: 1,27–1,85", text)
+
+    def test_canine_short_axis_diameter_and_teichholz_evidence(self):
+        measurements = {"Aorta": "17", "Atrio_esquerdo": "2,6", "unidade_confirmada_Atrio_esquerdo": "cm",
+                        "AE_Ao_metodo": "2d_eixo_curto_diastole_inicial_sueco",
+                        "AE_diametro_metodo": "canino_2d_eixo_curto_treibert",
+                        "VDF": "23", "VSF": "8", "VE_tecnica_relatorio": "modo_m",
+                        "VE_volumes_metodo": "canino_teichholz_modo_m_serres"}
+        text = pdf_text(report(measurements, species="Canina", weight="10", breed="Cavalier King Charles Spaniel"))
+        self.assertIn("Átrio esquerdo 26.00 mm IP95%: 17–26 mm", text)
+        self.assertIn("18,4 ± 2,5 mm (Cavalier King Charles Spaniel)", text)
+        self.assertIn("80,4 ± 18,6 mL/m² (VDF indexado)", text)
+        self.assertIn("23,4 ± 7,3 mL/m² (VSF indexado)", text)
+        for doi in ("10.1016/j.jvc.2024.02.005", "10.1111/j.1740-8261.2002.tb01051.x", "10.1111/j.1939-1676.2008.0097.x"):
+            self.assertIn(doi, text)
+        juvenile = pdf_text(report(measurements, species="Canina", age="8 meses", weight="10"))
+        self.assertNotIn("Treibert", juvenile)
+        self.assertNotIn("Serres", juvenile)
+        two_dimensional = pdf_text(report({**measurements, "VE_tecnica_relatorio": "2d",
+                                           "VDF_2D": "21", "VSF_2D": "7"}, species="Canina", weight="10"))
+        self.assertNotIn("Serres", two_dimensional)
+        ambiguous = {**measurements, "Aorta": "1,7", "Atrio_esquerdo": "2,6", "DIVEd": "3,2",
+                     "unidade_confirmada_Atrio_esquerdo": ""}
+        text = pdf_text(report(ambiguous, species="Canina", weight="10"))
+        self.assertNotIn("Treibert", text)
+        self.assertNotIn("Cavalier King Charles Spaniels saudáveis", text)
+
+    def test_pug_only_sources_use_distinct_method_and_population_gates(self):
+        measurements = {
+            "Aorta": "1,52", "unidade_confirmada_Aorta": "cm", "Aorta_metodo": "pug_aorta_sueco_nao_sedado",
+            "VDF": "23", "VSF": "8", "VE_tecnica_relatorio": "modo_m",
+            "AE_Ao_metodo": "2d_eixo_curto_diastole_inicial_sueco", "VE_volumes_metodo": "pug_teichholz_modo_m_papilares",
+        }
+        text = pdf_text(report(measurements, species="Canina", weight="8", breed="Pug"))
+        self.assertIn("Aorta 15.20 mm IP95%: 11–19,2 mm (Pug)", text)
+        self.assertIn("12,5–31,9 mL (Pug · consulta)", text)
+        self.assertIn("2,8–14,9 mL (Pug · consulta)", text)
+        self.assertIn("10.1186/s12917-022-03348-8", text)
+        self.assertIn("10.5455/OVJ.2023.v13.i8.2", text)
+        breed_mismatch = pdf_text(report(measurements, species="Canina", weight="8", breed="Pug mestiço"))
+        self.assertNotIn("Wiegel", breed_mismatch)
+        self.assertNotIn("Romito", breed_mismatch)
+        self.assertNotIn("18,4 ± 2,5 mm", breed_mismatch)
+        cavalier = pdf_text(report(measurements, species="Canina", weight="8", breed="Cavalier King Charles Spaniel"))
+        self.assertIn("18,4 ± 2,5 mm (Cavalier King Charles Spaniel)", cavalier)
+        outside_cavalier_weight = pdf_text(report(measurements, species="Canina", weight="12", breed="Cavalier King Charles Spaniel"))
+        self.assertNotIn("18,4 ± 2,5 mm", outside_cavalier_weight)
+        missing_aorta_method = pdf_text(report({**measurements, "Aorta_metodo": ""}, species="Canina", weight="8", breed="Pug"))
+        self.assertNotIn("11–19,2 mm", missing_aorta_method)
+        self.assertIn("12,5–31,9 mL", missing_aorta_method)
+        outside_weight = pdf_text(report(measurements, species="Canina", weight="5.9", breed="Pug"))
+        self.assertNotIn("11–19,2 mm", outside_weight)
+        self.assertIn("12,5–31,9 mL", outside_weight)
+        only_2d = {**measurements, "VE_tecnica_relatorio": "2d", "VDF_2D": "20", "VSF_2D": "9"}
+        self.assertNotIn("Romito", pdf_text(report(only_2d, species="Canina", weight="8", breed="Pug")))
 
 
 if __name__ == "__main__":

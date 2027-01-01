@@ -36,3 +36,20 @@ A aprovação local não é evidência de publicação. Os SHAs, PRs, runs e ver
 O candidato de produção contém somente os 69 caminhos desta entrega sobre `main`; o snapshot integrado preserva 40 caminhos paralelos de Stage. Três conflitos textuais foram conciliados mantendo as implementações já publicadas de normalização de espécie. O typecheck identificou uma quarta dependência de símbolo em hunk aplicado sem conflito (`isCanineEchoSpecies`); a nova chamada foi expressa pela normalização de espécie já presente em produção, sem alterar o resultado clínico. O candidato é revalidado após essa conciliação.
 
 Validação do candidato isolado: **172 arquivos / 3.144 testes Vitest e 23 Node**, **221 testes clínicos backend e 981 subtestes**; guards SDD e promoção aprovados. A suíte do snapshot integrado inclui testes paralelos que não integram esta promoção.
+
+## Ampliação canina de 29/12/2026
+
+Worktree `eco-referencias-medidas/fortcordis-public`, branch `codex/eco-referencias-medidas`, base Stage atualizada em 30/12 para `1de7ad36cfc322540cecb306ad43a0d30bed1c59`. A atualização de base continha apenas documentação do Assistente IA. Os números, técnicas, domínios e limites de aplicação constam da [revisão de literatura canina](literature-canine.md#ampliação-de-29122026).
+
+| Requisito | Evidência local |
+| --- | --- |
+| RF-008 | Comparação, prévia e PDF sintético cobrem o diâmetro máximo do AE em mm, as duas referências de aorta por raça e os volumes de Serres/Romito com suas unidades. Cobertos idade e peso fora da coorte, troca de raça, unidade ambígua, técnica 2D e invalidação ao editar ou importar medidas. |
+| RF-009 | A tabela de paridade TS/Python cobre as cinco coortes de Schober, idade/peso ausentes e fusão. PDF sintético confirma P10–P90 do TRIV por ECG e consulta de E/TRIV somente com o traçado simultâneo e ondas separadas. |
+| RF-010 | Seletores, paridade, prévia e PDF cobrem os protocolos teciduais de Maltês, Whippet e Buldogue Francês. O cadastro da raça e a confirmação do exame são avaliados juntos. A ausência ou troca de raça bloqueia a fonte, assim como aquisição, população e fusão incompatíveis. |
+
+- Frontend completo: 193 arquivos, 3.326 testes Vitest, 23 testes Node, ESLint e build Next aprovados.
+- Backend completo: 3.055 testes aprovados, 216 skips condicionais e 2.984 subtestes. Após a atualização da base, a bateria focada passou com 50 testes e 928 subtestes.
+- Inspeção de quatro PDFs sintéticos, oito páginas, com aorta em Cavalier e em Pug, volumes indexados e absolutos, TRIV por ECG e consulta dos cortes ROC. Verificados textos, unidades, bibliografia e encaixe nas tabelas.
+- Guardrail SDD e `git diff --check` aprovados localmente.
+
+A homologação em Stage e a publicação ficam para o fluxo protegido de release. Os critérios operacionais permanecem os mesmos.

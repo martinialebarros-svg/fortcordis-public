@@ -1,0 +1,19 @@
+{
+  "fonte": "Virbac Brasil, bula Endogard 4795-R6, páginas 1–2. https://br.virbac.com/files/live/sites/virbac-br/files/predefined-files/products/Bula%20Endogar.pdf",
+  "principios_ativos": "Febantel, Pamoato de pirantel, Praziquantel, Ivermectina",
+  "apresentacoes": [
+    {"nome": "Endogard 2,5 kg", "forma": "comprimido", "concentracao": "0.015", "passo": "0.5"},
+    {"nome": "Endogard 10 kg", "forma": "comprimido", "concentracao": "0.06", "passo": "0.5"},
+    {"nome": "Endogard 30 kg", "forma": "comprimido", "concentracao": "0.18", "passo": "0.5"}
+  ],
+  "pesos": [
+    {"kg": "2.5", "dose": "1", "apresentacao": "Endogard 2,5 kg"},
+    {"kg": "5", "dose": "0.5", "apresentacao": "Endogard 10 kg"},
+    {"kg": "10", "dose": "1", "apresentacao": "Endogard 10 kg"},
+    {"kg": "15", "dose": "0.5", "apresentacao": "Endogard 30 kg"},
+    {"kg": "20", "dose": "2", "apresentacao": "Endogard 10 kg"},
+    {"kg": "30", "dose": "1", "apresentacao": "Endogard 30 kg"},
+    {"kg": "45", "dose": "1.5", "apresentacao": "Endogard 30 kg"},
+    {"kg": "60", "dose": "2", "apresentacao": "Endogard 30 kg"}
+  ]
+}

@@ -3,18 +3,21 @@ import { isCanineEchoSpecies, isFelineEchoSpecies, normalizeEchoSpecies } from "
 import { applyLowWeightReference, makeLowWeightReference } from "./echo-low-weight-reference";
 import { applyFelinePediatricReference, isFelinePediatricContext } from "./echo-feline-pediatric-reference";
 import { referencePopulationIssue } from "./echo-reference-population";
+import { CANINE_FLOW_METHODS, CANINE_TDI_METHODS } from "./echo-canine-diastolic-reference";
 
 export const ECHO_REFERENCE_METHOD_VALUES = {
   Pediatria_protocolo: ["gunther_harrington_2021_sem_sedacao", "outro"],
   TAPSE_metodo: ["modo_m_apical", "2d", "felino_modo_m_anatomico_apical", "outro"],
   MAPSE_metodo: ["felino_modo_m_anatomico_apical_lateral", "felino_modo_m_anatomico_apical_septal", "outro"],
   AE_funcao_metodo: ["felino_modo_m_eixo_curto", "felino_2d_eixo_longo", "outro"],
-  AE_diametro_metodo: ["2d_eixo_longo_fim_sistole", "outro"],
+  AE_diametro_metodo: ["2d_eixo_longo_fim_sistole", "canino_2d_eixo_curto_treibert", "outro"],
+  Aorta_metodo: ["pug_aorta_sueco_nao_sedado", "outro"],
+  VE_volumes_metodo: ["canino_teichholz_modo_m_serres", "pug_teichholz_modo_m_papilares", "outro"],
   Pulmonar_fluxo_metodo: ["petrus2010_pw_esquerda_cranial", "outro"],
   AE_Ao_metodo: ["2d_eixo_curto_diastole_inicial", "2d_eixo_curto_diastole_inicial_sueco", "outro"],
-  Diastolica_metodo: ["canino_nao_sedado_pw_apical", "canino_2a6_anos_nao_sedado_pw_apical_fim_fluxo", "felino_adulto_nao_sedado_pw_apical_clique_aortico", "felino_adulto_nao_sedado_pw_apical_fim_fluxo", "felino_adulto_nao_sedado_pw_clique_aortico", "felino_adulto_nao_sedado_pw_fim_fluxo", "outro"],
+  Diastolica_metodo: [...CANINE_FLOW_METHODS, "felino_adulto_nao_sedado_pw_apical_clique_aortico", "felino_adulto_nao_sedado_pw_apical_fim_fluxo", "felino_adulto_nao_sedado_pw_clique_aortico", "felino_adulto_nao_sedado_pw_fim_fluxo", "outro"],
   Diastolica_ondas: ["separadas", "fundidas", "nao_confirmadas"],
-  TDI_metodo: ["canino_pw_anel_septal_choi", "canino_pw_basal_septal_wess", "canino_pw_basal_lateral_wess", "felino_pw_anel_lateral", "felino_pw_anel_septal", "outro"],
+  TDI_metodo: [...CANINE_TDI_METHODS, "felino_pw_anel_lateral", "felino_pw_anel_septal", "outro"],
   TDI_ondas: ["separadas", "fundidas", "nao_confirmadas"],
 } as const;
 

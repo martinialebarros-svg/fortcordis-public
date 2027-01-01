@@ -62,6 +62,44 @@ describe("cobertura por publicação e população", () => {
       expect((await screen.findByText(/1,27.*1,85/)).closest("div.border")).toHaveClass(String(color));
     });
 
+  it("aplica Wiegel apenas ao Pug elegível e exibe Romito como consulta no editor e na prévia", async () => {
+    const medidas = {
+      Aorta: "1.52", unidade_confirmada_Aorta: "cm", VDF: "23", VSF: "8",
+      VE_tecnica_relatorio: "modo_m", AE_Ao_metodo: "2d_eixo_curto_diastole_inicial_sueco",
+    };
+    const confirmadas = {
+      ...medidas, Aorta_metodo: "pug_aorta_sueco_nao_sedado", VE_volumes_metodo: "pug_teichholz_modo_m_papilares",
+    };
+    const change = vi.fn();
+    const props = { especie: "Canina", raca: "Pug", idade: "5 anos", peso: 8, onMedidaChange: change };
+    const { rerender } = render(<ReferenciaComparison {...props} medidas={medidas} />);
+    expect(screen.queryByText("IP95%: 11–19,2 mm (Pug)")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Raiz aórtica em Pug · técnica"), { target: { value: confirmadas.Aorta_metodo } });
+    expect(change).toHaveBeenCalledWith("Aorta_metodo", confirmadas.Aorta_metodo);
+    expect(parseStoredEchoMeasurements(confirmadas)).toMatchObject(confirmadas);
+
+    rerender(<ReferenciaComparison {...props} medidas={confirmadas} />);
+    expect((await screen.findByText("IP95%: 11–19,2 mm (Pug)")).closest("div.border")).toHaveClass("bg-green-50");
+    expect(screen.getByText("12,5–31,9 mL (Pug · consulta)").closest("div.border")).toHaveClass("bg-white");
+    const prepared = prepareEchoReportMeasurements(confirmadas, 8, "Canina", "5 anos");
+    const rows = buildEchoReportGroups(prepared.measurements, null, prepared.ambiguousKeys, 8, "Canina", "5 anos", "Pug")
+      .flatMap((group) => group.rows);
+    expect(rows.find((row) => row.key === "Aorta")?.referenceMetadata?.doi).toBe("10.1186/s12917-022-03348-8");
+    expect(rows.find((row) => row.key === "VSF")?.reference).toBe("2,8–14,9 mL (Pug · consulta)");
+    expect(rows.some((row) => row.key === "Aorta_metodo")).toBe(false);
+
+    rerender(<ReferenciaComparison {...props} idade="1 ano" medidas={confirmadas} />);
+    expect(screen.queryByText("IP95%: 11–19,2 mm (Pug)")).not.toBeInTheDocument();
+    expect(screen.getByText("12,5–31,9 mL (Pug · consulta)")).toBeInTheDocument();
+    rerender(<ReferenciaComparison {...props} raca="Mestiço de Pug" medidas={confirmadas} />);
+    expect(screen.queryByText(/18,4 ± 2,5 mm/)).not.toBeInTheDocument();
+    expect(screen.queryByText("12,5–31,9 mL (Pug · consulta)")).not.toBeInTheDocument();
+    rerender(<ReferenciaComparison {...props} raca="Cavalier King Charles Spaniel" medidas={confirmadas} />);
+    expect(screen.getByText(/18,4 ± 2,5 mm/).closest("div.border")).toHaveClass("bg-white");
+    rerender(<ReferenciaComparison {...props} peso={12} raca="Cavalier King Charles Spaniel" medidas={confirmadas} />);
+    expect(screen.queryByText(/18,4 ± 2,5 mm/)).not.toBeInTheDocument();
+  });
+
   it("exibe LAD pediátrico com protocolo próprio, distinto do AE/Ao", async () => {
     const medidas = { AE_diametro_max: "9", Pediatria_protocolo: "gunther_harrington_2021_sem_sedacao",
       AE_diametro_metodo: "2d_eixo_longo_fim_sistole", VE_tecnica_relatorio: "modo_m" };
@@ -86,16 +124,22 @@ describe("cobertura por publicação e população", () => {
   it.each(["edit", "import"])("invalida aquisições complementares após %s sem apagar valores", (action) => {
     const raw = { MAPSE: "5.9", MAPSE_metodo: "felino_modo_m_anatomico_apical_lateral",
       AE_diametro_max: "10", AE_diametro_metodo: "2d_eixo_longo_fim_sistole", AE_funcao_metodo: "felino_2d_eixo_longo",
-      Vmax_pulmonar: "0.9", Pulmonar_fluxo_metodo: "petrus2010_pw_esquerda_cranial" };
+      Vmax_pulmonar: "0.9", Pulmonar_fluxo_metodo: "petrus2010_pw_esquerda_cranial",
+      Aorta: "15", Aorta_metodo: "pug_aorta_sueco_nao_sedado" };
     for (const [key, value, methods] of [
       ["MAPSE", "6", ["MAPSE_metodo"]],
       ["AE_diametro_max", "11", ["AE_diametro_metodo", "AE_funcao_metodo"]],
       ["Vmax_pulmonar", "1", ["Pulmonar_fluxo_metodo"]],
+      ["Aorta", "16", ["Aorta_metodo"]],
     ] as const) {
       const result = action === "edit" ? updateEchoMeasurement(raw, key, value) : mergeImportedEchoMeasurements(raw, { [key]: value });
       for (const method of methods) expect(result).not.toHaveProperty(method);
       expect(result[key]).toBe(value);
     }
+    const methodChange = action === "edit" ? updateEchoMeasurement(raw, "AE_Ao_metodo", "outro")
+      : mergeImportedEchoMeasurements(raw, { AE_Ao_metodo: "outro" });
+    expect(methodChange).not.toHaveProperty("Aorta_metodo");
+    expect(methodChange.Aorta).toBe("15");
     expect(raw.MAPSE).toBe("5.9");
   });
 });

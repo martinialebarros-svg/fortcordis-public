@@ -326,6 +326,7 @@ export type ConsultaEditorEtapa = "anamnese" | "diagnostico" | "plano";
 export type PrescricaoCampoObrigatorio = "medicamento_nome" | "dose" | "frequencia" | "via" | "posologia_texto";
 
 export type PrescricaoItem = {
+  preset_aplicacao_id?: number;
   id?: number;
   _localId?: string;
   ordem?: number;

@@ -46,21 +46,51 @@ def _money(value: Any) -> float:
     return round(float(value or 0), 2)
 
 
-def _local(value: datetime | None) -> datetime | None:
+def _local(value: Any) -> datetime | None:
+    """Normaliza um instante para o fuso local.
+
+    Algumas colunas legadas declaradas como ``DateTime`` nos models sao ``TEXT``
+    no Postgres de stage/producao (ex.: ``clinicas.created_at``), e o psycopg2
+    devolve ``str``. Aceita tambem ``date``. Valor vazio ou ilegivel vira ``None``.
+    """
     if value is None:
         return None
+    if not isinstance(value, datetime):
+        if isinstance(value, date):
+            value = datetime.combine(value, time.min)
+        else:
+            raw = str(value).strip()
+            if not raw:
+                return None
+            if raw.endswith("Z"):
+                raw = raw[:-1] + "+00:00"
+            try:
+                value = datetime.fromisoformat(raw)
+            except ValueError:
+                return None
     if value.tzinfo is None:
         return value.replace(tzinfo=LOCAL_TZ)
     return value.astimezone(LOCAL_TZ)
 
 
-def _iso(value: datetime | None) -> str | None:
+def _in_range(value: Any, start: datetime | None = None, end: datetime | None = None) -> bool:
+    normalized = _local(value)
+    if normalized is None:
+        return False
+    if start is not None and normalized < start:
+        return False
+    if end is not None and normalized >= end:
+        return False
+    return True
+
+
+def _iso(value: Any) -> str | None:
     normalized = _local(value)
     return normalized.isoformat() if normalized else None
 
 
-def _max_datetime(values: Iterable[datetime | None]) -> datetime | None:
-    normalized = [_local(value) for value in values if value is not None]
+def _max_datetime(values: Iterable[Any]) -> datetime | None:
+    normalized = [item for item in (_local(value) for value in values) if item is not None]
     return max(normalized) if normalized else None
 
 
@@ -408,10 +438,10 @@ def _clinic_profile(
     clinic_id = int(clinic.id)
     appointments = [item for item in scope["appointments"] if int(item.clinica_id) == clinic_id]
     current_appointments = [
-        item for item in appointments if _local(item.inicio) >= period["current_start"]
+        item for item in appointments if _in_range(item.inicio, start=period["current_start"])
     ]
     previous_appointments = [
-        item for item in appointments if _local(item.inicio) < period["current_start"]
+        item for item in appointments if _in_range(item.inicio, end=period["current_start"])
     ]
     current_statuses = Counter(str(item.status or "Sem status") for item in current_appointments)
     previous_statuses = Counter(str(item.status or "Sem status") for item in previous_appointments)
@@ -441,10 +471,10 @@ def _clinic_profile(
         and str(item.status or "") in RECEIVED_TRANSACTION_STATUSES
     ]
     current_transactions = [
-        item for item in transactions if _local(item.data_transacao) >= period["current_start"]
+        item for item in transactions if _in_range(item.data_transacao, start=period["current_start"])
     ]
     previous_transactions = [
-        item for item in transactions if _local(item.data_transacao) < period["current_start"]
+        item for item in transactions if _in_range(item.data_transacao, end=period["current_start"])
     ]
     current_revenue = _money(sum(float(item.valor_final or 0) for item in current_transactions))
     previous_revenue = _money(sum(float(item.valor_final or 0) for item in previous_transactions))
@@ -454,9 +484,7 @@ def _clinic_profile(
     current_orders = [
         item
         for item in orders
-        if item.data_atendimento is not None
-        and _local(item.data_atendimento) >= period["current_start"]
-        and _local(item.data_atendimento) < period["current_end"]
+        if _in_range(item.data_atendimento, period["current_start"], period["current_end"])
         and str(item.status or "") != "Cancelado"
     ]
     pending_orders = [item for item in orders if str(item.status or "") == "Pendente"]
@@ -466,7 +494,7 @@ def _clinic_profile(
         for item in receivables
         if str(item.status or "") == "Atrasado"
         or (
-            item.data_vencimento is not None
+            _local(item.data_vencimento) is not None
             and _local(item.data_vencimento).date() < period["today"]
         )
     ]

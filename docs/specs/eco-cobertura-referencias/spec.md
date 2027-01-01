@@ -9,6 +9,9 @@
 - RF-005: técnica não é inferida do valor; confirmações são persistidas por exame e excluídas das linhas quantitativas e da geração automática de diagnósticos.
 - RF-006: comparação, prévia e PDF usam a mesma população e fonte, sem dependência da existência de uma linha no catálogo por peso. Preservar a especificidade dos intervalos pediátricos já adotados.
 - RF-007: preservar exclusão de unidades ambíguas, ondas fundidas e índices não interpretáveis; não reutilizar referência de uma aquisição em outra.
+- RF-008: para as medidas caninas de diâmetro e volume, oferecer IP95% do diâmetro máximo do AE em eixo curto por peso e IP95% de raiz aórtica para Pug pelo método sueco confirmado. Apresentar os dados de Hansson como consulta de raça e os volumes Teichholz em modo M segundo técnica, população e unidade de cada estudo.
+- RF-009: oferecer P10–P90 de onda E, onda A, E/A e TD por faixa etária. Para TRIV, distinguir a diferença de tempos com ECG, o fim do fluxo aórtico e o clique aórtico no mesmo traçado. Apresentar os cortes de E/TRIV por cardiopatia como consulta de ROC.
+- RF-010: acrescentar consultas do Doppler tecidual para sítios e coortes de raça documentados, com confirmação explícita. Aplicar a seleção aos valores e relações publicados para aquele sítio e respeitar idade, peso publicado e separação das ondas.
 
 ## Aceitação
 
