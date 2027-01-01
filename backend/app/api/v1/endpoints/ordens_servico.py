@@ -15,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import String, and_, case, cast, func, inspect, or_, text as sql_text, update
+from sqlalchemy import case, func, or_, text as sql_text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -87,11 +87,30 @@ from app.services.ordens_servico_recebimento_calculos import (  # noqa: F401 - r
     _ratear_centavos,
     _preparar_rateio_recebimento_lote,
 )
+from app.services.ordens_servico_consultas import (  # noqa: F401 - reexportados; as rotas, o portal e os testes importam de ordens_servico
+    ORIGENS_ATENDIMENTO_OS,
+    _normalizar_origem_atendimento_os,
+    _find_os_with_names,
+    _serialize_os_row,
+    _valores_recebidos_ativos,
+    _valor_recebido_ativo,
+    _saldo_em_aberto_os,
+    _tem_tabelas_recebimentos,
+    _recebimentos_ativos_por_os_subquery,
+    _destinatario_cobranca_sql,
+    _query_ordens_filtradas,
+)
+from app.services.ordens_servico_whatsapp_contexto import (  # noqa: F401 - reexportados; as rotas, o portal e os testes importam de ordens_servico
+    _numeros_whatsapp_os,
+    _carregar_contexto_whatsapp_os,
+    _parametros_cobranca_individual,
+    _detalhe_cobranca_agrupada,
+    _numeros_comuns_contextos_whatsapp,
+)
 
 router = APIRouter()
 
 OS_STATUSES = {"Pendente", "Pago", "Cancelado"}
-ORIGENS_ATENDIMENTO_OS = {"clinica_parceira", "domiciliar"}
 OS_VALOR_MAXIMO = Decimal("99999999.99")
 
 
@@ -121,25 +140,6 @@ def _bloquear_os_para_escrita(db: Session, os_id: int) -> Optional[OrdemServico]
     return query.first()
 
 
-def _normalizar_origem_atendimento_os(valor: Optional[str]) -> Optional[str]:
-    raw = str(valor or "").strip().lower()
-    if not raw or raw == "todos":
-        return None
-    aliases = {
-        "clinica": "clinica_parceira",
-        "clinica_parceira": "clinica_parceira",
-        "parceira": "clinica_parceira",
-        "domiciliar": "domiciliar",
-    }
-    origem = aliases.get(raw, raw)
-    if origem not in ORIGENS_ATENDIMENTO_OS:
-        raise HTTPException(
-            status_code=400,
-            detail="Origem de atendimento invalida. Use clinica_parceira ou domiciliar.",
-        )
-    return origem
-
-
 def _calcular_valor_servico(
     db: Session,
     clinica_id: Optional[int],
@@ -154,133 +154,6 @@ def _calcular_valor_servico(
         tipo_horario=tipo_horario,
         usar_preco_clinica=True,
         origem_atendimento=origem_atendimento,
-    )
-
-
-def _find_os_with_names(db: Session, os_id: int):
-    return (
-        db.query(
-            OrdemServico,
-            Paciente.nome.label("paciente_nome"),
-            Tutor.id.label("tutor_id"),
-            Tutor.nome.label("tutor_nome"),
-            Tutor.telefone.label("tutor_telefone"),
-            Tutor.whatsapp.label("tutor_whatsapp"),
-            Tutor.email.label("tutor_email"),
-            Clinica.nome.label("clinica_nome"),
-            Clinica.telefone.label("clinica_telefone"),
-            Clinica.email.label("clinica_email"),
-            Servico.nome.label("servico_nome"),
-        )
-        .outerjoin(Paciente, OrdemServico.paciente_id == Paciente.id)
-        .outerjoin(Tutor, Paciente.tutor_id == Tutor.id)
-        .outerjoin(Clinica, OrdemServico.clinica_id == Clinica.id)
-        .outerjoin(Servico, OrdemServico.servico_id == Servico.id)
-        .filter(OrdemServico.id == os_id)
-        .first()
-    )
-
-
-def _serialize_os_row(row: Any, valor_recebido: Decimal = Decimal("0.00")) -> dict:
-    (
-        os_data,
-        paciente_nome,
-        tutor_id,
-        tutor_nome,
-        tutor_telefone,
-        tutor_whatsapp,
-        tutor_email,
-        clinica_nome,
-        clinica_telefone,
-        clinica_email,
-        servico_nome,
-    ) = row
-    return _serialize_os(
-        os_data,
-        paciente_nome=paciente_nome,
-        tutor_id=tutor_id,
-        tutor_nome=tutor_nome,
-        tutor_telefone=tutor_telefone,
-        tutor_whatsapp=tutor_whatsapp,
-        tutor_email=tutor_email,
-        clinica_nome=clinica_nome,
-        clinica_telefone=clinica_telefone,
-        clinica_email=clinica_email,
-        servico_nome=servico_nome,
-        valor_recebido=valor_recebido,
-    )
-
-
-def _valores_recebidos_ativos(db: Session, os_ids: List[int]) -> Dict[int, Decimal]:
-    """Soma somente pagamentos cujas transacoes continuam ativas."""
-    ids = sorted({int(os_id) for os_id in os_ids if os_id})
-    if not ids:
-        return {}
-    if not _tem_tabelas_recebimentos(db):
-        return {}
-    rows = (
-        db.query(
-            OrdemServicoPagamento.ordem_servico_id,
-            func.coalesce(func.sum(OrdemServicoPagamento.valor_bruto), 0),
-        )
-        .join(Transacao, Transacao.id == OrdemServicoPagamento.transacao_id)
-        .filter(
-            OrdemServicoPagamento.ordem_servico_id.in_(ids),
-            Transacao.tipo == "entrada",
-            Transacao.status.in_(["Recebido", "Pago"]),
-        )
-        .group_by(OrdemServicoPagamento.ordem_servico_id)
-        .all()
-    )
-    return {
-        int(os_id): _to_decimal(valor).quantize(CENTAVO)
-        for os_id, valor in rows
-    }
-
-
-def _valor_recebido_ativo(db: Session, os_id: int) -> Decimal:
-    return _valores_recebidos_ativos(db, [os_id]).get(int(os_id), Decimal("0.00"))
-
-
-def _saldo_em_aberto_os(db: Session, os_data: OrdemServico) -> Decimal:
-    if os_data.status != "Pendente":
-        return Decimal("0.00")
-    valor_total = _to_decimal(os_data.valor_final).quantize(CENTAVO)
-    recebido = _valor_recebido_ativo(db, os_data.id)
-    return max(Decimal("0.00"), valor_total - recebido).quantize(CENTAVO)
-
-
-def _tem_tabelas_recebimentos(db: Session) -> bool:
-    bind = db.get_bind()
-    if bind.dialect.name == "sqlite":
-        # Consulta direta ao driver evita acrescentar round-trips instrumentados
-        # aos endpoints; alguns bancos temporarios antigos criam so o recorte de OS.
-        driver = db.connection().connection.driver_connection
-        nomes = {
-            row[0]
-            for row in driver.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' "
-                "AND name IN ('ordens_servico_pagamentos', 'transacoes')"
-            ).fetchall()
-        }
-        return nomes == {"ordens_servico_pagamentos", "transacoes"}
-    inspector = inspect(bind)
-    return inspector.has_table("ordens_servico_pagamentos") and inspector.has_table("transacoes")
-
-
-def _recebimentos_ativos_por_os_subquery(db: Session):
-    return (
-        db.query(
-            OrdemServicoPagamento.ordem_servico_id.label("os_id"),
-            func.coalesce(func.sum(OrdemServicoPagamento.valor_bruto), 0).label("valor_recebido"),
-        )
-        .join(Transacao, Transacao.id == OrdemServicoPagamento.transacao_id)
-        .filter(
-            Transacao.tipo == "entrada",
-            Transacao.status.in_(["Recebido", "Pago"]),
-        )
-        .group_by(OrdemServicoPagamento.ordem_servico_id)
-        .subquery()
     )
 
 
@@ -550,140 +423,6 @@ def _gerar_pdf_cobranca_pendencias(
     pdf_bytes = buffer.getvalue()
     buffer.close()
     return pdf_bytes
-
-
-def _numeros_whatsapp_os(
-    os_data: OrdemServico,
-    *,
-    clinica: Optional[Clinica],
-    tutor: Optional[Tutor],
-) -> tuple[str, list[str]]:
-    origem = str(os_data.origem_atendimento or "clinica_parceira").strip().lower()
-    responsavel_tipo = str(
-        getattr(os_data, "responsavel_pagamento_tipo", None) or "clinica"
-    ).strip().lower()
-    if responsavel_tipo == "veterinario":
-        nome = str(getattr(os_data, "responsavel_pagamento_nome", None) or "").strip()
-        values = [getattr(os_data, "responsavel_pagamento_telefone", None)]
-        destinatario = "veterinario parceiro"
-    elif origem == "domiciliar":
-        nome = str(getattr(tutor, "nome", None) or "").strip()
-        values = [getattr(tutor, "whatsapp", None), getattr(tutor, "telefone", None)]
-        destinatario = "tutor"
-    else:
-        nome = str(getattr(clinica, "nome", None) or "").strip()
-        values = list(getattr(clinica, "whatsapps", None) or [])
-        values.append(getattr(clinica, "telefone", None))
-        destinatario = "clinica"
-
-    if not nome:
-        raise HTTPException(status_code=409, detail=f"A OS nao possui {destinatario} vinculado para o envio.")
-
-    numbers: list[str] = []
-    for value in values:
-        try:
-            normalized = normalize_whatsapp_number(value)
-        except HTTPException:
-            continue
-        if normalized not in numbers:
-            numbers.append(normalized)
-    if not numbers:
-        raise HTTPException(status_code=409, detail=f"O {destinatario} nao possui WhatsApp cadastrado.")
-    return nome, numbers
-
-
-def _carregar_contexto_whatsapp_os(
-    db: Session,
-    os_id: int,
-    *,
-    required_status: str,
-) -> Dict[str, Any]:
-    row = _find_os_with_names(db, os_id)
-    if not row:
-        raise HTTPException(status_code=404, detail=f"Ordem de servico {os_id} nao encontrada.")
-
-    (
-        os_data,
-        paciente_nome,
-        tutor_id,
-        tutor_nome,
-        _tutor_telefone,
-        _tutor_whatsapp,
-        _tutor_email,
-        _clinica_nome,
-        _clinica_telefone,
-        _clinica_email,
-        servico_nome,
-    ) = row
-    if os_data.status != required_status:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A OS {os_data.numero_os or os_data.id} precisa estar como {required_status}.",
-        )
-    if os_data.paciente_id is None:
-        raise HTTPException(status_code=409, detail=f"A OS {os_data.numero_os or os_data.id} nao possui paciente vinculado.")
-
-    tutor = db.query(Tutor).filter(Tutor.id == tutor_id).first() if tutor_id else None
-    clinica = db.query(Clinica).filter(Clinica.id == os_data.clinica_id).first() if os_data.clinica_id else None
-    recipient_name, registered_numbers = _numeros_whatsapp_os(os_data, clinica=clinica, tutor=tutor)
-    origem = str(os_data.origem_atendimento or "clinica_parceira").strip().lower()
-    responsavel_tipo = str(
-        getattr(os_data, "responsavel_pagamento_tipo", None) or "clinica"
-    ).strip().lower()
-    if responsavel_tipo == "veterinario":
-        recipient_key = f"veterinario:{os_data.responsavel_pagamento_id}"
-    else:
-        recipient_key = f"tutor:{tutor_id}" if origem == "domiciliar" else f"clinica:{os_data.clinica_id}"
-
-    return {
-        "os": os_data,
-        "valor_em_aberto": _saldo_em_aberto_os(db, os_data),
-        "paciente_nome": str(paciente_nome or "Paciente").strip() or "Paciente",
-        "tutor_nome": str(tutor_nome or "Tutor nao informado").strip() or "Tutor nao informado",
-        "servico_nome": str(servico_nome or "Servico nao informado").strip() or "Servico nao informado",
-        "recipient_name": recipient_name,
-        "recipient_key": recipient_key,
-        "registered_numbers": registered_numbers,
-    }
-
-
-def _parametros_cobranca_individual(contexto: Dict[str, Any]) -> List[str]:
-    os_data = contexto["os"]
-    valor_em_aberto = contexto.get("valor_em_aberto", os_data.valor_final)
-    return [
-        str(contexto["recipient_name"])[:120],
-        str(os_data.numero_os or os_data.id)[:120],
-        str(contexto["servico_nome"])[:120],
-        _formatar_data_ddmmaa(os_data.data_atendimento)[:120],
-        str(contexto["tutor_nome"])[:120],
-        str(contexto["paciente_nome"])[:120],
-        _formatar_moeda_brl(valor_em_aberto)[:120],
-    ]
-
-
-def _detalhe_cobranca_agrupada(contexto: Dict[str, Any]) -> str:
-    os_data = contexto["os"]
-    valor_em_aberto = contexto.get("valor_em_aberto", os_data.valor_final)
-    return (
-        f"OS {os_data.numero_os or os_data.id} | {_formatar_data_ddmmaa(os_data.data_atendimento)} | "
-        f"{contexto['servico_nome']} | Tutor: {contexto['tutor_nome']} | Pet: {contexto['paciente_nome']} | "
-        f"{_formatar_moeda_brl(valor_em_aberto)}"
-    )
-
-
-def _numeros_comuns_contextos_whatsapp(contextos: List[Dict[str, Any]]) -> set[str]:
-    if not contextos:
-        raise HTTPException(status_code=422, detail="Nenhuma OS informada para o envio.")
-    recipient_keys = {str(item["recipient_key"]) for item in contextos}
-    if len(recipient_keys) != 1:
-        raise HTTPException(status_code=409, detail="As OS agrupadas precisam pertencer ao mesmo destinatario.")
-
-    numeros_comuns = set(contextos[0]["registered_numbers"])
-    for contexto in contextos[1:]:
-        numeros_comuns.intersection_update(contexto["registered_numbers"])
-    if not numeros_comuns:
-        raise HTTPException(status_code=409, detail="As OS nao possuem um WhatsApp cadastrado em comum.")
-    return numeros_comuns
 
 
 def _send_ordem_servico_whatsapp(
@@ -964,115 +703,6 @@ def enviar_recibos_pdf_whatsapp(
         db=db,
         current_user=current_user,
     )
-
-
-def _destinatario_cobranca_sql():
-    domiciliar = func.trim(func.coalesce(OrdemServico.origem_atendimento, "")) == "domiciliar"
-    veterinario = func.trim(func.coalesce(OrdemServico.responsavel_pagamento_tipo, "clinica")) == "veterinario"
-    nome_tutor = func.coalesce(func.nullif(func.trim(Tutor.nome), ""), "Tutor nao informado")
-    nome_clinica = func.coalesce(func.nullif(func.trim(Clinica.nome), ""), "Clinica nao informada")
-    nome_veterinario = func.coalesce(
-        func.nullif(func.trim(OrdemServico.responsavel_pagamento_nome), ""),
-        "Veterinario parceiro nao informado",
-    )
-    nome = case((veterinario, nome_veterinario), (domiciliar, nome_tutor), else_=nome_clinica)
-    chave = case(
-        (veterinario, case(
-            (OrdemServico.responsavel_pagamento_id.isnot(None),
-             "veterinario:" + cast(OrdemServico.responsavel_pagamento_id, String)),
-            else_="veterinario-nome:" + func.lower(nome_veterinario),
-        )),
-        (domiciliar, case(
-            (Tutor.id.isnot(None), "tutor:" + cast(Tutor.id, String)),
-            else_="tutor-nome:" + func.lower(nome_tutor),
-        )),
-        else_=case(
-            (OrdemServico.clinica_id.isnot(None), "clinica:" + cast(OrdemServico.clinica_id, String)),
-            else_="clinica-nome:" + func.lower(nome_clinica),
-        ),
-    )
-    return chave, nome, case((veterinario, "veterinario"), (domiciliar, "tutor"), else_="clinica")
-
-
-def _query_ordens_filtradas(
-    db: Session,
-    status: Optional[str] = None,
-    origem_atendimento: Optional[str] = None,
-    clinica_id: Optional[int] = None,
-    servico_id: Optional[int] = None,
-    tipo_horario: Optional[str] = None,
-    data_inicio: Optional[str] = None,
-    data_fim: Optional[str] = None,
-    search: Optional[str] = None,
-    destinatario_chave: Optional[str] = None,
-    os_id: Optional[int] = None,
-):
-    """Lista ordens de servico com filtros."""
-    query = (
-        db.query(
-            OrdemServico,
-            Paciente.nome.label("paciente_nome"),
-            Tutor.id.label("tutor_id"),
-            Tutor.nome.label("tutor_nome"),
-            Tutor.telefone.label("tutor_telefone"),
-            Tutor.whatsapp.label("tutor_whatsapp"),
-            Tutor.email.label("tutor_email"),
-            Clinica.nome.label("clinica_nome"),
-            Clinica.telefone.label("clinica_telefone"),
-            Clinica.email.label("clinica_email"),
-            Servico.nome.label("servico_nome"),
-        )
-        .outerjoin(Paciente, OrdemServico.paciente_id == Paciente.id)
-        .outerjoin(Tutor, Paciente.tutor_id == Tutor.id)
-        .outerjoin(Clinica, OrdemServico.clinica_id == Clinica.id)
-        .outerjoin(Servico, OrdemServico.servico_id == Servico.id)
-    )
-
-    if os_id is not None:
-        query = query.filter(OrdemServico.id == os_id)
-    origem_atendimento_norm = _normalizar_origem_atendimento_os(origem_atendimento)
-    if status:
-        query = query.filter(OrdemServico.status == status)
-    if origem_atendimento_norm:
-        query = query.filter(OrdemServico.origem_atendimento == origem_atendimento_norm)
-    if clinica_id:
-        query = query.filter(OrdemServico.clinica_id == clinica_id)
-    if servico_id:
-        query = query.filter(OrdemServico.servico_id == servico_id)
-    if tipo_horario:
-        query = query.filter(OrdemServico.tipo_horario == tipo_horario)
-    if data_inicio:
-        query = query.filter(func.date(OrdemServico.data_atendimento) >= data_inicio)
-    if data_fim:
-        query = query.filter(func.date(OrdemServico.data_atendimento) <= data_fim)
-
-    if search and search.strip():
-        # Same visible fields as the list; input is a literal substring, not SQL wildcards.
-        termo = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{termo}%"
-        clinica_label = case(
-            (and_(
-                func.trim(func.coalesce(Clinica.nome, "")) == "",
-                OrdemServico.origem_atendimento == "domiciliar",
-            ), "Atendimento domiciliar"),
-            else_=Clinica.nome,
-        )
-        query = query.filter(or_(
-            OrdemServico.numero_os.ilike(pattern, escape="\\"),
-            Paciente.nome.ilike(pattern, escape="\\"),
-            Tutor.nome.ilike(pattern, escape="\\"),
-            Servico.nome.ilike(pattern, escape="\\"),
-            clinica_label.ilike(pattern, escape="\\"),
-            OrdemServico.responsavel_pagamento_nome.ilike(pattern, escape="\\"),
-        ))
-
-    if destinatario_chave is not None:
-        chave, _, _ = _destinatario_cobranca_sql()
-        query = query.filter(
-            chave == destinatario_chave,
-            or_(OrdemServico.status.is_(None), OrdemServico.status != "Cancelado"),
-        )
-    return query
 
 
 @router.get("/cobrancas")
