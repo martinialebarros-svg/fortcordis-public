@@ -7,7 +7,24 @@
 | CA-003 | atendido | Testes de mg/kg/dose, mg/kg/dia, dose fixa, microgramas/kg, volume, frações, intervalo de 30 dias, duração e diferença de dose. Pimobendan de 2,5 mg em cão de 10 kg e anlodipino de 0,625 mg em gatos de 4 kg e 6 kg. |
 | CA-004 | atendido | Combinação de versões, itens duplicados bloqueados, reaplicação idempotente e rascunho gravado. A edição de um template preserva a prescrição aplicada. Alterar peso ou apresentação invalida a emissão de uma receita pendente de revisão. Prévia, receita e exames validados com identidade e assinatura fictícias. Preparar PDF para WhatsApp ficou bloqueado sem confirmar o destinatário. |
 | CA-005 | atendido | Migrações 118 e 119 executadas duas vezes em SQLite e PostgreSQL 16. A revisão do Endogard acrescenta três apresentações e oito pesos verificados na bula, com testes de cálculo e bloqueio fora da tabela. |
-| CA-006 | pendente | Homologação executada localmente com pacientes fictícios. Stage precisa receber a versão e permitir acesso com uma conta sintética. |
+| CA-006 | pendente | Stage autenticado com registros fictícios. Validados dirofilariose, B2, dose fixa felina, PDFs, histórico e bloqueio de WhatsApp. A assinatura no PDF foi exercitada localmente. Falta verificar no Stage a assinatura de teste e o fluxo administrativo pela interface. |
+
+## Evidências de homologação em Stage
+
+- Dirofilariose no Chromium com conta de teste. Para o caso fictício de 15 kg,
+  a prévia mostrou meio comprimido de Endogard 30 kg, 6 µg/kg e dois comprimidos
+  para dispensar em três doses. A aplicação exigiu revisão, registrou o retorno
+  e permitiu emitir o PDF. A preparação para WhatsApp permaneceu bloqueada
+  sem confirmação do destinatário.
+- B2 pela API autenticada. Em um cão fictício de 10 kg, a prévia calculou
+  pimobendan 2,5 mg por administração e 60 doses. A furosemida exigiu confirmação
+  e ficou fora da aplicação padrão. Emissão de receita e solicitação de exames
+  verificada. Uma nova revisão do modelo preservou o histórico, os itens da
+  receita emitida e os exames persistidos.
+- Dose fixa felina pela API autenticada. Com uma apresentação sintética,
+  a prévia calculou 0,625 mg tanto aos 4 kg quanto aos 6 kg.
+- Os atendimentos, pacientes e tutores fictícios foram removidos. As cópias
+  dos presets e o medicamento usados no ensaio foram desativados.
 
 ## Compatibilidade com Stage
 
