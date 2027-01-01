@@ -312,7 +312,9 @@ const isDateInputValida = (value?: string | null): value is string => {
   if (!value) return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const data = parseDateInput(value);
-  return !Number.isNaN(data.getTime());
+  if (Number.isNaN(data.getTime())) return false;
+  // new Date(2026, 12, 45) "rola" para 2027-02-14; so aceita a data se ela existe de fato.
+  return toDateInput(data) === value;
 };
 
 const isModoVisualizacaoValido = (value?: string | null): value is ModoVisualizacao => {
