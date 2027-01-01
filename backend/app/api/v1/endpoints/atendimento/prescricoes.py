@@ -121,6 +121,7 @@ def _map_prescricao_item(item: PrescricaoItem) -> dict:
         "peso_referencia_kg": item.peso_referencia_kg or "",
         "unidade_dose_calculo": item.unidade_dose_calculo or "",
         "concentracao_personalizada": item.concentracao_personalizada or "",
+        **({"preset_aplicacao_id": item.preset_aplicacao_id} if getattr(item, "preset_aplicacao_id", None) else {}),
     }
 
 

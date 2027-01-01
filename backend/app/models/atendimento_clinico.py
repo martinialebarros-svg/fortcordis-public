@@ -286,6 +286,7 @@ class PrescricaoItem(Base):
     peso_referencia_kg = Column(String)
     unidade_dose_calculo = Column(String)
     concentracao_personalizada = Column(String)
+    preset_aplicacao_id = Column(Integer, nullable=True)
 
     created_at = Column(DateTime(timezone=True), default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

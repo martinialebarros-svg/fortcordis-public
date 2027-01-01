@@ -66,6 +66,8 @@ ROTAS_ATENDIMENTO = [
     ("GET", "/{atendimento_id}"),
     ("GET", "/{atendimento_id}/prescricao/pdf"),
     ("GET", "/{atendimento_id}/prescricoes/{prescricao_id}/pdf"),
+    ("GET", "/{atendimento_id}/prescricao/controle-especial/pdf"),
+    ("GET", "/{atendimento_id}/prescricoes/{prescricao_id}/controle-especial/pdf"),
     ("POST", "/prescricao/preview"),
     ("GET", "/{atendimento_id}/exames/pdf"),
     ("GET", "/{atendimento_id}/documentos/{documento_id}/pdf"),

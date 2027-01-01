@@ -51,4 +51,5 @@ jobs:
             backend/tests/test_atendimento_assistente_raca_provider.py \
             backend/tests/test_atendimento_revisao_raca.py \
             backend/tests/test_atendimento_revisao_raca_postgres.py \
-            backend/tests/test_background_worker_isolation.py
+            backend/tests/test_background_worker_isolation.py \
+            backend/tests/test_presets_clinicos.py

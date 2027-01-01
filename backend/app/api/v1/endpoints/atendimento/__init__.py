@@ -199,6 +199,7 @@ from . import (
     metricas_upload,
     pdf_comum,
     pdf_prescricoes,
+    pdf_receituario_controle_especial,
     portal_exames,
     prescricoes,
 )
@@ -367,6 +368,10 @@ from .pdf_prescricoes import (
     gerar_pdf_prescricao,
     gerar_pdf_prescricao_por_id,
     preview_pdf_prescricao,
+)
+from .pdf_receituario_controle_especial import (
+    gerar_pdf_receituario_controle_especial,
+    gerar_pdf_receituario_controle_especial_por_id,
 )
 from .portal_exames import (
     PORTAL_EXAME_RELEASE_MESSAGE,
