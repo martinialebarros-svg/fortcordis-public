@@ -8,7 +8,7 @@ seja ignorada e a Agenda abra no dia de hoje, como já acontece com uma
 
 ## Causa
 
-`isDateInputValida` (`frontend/app/agenda/page.tsx`) só conferia o formato
+`isDateInputValida` (`frontend/app/agenda/utilitarios.ts`, usado por `frontend/app/agenda/page.tsx`) só conferia o formato
 `AAAA-MM-DD` e se `parseDateInput` devolvia uma data válida. Como
 `new Date(2026, 12, 45)` "rola" para 2027-02-14, `"2026-13-45"` passava, e o
 efeito que lê `?data=` gravava esse texto em `filtroData`,

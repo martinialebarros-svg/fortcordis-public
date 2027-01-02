@@ -1,6 +1,6 @@
 # Especificação
 
-`isDateInputValida`, em `frontend/app/agenda/page.tsx`, só aceita uma data
+`isDateInputValida`, em `frontend/app/agenda/utilitarios.ts`, só aceita uma data
 `AAAA-MM-DD` que existe no calendário: além do formato, a data que
 `parseDateInput` monta precisa voltar ao mesmo texto por `toDateInput`
 (mesmo ano, mês e dia). Uma `?data=` recusada é ignorada, e a Agenda abre no
