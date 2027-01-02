@@ -78,6 +78,7 @@ import {
   normalizarAgendaRotaRegras,
   type AgendaRotaRenderingPolicyConfig,
 } from "@/lib/agenda-route-rules";
+import { isDateInputValida } from "../utilitarios";
 
 const AgendaFullCalendarView = dynamic(() => import("./AgendaFullCalendarView"), {
   ssr: false,
@@ -234,13 +235,6 @@ const toDateInput = (date: Date) => {
   const mes = String(date.getMonth() + 1).padStart(2, "0");
   const dia = String(date.getDate()).padStart(2, "0");
   return `${ano}-${mes}-${dia}`;
-};
-
-const isDateInputValida = (value?: string | null): value is string => {
-  if (!value) return false;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const data = new Date(`${value}T00:00:00`);
-  return !Number.isNaN(data.getTime());
 };
 
 const toTimeInput = (date: Date) => {
