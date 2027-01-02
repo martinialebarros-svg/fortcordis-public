@@ -44,7 +44,10 @@ def _pdf_text(pdf_bytes: bytes) -> str:
 
 def _png_assinatura() -> bytes:
     buffer = BytesIO()
-    PilImage.new("RGB", (80, 30), color=(20, 20, 20)).save(buffer, format="PNG")
+    imagem = PilImage.new("RGB", (80, 30), color=(255, 255, 255))
+    for x in range(10, 70):
+        imagem.putpixel((x, 15), (20, 20, 20))
+    imagem.save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -145,9 +148,8 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
             "Amoxicilina",
             "250 mg",
             "Comprimido 250 mg",
-            "Oral",
-            "Dose: 1 comprimido",
-            "Frequência: 12/12h",
+            "USO ORAL",
+            "1 comprimido, 12/12h, por 7 dias",
             "Administrar apos alimentacao.",
             "IDENTIFICAÇÃO DO COMPRADOR",
             "IDENTIFICAÇÃO DO FORNECEDOR",
@@ -156,7 +158,7 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
             "Nº de cadastro no MAPA",
             "Pelagem/cor",
             "Período de carência",
-            "Por extenso",
+            "Quantidade por extenso",
         ):
             self.assertIn(trecho, texto)
 
@@ -186,7 +188,9 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
         self.assertIn("Endereço completo do tutor:", texto)
         self.assertIn("Endereço completo:", texto)
         self.assertIn(rce.LINHA_VAZIA, texto)
-        self.assertIn("Quantidade (algarismos):", texto)
+        self.assertIn("Quantidade por extenso:", texto)
+        self.assertNotIn("Concentração:", texto)
+        self.assertNotIn("Posologia:", texto)
 
     def test_assinatura_em_imagem_entra_no_pdf(self) -> None:
         pdf = rce._gerar_pdf_receituario_controle_especial_bytes(
@@ -216,9 +220,22 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
         self.assertGreaterEqual(len(imagens), 1)
         self.assertEqual(len(reader.pages), 2)
         texto = _pdf_text(pdf)
-        self.assertIn("Posologia:", texto)
-        self.assertNotIn("Duração: 7 dias", texto)
+        self.assertIn("1 comprimido, 12/12h, por 7 dias", texto)
+        self.assertNotIn("Posologia:", texto)
         self.assertIn("Administrar apos alimentacao.", texto)
+
+    def test_assinatura_perde_o_fundo_branco(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as origem:
+            origem.write(_png_assinatura())
+            caminho = origem.name
+        try:
+            limpo = rce._assinatura_sem_fundo_branco(caminho)
+            with PilImage.open(limpo) as imagem:
+                self.assertEqual(imagem.getpixel((0, 0))[3], 0)
+                self.assertGreater(imagem.getpixel((20, 15))[3], 200)
+            os.unlink(limpo)
+        finally:
+            os.unlink(caminho)
 
     def test_receita_comum_permanece_com_titulo_original(self) -> None:
         pdf = atendimento._gerar_pdf_prescricao_bytes(
