@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../layout-dashboard";
 import api from "@/lib/axios";
@@ -30,7 +30,6 @@ import {
 } from "@/lib/agenda-config";
 import {
   getLaudoEditPath,
-  TIPO_LAUDO_ECOCARDIOGRAMA,
   TIPO_LAUDO_ELETROCARDIOGRAMA,
   TIPO_LAUDO_PRESSAO_ARTERIAL,
   TIPO_LAUDO_ULTRASSOM_ABDOMINAL,
@@ -41,12 +40,8 @@ import {
   FORMA_PAGAMENTO_FALLBACK,
   FORMA_PAGAMENTO_PADRAO,
   normalizarCodigoFormaPagamento,
-  obterOrigemAtendimentoMeta,
-  obterTituloAgendamentoPorOrigem,
   type AgendaStatus,
   type FormaPagamentoConfig,
-  obterAcoesStatusPorFluxo,
-  obterProximosStatus,
   osEstaPaga,
 } from "@/lib/agenda-shared-actions";
 import {
@@ -59,7 +54,6 @@ import {
   PRAZO_REABILITACAO_HORAS_MIN,
   PRAZO_REABILITACAO_HORAS_PADRAO,
   normalizarPrazoReabilitacaoHoras,
-  podeReabilitarReserva,
 } from "@/lib/agenda-reabilitar-reserva";
 import { consultarSaldoCreditoCliente } from "@/lib/credito-cliente";
 import {
@@ -68,13 +62,11 @@ import {
   type WazeDestinoLocal,
 } from "@/lib/waze";
 import { 
-  Calendar, Clock, User, Building, Plus, RefreshCw, X, Trash2,
+  Calendar, Clock, X,
   CheckCircle2, PlayCircle, CheckCircle, XCircle, AlertCircle,
-  Search, ChevronDown, ChevronLeft, ChevronRight, FileText, Download, Stethoscope, Undo2, DollarSign, MapPin, Wallet, TimerReset
 } from "lucide-react";
 import NovoAgendamentoModal from "./NovoAgendamentoModal";
 import type { PedidoAgenda } from "@/lib/whatsapp-pedido-agenda";
-import EquipeAgendamento from "./EquipeAgendamento";
 import ClienteInfoModal from "./ClienteInfoModal";
 import { useFortinho } from "@/components/fortinho/FortinhoProvider";
 import type {
@@ -118,6 +110,13 @@ import ModalOSGerada from "./componentes/ModalOSGerada";
 import ModalReabilitarReserva from "./componentes/ModalReabilitarReserva";
 import ModalReceberPagamento from "./componentes/ModalReceberPagamento";
 import ModalTipoHorario from "./componentes/ModalTipoHorario";
+import AvisoReservasEmAlerta from "./componentes/AvisoReservasEmAlerta";
+import CabecalhoAgenda from "./componentes/CabecalhoAgenda";
+import CardsResumoAgenda from "./componentes/CardsResumoAgenda";
+import FiltrosAgenda from "./componentes/FiltrosAgenda";
+import ListaAgendamentos from "./componentes/ListaAgendamentos";
+import PanoramicaAgenda from "./componentes/PanoramicaAgenda";
+import ResumoFinanceiroAdmin from "./componentes/ResumoFinanceiroAdmin";
 
 
 export default function AgendaPage() {
@@ -1850,37 +1849,12 @@ export default function AgendaPage() {
         )}
 
         {/* Header */}
-        <div className="fc-agenda-header">
-          <div>
-            <span className="fc-agenda-kicker">
-              <Calendar className="h-4 w-4" />
-              Central de agenda
-            </span>
-            <h1>Fluxo clínico</h1>
-            <p>Organize horários, deslocamentos e etapas do atendimento em uma única visão.</p>
-          </div>
-          <div className="fc-agenda-header-actions">
-            <button
-              type="button"
-              onClick={abrirAgendaFullCalendar}
-              className="fc-agenda-button-secondary"
-            >
-              <Calendar className="h-4 w-4" />
-              Calendário completo
-            </button>
-            <button
-              onClick={() => {
-                setAgendamentoEditando(null);
-                setSlotSelecionado(null);
-                setModalAberto(true);
-              }}
-              className="fc-agenda-button-primary"
-            >
-              <Plus className="w-4 h-4" />
-              Novo Agendamento
-            </button>
-          </div>
-        </div>
+        <CabecalhoAgenda
+          abrirAgendaFullCalendar={abrirAgendaFullCalendar}
+          setAgendamentoEditando={setAgendamentoEditando}
+          setSlotSelecionado={setSlotSelecionado}
+          setModalAberto={setModalAberto}
+        />
 
         <div
           className={`fc-agenda-livebar ${
@@ -1896,959 +1870,116 @@ export default function AgendaPage() {
         </div>
 
         {/* Stats Cards */}
-        <div className="fc-agenda-stats">
-          <div className="fc-agenda-stat fc-agenda-stat-ink">
-            <div className="fc-agenda-stat-value">{stats.total}</div>
-            <div className="fc-agenda-stat-label">Total</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-sky">
-            <div className="fc-agenda-stat-value">{stats.agendado}</div>
-            <div className="fc-agenda-stat-label">Agendados</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-amber">
-            <div className="fc-agenda-stat-value">{stats.reservado}</div>
-            <div className="fc-agenda-stat-label">Reservados</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-vital">
-            <div className="fc-agenda-stat-value">{stats.confirmado}</div>
-            <div className="fc-agenda-stat-label">Confirmados</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-gold">
-            <div className="fc-agenda-stat-value">{stats.emAtendimento}</div>
-            <div className="fc-agenda-stat-label">Em atendimento</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-emerald">
-            <div className="fc-agenda-stat-value">{stats.realizado}</div>
-            <div className="fc-agenda-stat-label">Realizados</div>
-          </div>
-          <div className="fc-agenda-stat fc-agenda-stat-cordis">
-            <div className="fc-agenda-stat-value">{stats.cancelado}</div>
-            <div className="fc-agenda-stat-label">Cancelados</div>
-          </div>
-        </div>
+        <CardsResumoAgenda
+          stats={stats}
+        />
 
-        {isAdmin && modoVisualizacao === "lista" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            <div className="fc-agenda-finance-card fc-agenda-finance-card-vital">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-500">
-                    {resumoPeriodoEhDia ? "Realizado no dia" : "Realizado no período"}
-                  </p>
-                  <p className="text-2xl font-bold text-emerald-600">
-                    {carregandoResumoFinanceiro
-                      ? "Carregando..."
-                      : erroResumoFinanceiro
-                        ? "Indisponivel"
-                      : formatarMoedaBRL(resumoFinanceiro?.valor_realizado || 0)}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {erroResumoFinanceiro
-                      ? `Nao foi possivel carregar o resumo de ${dataResumoFinanceiroLabel}`
-                      : `${resumoFinanceiro?.qtd_realizados || 0} atendimento(s) realizado(s) em ${dataResumoFinanceiroLabel}`}
-                  </p>
-                </div>
-                <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-              </div>
-            </div>
-
-            <div className="fc-agenda-finance-card fc-agenda-finance-card-sky">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-500">
-                    {resumoPeriodoEhDia ? "Previsao do agendado" : "Previsao do agendado no período"}
-                  </p>
-                  <p className="text-2xl font-bold text-blue-600">
-                    {carregandoResumoFinanceiro
-                      ? "Carregando..."
-                      : erroResumoFinanceiro
-                        ? "Indisponivel"
-                      : formatarMoedaBRL(resumoFinanceiro?.valor_agendado || 0)}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {erroResumoFinanceiro
-                      ? `Nao foi possivel carregar o resumo de ${dataResumoFinanceiroLabel}`
-                      : `${resumoFinanceiro?.qtd_agendados || 0} atendimento(s) agendado(s) em ${dataResumoFinanceiroLabel}`}
-                  </p>
-                </div>
-                <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <ResumoFinanceiroAdmin
+          isAdmin={isAdmin}
+          modoVisualizacao={modoVisualizacao}
+          resumoPeriodoEhDia={resumoPeriodoEhDia}
+          carregandoResumoFinanceiro={carregandoResumoFinanceiro}
+          erroResumoFinanceiro={erroResumoFinanceiro}
+          formatarMoedaBRL={formatarMoedaBRL}
+          resumoFinanceiro={resumoFinanceiro}
+          dataResumoFinanceiroLabel={dataResumoFinanceiroLabel}
+        />
 
         {/* Filtros */}
-        {reservasEmAlerta.length > 0 && (
-          <div
-            className={`mb-5 rounded-2xl border-2 p-4 shadow-sm ${
-              existeReservaCritica
-                ? "border-red-500 bg-red-50 text-red-950"
-                : "border-amber-400 bg-amber-50 text-amber-950"
-            }`}
-            role="alert"
-            aria-live="assertive"
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle
-                className={`mt-0.5 h-7 w-7 shrink-0 ${
-                  existeReservaCritica ? "text-red-600 animate-pulse" : "text-amber-600"
-                }`}
-              />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-black uppercase tracking-wide">
-                  Ação necessária: {reservasEmAlerta.length} reserva(s) perto de expirar
-                </h2>
-                <p className="mt-1 font-semibold">
-                  Reforce agora com a clínica a necessidade de enviar os dados do tutor e do pet.
-                  Se o prazo vencer, o horário voltará a ficar disponível.
-                </p>
-                <div className="mt-3 grid gap-2">
-                  {reservasEmAlerta.slice(0, 5).map(({ agendamento, prazo }) => (
-                    <div
-                      key={agendamento.id}
-                      className="flex flex-col gap-2 rounded-xl border border-current/20 bg-white/70 p-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="font-bold">
-                          {agendamento.clinica || "Clínica não informada"} — {formatarDataHoraAgendamento(agendamento)}
-                        </div>
-                        <div className="text-sm">
-                          Pet: {agendamento.paciente || "Pendente"} | Tutor: {agendamento.tutor || "Pendente"}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full px-3 py-1 text-sm font-black uppercase ${
-                            prazo.critico ? "bg-red-600 text-white animate-pulse" : "bg-amber-500 text-white"
-                          }`}
-                        >
-                          {prazo.label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAgendamentoEditando(agendamento);
-                            setSlotSelecionado(null);
-                            setModalAberto(true);
-                          }}
-                          className="rounded-lg border border-current px-3 py-1 text-sm font-bold hover:bg-white"
-                        >
-                          Abrir reserva
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <AvisoReservasEmAlerta
+          reservasEmAlerta={reservasEmAlerta}
+          existeReservaCritica={existeReservaCritica}
+          formatarDataHoraAgendamento={formatarDataHoraAgendamento}
+          setAgendamentoEditando={setAgendamentoEditando}
+          setSlotSelecionado={setSlotSelecionado}
+          setModalAberto={setModalAberto}
+        />
 
-        <div className="fc-agenda-filters">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
-            <div className="fc-agenda-view-tabs">
-              <button
-                onClick={() => setModoVisualizacao("lista")}
-                className={`fc-agenda-view-tab ${modoVisualizacao === "lista" ? "fc-agenda-view-tab-active" : ""}`}
-              >
-                Lista
-              </button>
-              <button
-                onClick={() => setModoVisualizacao("panoramica-dia")}
-                className={`fc-agenda-view-tab ${modoVisualizacao === "panoramica-dia" ? "fc-agenda-view-tab-active" : ""}`}
-              >
-                Panoramica Dia
-              </button>
-              <button
-                onClick={() => setModoVisualizacao("panoramica-semana")}
-                className={`fc-agenda-view-tab ${modoVisualizacao === "panoramica-semana" ? "fc-agenda-view-tab-active" : ""}`}
-              >
-                Panoramica Semana
-              </button>
-            </div>
-              {modoVisualizacao === "lista" ? (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">De</span>
-                    <input
-                      type="date"
-                      value={filtroPeriodoInicio}
-                      onChange={(e) => {
-                        const novaDataInicio = e.target.value || hojeLocal();
-                        setFiltroPeriodoInicio(novaDataInicio);
-                        setFiltroPeriodoFim(novaDataInicio);
-                      }}
-                      className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Ate</span>
-                    <input
-                      type="date"
-                      value={filtroPeriodoFim}
-                      min={filtroPeriodoInicio || undefined}
-                      onChange={(e) => setFiltroPeriodoFim(e.target.value || filtroPeriodoInicio || hojeLocal())}
-                      className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button 
-                    onClick={() => navegarData(modoVisualizacao === "panoramica-semana" ? -7 : -1)}
-                    className="p-2 hover:bg-gray-100 rounded-lg"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <input
-                    type="date"
-                    value={filtroData}
-                    onChange={(e) => setFiltroData(e.target.value || hojeLocal())}
-                    className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                  <button 
-                    onClick={() => navegarData(modoVisualizacao === "panoramica-semana" ? 7 : 1)}
-                    className="p-2 hover:bg-gray-100 rounded-lg"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Busca local rápida */}
-              <div className="flex-1 relative min-w-[220px]">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <input
-                  type="text"
-                  placeholder="Busca local nos resultados..."
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Filtro status */}
-              <select
-                value={filtroStatus}
-                onChange={(e) => setFiltroStatus(e.target.value)}
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="todos">Todos os status</option>
-                {AGENDA_STATUS_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-
-              <select
-                value={filtroOrigemAtendimento}
-                onChange={(e) => setFiltroOrigemAtendimento(e.target.value)}
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="todos">Todas as origens</option>
-                <option value="clinica_parceira">Clinica parceira</option>
-                <option value="domiciliar">Atendimento domiciliar</option>
-              </select>
-
-              <button
-                onClick={() => carregarAgendamentos()}
-                className="flex items-center justify-center gap-2 px-4 py-2 text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                Atualizar
-              </button>
-            </div>
-
-            {modoVisualizacao === "lista" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                <input
-                  type="text"
-                  placeholder="Filtrar por animal"
-                  value={filtroPacienteNome}
-                  onChange={(e) => setFiltroPacienteNome(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Filtrar por tutor"
-                  value={filtroTutorNome}
-                  onChange={(e) => setFiltroTutorNome(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-                <select
-                  value={filtroClinicaId}
-                  onChange={(e) => setFiltroClinicaId(e.target.value)}
-                  onFocus={() => void carregarOpcoesClinicasFiltro()}
-                  onPointerDown={() => void carregarOpcoesClinicasFiltro()}
-                  aria-busy={carregandoClinicasFiltro}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="todos">
-                    {carregandoClinicasFiltro ? "Carregando clinicas..." : "Todas as clinicas"}
-                  </option>
-                  {opcoesClinicas.map((clinica) => (
-                    <option key={clinica.id} value={String(clinica.id)}>
-                      {clinica.nome}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={filtroServicoId}
-                  onChange={(e) => setFiltroServicoId(e.target.value)}
-                  onFocus={() => void carregarOpcoesServicosFiltro()}
-                  onPointerDown={() => void carregarOpcoesServicosFiltro()}
-                  aria-busy={carregandoServicosFiltro}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="todos">
-                    {carregandoServicosFiltro ? "Carregando servicos..." : "Todos os servicos"}
-                  </option>
-                  {opcoesServicos.map((servico) => (
-                    <option key={servico.id} value={String(servico.id)}>
-                      {servico.nome}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {modoVisualizacao === "lista" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => carregarAgendamentos()}
-                  className="px-3 py-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg"
-                >
-                  Aplicar filtros
-                </button>
-                <button
-                  type="button"
-                  onClick={limparFiltrosAgenda}
-                  className="px-3 py-1.5 text-sm text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg"
-                >
-                  Limpar filtros
-                </button>
-                <span className="text-xs text-gray-500">
-                  Periodo ativo: {periodoConsulta.inicio} ate {periodoConsulta.fim}
-                </span>
-              </div>
-            )}
-
-            {modoVisualizacao === "lista" && (
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-gray-600">
-                    Estado da agenda no periodo
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    {periodoConsulta.inicio} ate {periodoConsulta.fim}
-                  </span>
-                </div>
-
-                {alertasAgendaLista.length === 0 ? (
-                  <p className="text-sm text-emerald-700">
-                    Sem fechamentos ou janelas especiais no periodo selecionado.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {alertasAgendaLista.map((alerta) => {
-                      const dataLabel = parseDateInput(alerta.data).toLocaleDateString("pt-BR", {
-                        weekday: "short",
-                        day: "2-digit",
-                        month: "2-digit",
-                      });
-                      const fechado = alerta.tipo === "fechada";
-                      return (
-                        <div
-                          key={`${alerta.data}-${alerta.tipo}`}
-                          className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                            fechado
-                              ? "border-red-200 bg-red-50 text-red-700"
-                              : "border-amber-200 bg-amber-50 text-amber-700"
-                          }`}
-                          title={alerta.motivo}
-                        >
-                          <strong className="mr-1">{dataLabel}</strong>
-                          {fechado ? "Agenda fechada" : "Janela especial"} ({alerta.inicio} as {alerta.fim})
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Chips de status */}
-          <div className="fc-agenda-status-strip">
-            {AGENDA_STATUS_LIST.map((status) => {
-              const count = agendamentos.filter(a => a.status === status).length;
-              return (
-                <button
-                  key={status}
-                  onClick={() => setFiltroStatus(filtroStatus === status ? "todos" : status)}
-                  className={`fc-agenda-status-chip ${
-                    filtroStatus === status
-                      ? getStatusColor(status)
-                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                  }`}
-                >
-                  {status} {count > 0 && `(${count})`}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <FiltrosAgenda
+          setModoVisualizacao={setModoVisualizacao}
+          modoVisualizacao={modoVisualizacao}
+          filtroPeriodoInicio={filtroPeriodoInicio}
+          setFiltroPeriodoInicio={setFiltroPeriodoInicio}
+          setFiltroPeriodoFim={setFiltroPeriodoFim}
+          filtroPeriodoFim={filtroPeriodoFim}
+          navegarData={navegarData}
+          filtroData={filtroData}
+          setFiltroData={setFiltroData}
+          busca={busca}
+          setBusca={setBusca}
+          filtroStatus={filtroStatus}
+          setFiltroStatus={setFiltroStatus}
+          filtroOrigemAtendimento={filtroOrigemAtendimento}
+          setFiltroOrigemAtendimento={setFiltroOrigemAtendimento}
+          carregarAgendamentos={carregarAgendamentos}
+          loading={loading}
+          filtroPacienteNome={filtroPacienteNome}
+          setFiltroPacienteNome={setFiltroPacienteNome}
+          filtroTutorNome={filtroTutorNome}
+          setFiltroTutorNome={setFiltroTutorNome}
+          filtroClinicaId={filtroClinicaId}
+          setFiltroClinicaId={setFiltroClinicaId}
+          carregarOpcoesClinicasFiltro={carregarOpcoesClinicasFiltro}
+          carregandoClinicasFiltro={carregandoClinicasFiltro}
+          opcoesClinicas={opcoesClinicas}
+          filtroServicoId={filtroServicoId}
+          setFiltroServicoId={setFiltroServicoId}
+          carregarOpcoesServicosFiltro={carregarOpcoesServicosFiltro}
+          carregandoServicosFiltro={carregandoServicosFiltro}
+          opcoesServicos={opcoesServicos}
+          limparFiltrosAgenda={limparFiltrosAgenda}
+          periodoConsulta={periodoConsulta}
+          alertasAgendaLista={alertasAgendaLista}
+          agendamentos={agendamentos}
+          getStatusColor={getStatusColor}
+        />
 
         {modoVisualizacao === "lista" ? (
-        <div className="fc-agenda-list">
-          {agendamentosFiltrados.length === 0 ? (
-            <div className="fc-agenda-empty">
-              <div className="fc-agenda-empty-icon">
-                <Calendar className="h-6 w-6" />
-              </div>
-              <span>Agenda em repouso</span>
-              <p>
-                {busca ? "Nenhum agendamento encontrado para a busca" : "Nenhum agendamento para esta data"}
-              </p>
-              <button
-                onClick={() => { setAgendamentoEditando(null); setSlotSelecionado(null); setModalAberto(true); }}
-                className="fc-agenda-button-primary mt-5"
-              >
-                <Plus className="h-4 w-4" />
-                Criar Agendamento
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-200">
-              {agendamentosFiltrados.map((ag) => {
-                const StatusIcon = getStatusIcon(ag.status);
-                const proximosStatus = obterProximosStatus(ag.status);
-                const acoesStatus = obterAcoesStatusPorFluxo(ag.status);
-                const laudoVinculado = obterUltimoLaudoVinculado(ag.id);
-                const laudoPronto = podeBaixarLaudo(laudoVinculado?.status);
-                const laudoEco = obterLaudoVinculado(ag.id, TIPO_LAUDO_ECOCARDIOGRAMA);
-                const laudoEletro = obterLaudoVinculado(ag.id, TIPO_LAUDO_ELETROCARDIOGRAMA);
-                const osVinculada = ordensServicoPorAgendamento[ag.id];
-                const osPaga = osEstaPaga(osVinculada?.status);
-                const origemMeta = obterOrigemAtendimentoMeta(ag.origem_atendimento);
-                const tituloAgendamento = obterTituloAgendamentoPorOrigem(ag.origem_atendimento, ag.clinica);
-                const atendimentoDomiciliar =
-                  String(ag.origem_atendimento || "").trim().toLowerCase() === "domiciliar";
-                const destinoNavegacao = atendimentoDomiciliar
-                  ? (ag.tutor_id ? tutoresEndereco[ag.tutor_id] : undefined)
-                  : (ag.clinica_id ? clinicasEndereco[ag.clinica_id] : undefined);
-                const nomeDestinoNavegacao = atendimentoDomiciliar
-                  ? (ag.tutor || "atendimento domiciliar")
-                  : (ag.clinica || "clinica");
-                const podeAbrirWaze = Boolean(montarWazeDestinoLocal(destinoNavegacao));
-                const podeAbrirGoogleMaps = Boolean(montarGoogleMapsDestinoLocal(destinoNavegacao));
-                const prazoReserva = obterEstadoPrazoReserva(ag, agoraReservas);
-                const reservaEmAlerta = Boolean(prazoReserva?.emAlerta);
-                const podeAbrirClienteModal = Boolean(ag.paciente_id || ag.tutor_id);
-                const abrirClienteModal = () => {
-                  if (ag.paciente_id) {
-                    setClienteModalAlvo({ pacienteId: ag.paciente_id });
-                  } else if (ag.tutor_id) {
-                    setClienteModalAlvo({ tutorId: ag.tutor_id });
-                  }
-                };
-
-                return (
-                  <div
-                    key={ag.id}
-                    className={`fc-agenda-list-row ${
-                      reservaEmAlerta
-                        ? prazoReserva?.critico
-                          ? "ring-2 ring-red-500 bg-red-50/70"
-                          : "ring-2 ring-amber-400 bg-amber-50/70"
-                        : ""
-                    }`}
-                  >
-                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
-                      {/* Info Principal */}
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-1 flex-wrap">
-                          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                            <Building className="w-4 h-4 text-gray-400" />
-                            {tituloAgendamento}
-                          </h3>
-                          <span className={origemMeta.badgeClassName}>{origemMeta.descricao}</span>
-                          <span className={`inline-flex items-center gap-2 rounded-lg border-2 px-3 py-1.5 text-sm font-semibold ${getStatusColor(ag.status)}`}>
-                            <StatusIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>Status atual: {ag.status}</span>
-                          </span>
-                          {osPaga && (
-                            <span
-                              className="px-3 py-1 rounded-full text-xs font-medium border flex items-center gap-1 bg-emerald-50 text-emerald-700 border-emerald-200"
-                              title={osVinculada?.numero_os ? `OS ${osVinculada.numero_os} ja recebida no financeiro` : "OS recebida no financeiro"}
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              Pago
-                            </span>
-                          )}
-                        </div>
-
-                        {reservaEmAlerta && prazoReserva && (
-                          <div
-                            className={`mb-3 flex items-start gap-2 rounded-xl border-2 p-3 font-bold ${
-                              prazoReserva.critico
-                                ? "border-red-500 bg-red-100 text-red-900"
-                                : "border-amber-400 bg-amber-100 text-amber-900"
-                            }`}
-                            role="alert"
-                          >
-                            <AlertCircle
-                              className={`mt-0.5 h-5 w-5 shrink-0 ${
-                                prazoReserva.critico ? "animate-pulse" : ""
-                              }`}
-                            />
-                            <div>
-                              <div className="uppercase">
-                                Atenção: esta reserva {prazoReserva.label}
-                              </div>
-                              <div className="text-sm font-semibold">
-                                Reforce agora o envio dos dados do tutor e do pet para evitar a perda do horário.
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="text-base font-semibold text-gray-900 mb-2">
-                          {podeAbrirClienteModal ? (
-                            <button
-                              type="button"
-                              onClick={abrirClienteModal}
-                              className="text-left hover:text-blue-700 hover:underline"
-                              title="Ver e editar dados do cliente"
-                            >
-                              {ag.paciente || "Animal nao informado"}
-                            </button>
-                          ) : (
-                            ag.paciente || "Animal nao informado"
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm text-gray-600">
-                          <div className="flex items-center gap-2">
-                            <User className="w-4 h-4 text-gray-400" />
-                            {podeAbrirClienteModal ? (
-                              <button
-                                type="button"
-                                onClick={abrirClienteModal}
-                                className="hover:text-blue-700 hover:underline"
-                                title="Ver e editar dados do cliente"
-                              >
-                                {ag.tutor || "Tutor nao informado"}
-                              </button>
-                            ) : (
-                              <span>{ag.tutor || "Tutor nao informado"}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-gray-400" />
-                            <span className="font-medium">{formatarDataHoraAgendamento(ag)}</span>
-                          </div>
-                          {ag.servico && (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-gray-700">{ag.servico}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {ag.observacoes && (
-                          <div className="mt-3 text-sm text-gray-500 bg-gray-50 p-2 rounded">
-                            <span className="font-medium">Obs:</span> {ag.observacoes}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Ações */}
-                      <div className="flex flex-wrap gap-2 lg:flex-[1.5_1_0%] lg:justify-end">
-                        {(podeReabilitarReserva(ag.status) || proximosStatus.length > 0) && (
-                          <div
-                            role="group"
-                            aria-label={`Alterar status do agendamento de ${ag.paciente || "animal não informado"}`}
-                            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3"
-                          >
-                            <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
-                              Alterar status
-                            </div>
-                            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                              {/* Reserva expirada pode ser reabilitada sem preencher os dados do paciente agora. */}
-                              {podeReabilitarReserva(ag.status) && (
-                                <button
-                                  type="button"
-                                  onClick={() => abrirModalReabilitarReserva(ag)}
-                                  disabled={reabilitandoReservaId === ag.id}
-                                  title="Reservar este horário novamente por mais um período"
-                                  className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1"
-                                >
-                                  {reabilitandoReservaId === ag.id ? (
-                                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                  ) : (
-                                    <TimerReset className="h-4 w-4" aria-hidden="true" />
-                                  )}
-                                  Reabilitar reserva
-                                </button>
-                              )}
-
-                              {proximosStatus.map((novoStatus) => {
-                                const desfazerRealizado = ag.status === 'Realizado' && novoStatus === 'Em atendimento';
-                                const Icon = desfazerRealizado ? Undo2 : getStatusIcon(novoStatus);
-                                const actionLabel = desfazerRealizado
-                                  ? "Desfazer realizado"
-                                  : acoesStatus.find((acao) => acao.status === novoStatus)?.label || novoStatus;
-
-                                return (
-                                  <button
-                                    key={novoStatus}
-                                    type="button"
-                                    onClick={() => atualizarStatus(ag.id, novoStatus)}
-                                    disabled={atualizandoStatus === ag.id}
-                                    className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 ${proximosStatus.length === 1 ? "col-span-2 sm:col-span-1" : ""}`}
-                                  >
-                                    {atualizandoStatus === ag.id ? (
-                                      <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                    ) : (
-                                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                    )}
-                                    {actionLabel}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        {osVinculada && (
-                          <button
-                            onClick={() => abrirRecebimentoPagamentoModal(ag.id)}
-                            disabled={osPaga || recebendoPagamentoId === ag.id}
-                            className={`px-3 py-1.5 text-sm rounded-lg transition-colors flex items-center gap-1 ${
-                              osPaga
-                                ? "text-emerald-700 bg-emerald-50 border border-emerald-200 cursor-not-allowed"
-                                : "text-orange-700 hover:text-orange-900 hover:bg-orange-50 border border-orange-200"
-                            }`}
-                            title={
-                              osPaga
-                                ? `OS ${osVinculada.numero_os || osVinculada.id} ja paga`
-                                : `Receber OS ${osVinculada.numero_os || osVinculada.id}`
-                            }
-                          >
-                            {recebendoPagamentoId === ag.id ? (
-                              <RefreshCw className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Wallet className="w-4 h-4" />
-                            )}
-                            {osPaga ? "Pago" : "Receber"}
-                          </button>
-                        )}
-
-                        <EquipeAgendamento id={ag.id} paciente={ag.paciente} />
-                        {/* Editar */}
-                        <button
-                          onClick={() => { setAgendamentoEditando(ag); setSlotSelecionado(null); setModalAberto(true); }}
-                          className="px-3 py-1.5 text-sm text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
-                        >
-                          Editar
-                        </button>
-
-                        <button
-                          onClick={() => abrirFluxoAtendimento(ag)}
-                          className="px-3 py-1.5 text-sm text-purple-700 hover:text-purple-900 hover:bg-purple-50 rounded-lg transition-colors flex items-center gap-1"
-                          title="Abrir atendimento clinico para este agendamento"
-                        >
-                          <Stethoscope className="w-4 h-4" />
-                          Atender
-                        </button>
-
-                        <button
-                          onClick={() => abrirWazeParaDestino(destinoNavegacao, nomeDestinoNavegacao)}
-                          disabled={!podeAbrirWaze}
-                          className={`px-3 py-1.5 text-sm rounded-lg transition-colors flex items-center gap-1 ${
-                            podeAbrirWaze
-                              ? "text-sky-700 hover:text-sky-900 hover:bg-sky-50"
-                              : "text-gray-400 bg-gray-50 cursor-not-allowed"
-                          }`}
-                          title={
-                            podeAbrirWaze
-                              ? `Abrir Waze para ${nomeDestinoNavegacao || "destino"}`
-                              : "Destino sem endereco cadastrado"
-                          }
-                        >
-                          <img
-                            src="/icons/waze.svg"
-                            alt="Waze"
-                            className="h-[19.4px] w-[19.4px] rounded-sm object-contain"
-                            loading="lazy"
-                          />
-                          Waze
-                        </button>
-
-                        <button
-                          onClick={() => abrirGoogleMapsParaDestino(destinoNavegacao, nomeDestinoNavegacao)}
-                          disabled={!podeAbrirGoogleMaps}
-                          className={`px-3 py-1.5 text-sm rounded-lg transition-colors flex items-center gap-1 ${
-                            podeAbrirGoogleMaps
-                              ? "text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50"
-                              : "text-gray-400 bg-gray-50 cursor-not-allowed"
-                          }`}
-                          title={
-                            podeAbrirGoogleMaps
-                              ? `Abrir Google Maps para ${nomeDestinoNavegacao || "destino"}`
-                              : "Destino sem endereco cadastrado"
-                          }
-                        >
-                          <MapPin className="h-4 w-4" />
-                          Maps
-                        </button>
-
-                        <details className="fc-agenda-row-menu">
-                          <summary
-                            className="list-none px-3 py-1.5 text-sm text-teal-700 hover:text-teal-900 hover:bg-teal-50 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                            title="Escolher tipo de laudo"
-                          >
-                            <FileText className="w-4 h-4" />
-                            Laudar
-                            <ChevronDown className="w-4 h-4" />
-                          </summary>
-                          <div className="fc-agenda-row-menu-panel">
-                            <button
-                              type="button"
-                              onClick={() => abrirFluxoLaudo(ag, TIPO_LAUDO_ECOCARDIOGRAMA)}
-                              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
-                            >
-                              <span>Ecocardiograma</span>
-                              <span className="text-xs text-gray-500">
-                                {laudoEco ? "Editar existente" : "Novo laudo"}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => abrirFluxoLaudo(ag, TIPO_LAUDO_ELETROCARDIOGRAMA)}
-                              className="flex w-full items-center justify-between gap-3 border-t px-4 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
-                            >
-                              <span>Eletrocardiograma</span>
-                              <span className="text-xs text-gray-500">
-                                {laudoEletro ? "Ver existente" : "Upload PDF"}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => abrirFluxoLaudo(ag, TIPO_LAUDO_PRESSAO_ARTERIAL)}
-                              className="flex w-full items-center justify-between gap-3 border-t px-4 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
-                            >
-                              <span>Pressao arterial</span>
-                              <span className="text-xs text-gray-500">
-                                {obterLaudoVinculado(ag.id, TIPO_LAUDO_PRESSAO_ARTERIAL) ? "Editar existente" : "Novo laudo"}
-                              </span>
-                            </button>
-                          </div>
-                        </details>
-
-                        {laudoVinculado && laudoPronto && (
-                          <button
-                            onClick={() => baixarLaudoPdf(ag)}
-                            className="px-3 py-1.5 text-sm text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1"
-                            title={`Baixar ${laudoVinculado.titulo}`}
-                          >
-                            <Download className="w-4 h-4" />
-                            Baixar laudo
-                          </button>
-                        )}
-
-                        {/* Excluir */}
-                        <button
-                          onClick={() => setConfirmando({ id: ag.id, acao: "excluir" })}
-                          className="p-1.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ListaAgendamentos
+          agendamentosFiltrados={agendamentosFiltrados}
+          busca={busca}
+          setAgendamentoEditando={setAgendamentoEditando}
+          setSlotSelecionado={setSlotSelecionado}
+          setModalAberto={setModalAberto}
+          getStatusIcon={getStatusIcon}
+          obterUltimoLaudoVinculado={obterUltimoLaudoVinculado}
+          podeBaixarLaudo={podeBaixarLaudo}
+          obterLaudoVinculado={obterLaudoVinculado}
+          ordensServicoPorAgendamento={ordensServicoPorAgendamento}
+          tutoresEndereco={tutoresEndereco}
+          clinicasEndereco={clinicasEndereco}
+          agoraReservas={agoraReservas}
+          setClienteModalAlvo={setClienteModalAlvo}
+          getStatusColor={getStatusColor}
+          formatarDataHoraAgendamento={formatarDataHoraAgendamento}
+          abrirModalReabilitarReserva={abrirModalReabilitarReserva}
+          reabilitandoReservaId={reabilitandoReservaId}
+          atualizarStatus={atualizarStatus}
+          atualizandoStatus={atualizandoStatus}
+          abrirRecebimentoPagamentoModal={abrirRecebimentoPagamentoModal}
+          recebendoPagamentoId={recebendoPagamentoId}
+          abrirFluxoAtendimento={abrirFluxoAtendimento}
+          abrirWazeParaDestino={abrirWazeParaDestino}
+          abrirGoogleMapsParaDestino={abrirGoogleMapsParaDestino}
+          abrirFluxoLaudo={abrirFluxoLaudo}
+          baixarLaudoPdf={baixarLaudoPdf}
+          setConfirmando={setConfirmando}
+        />
         ) : (
-        <div className="bg-white shadow rounded-lg overflow-hidden border">
-          <div className="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
-            <div className="text-sm text-gray-700 font-medium">
-              {modoVisualizacao === "panoramica-semana"
-                ? `Semana de ${formatarDiaPanoramica(diasPanoramica[0])} até ${formatarDiaPanoramica(diasPanoramica[diasPanoramica.length - 1])}`
-                : `Dia ${formatarDiaPanoramica(diasPanoramica[0])}`}
-            </div>
-            <div className="text-xs text-gray-500">
-              Clique em um horário livre para agendar
-            </div>
-          </div>
-
-          <div className="overflow-auto">
-            <div
-              className="grid min-w-[860px]"
-              style={{ gridTemplateColumns: `80px repeat(${diasPanoramica.length}, minmax(180px, 1fr))` }}
-            >
-              <div className="sticky top-0 z-20 bg-gray-100 border-b border-r px-2 py-2 text-xs font-semibold text-gray-600">
-                Hora
-              </div>
-              {diasPanoramica.map((dia) => (
-                <div
-                  key={`head-${dia}`}
-                  className="sticky top-0 z-10 bg-gray-100 border-b border-r px-3 py-2 text-sm font-semibold text-gray-700"
-                >
-                  <div>{formatarDiaPanoramica(dia)}</div>
-                  {jornadaPanoramicaPorDia.get(dia)?.fechado && (
-                    <div className="mt-1 inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-700">
-                      Agenda fechada
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {slotsPanoramica.map((slot) => (
-                <Fragment key={`row-${slot}`}>
-                  <div
-                    key={`hora-${slot}`}
-                    className="border-b border-r px-2 py-3 text-xs font-medium text-gray-500 bg-gray-50"
-                  >
-                    {slot}
-                  </div>
-                  {diasPanoramica.map((dia) => {
-                    const chave = `${dia}|${slot}`;
-                    const itens = mapaOcupacao.get(chave) || [];
-                    const jornadaDia = jornadaPanoramicaPorDia.get(dia);
-                    const slotDisponivel = jornadaDia ? slotDentroDaJornada(slot, jornadaDia) : false;
-
-                    if (itens.length === 0 && !slotDisponivel) {
-                      if (isAdmin) {
-                        return (
-                          <button
-                            key={chave}
-                            type="button"
-                            onClick={() => abrirNovoNoHorario(dia, slot)}
-                            className="border-b border-r px-2 py-2 text-left bg-amber-50 hover:bg-amber-100 text-amber-700 transition-colors"
-                            title={jornadaDia?.motivo || "Agenda fechada"}
-                          >
-                            <div className="text-xs font-semibold">Agenda fechada</div>
-                            <div className="text-[11px]">Agendar com confirmação</div>
-                          </button>
-                        );
-                      }
-
-                      return (
-                        <div
-                          key={chave}
-                          className="border-b border-r px-2 py-2 text-left bg-gray-100 text-gray-400"
-                          title={jornadaDia?.motivo || "Agenda fechada"}
-                        >
-                          <div className="text-xs font-semibold text-gray-600">Agenda fechada</div>
-                        </div>
-                      );
-                    }
-
-                    if (itens.length === 0) {
-                      return (
-                        <button
-                          key={chave}
-                          onClick={() => abrirNovoNoHorario(dia, slot)}
-                          className="border-b border-r px-2 py-2 text-left bg-emerald-50 hover:bg-emerald-100 transition-colors"
-                        >
-                          <div className="text-xs font-semibold text-emerald-700">Livre</div>
-                          <div className="text-[11px] text-emerald-600">Clique para agendar</div>
-                        </button>
-                      );
-                    }
-
-                    const primeiro = itens[0];
-                    const statusPrimeiro = String(primeiro.status || "");
-                    const origemPrimeiro = obterOrigemAtendimentoMeta(primeiro.origem_atendimento);
-                    const tituloPrimeiro = obterTituloAgendamentoPorOrigem(primeiro.origem_atendimento, primeiro.clinica);
-                    const slotReservado = statusPrimeiro === "Reservado";
-                    const prazoReservaPrimeiro = obterEstadoPrazoReserva(primeiro, agoraReservas);
-                    const reservaEmAlerta = Boolean(prazoReservaPrimeiro?.emAlerta);
-                    const slotClasses = slotReservado && reservaEmAlerta
-                      ? {
-                          container: `border-b border-r px-2 py-2 text-left transition-colors ${
-                            prazoReservaPrimeiro?.critico
-                              ? "bg-red-100 hover:bg-red-200 ring-2 ring-inset ring-red-500"
-                              : "bg-amber-100 hover:bg-amber-200 ring-2 ring-inset ring-amber-400"
-                          }`,
-                          titulo: prazoReservaPrimeiro?.critico
-                            ? "text-xs font-black text-red-900 truncate"
-                            : "text-xs font-black text-amber-900 truncate",
-                          texto: prazoReservaPrimeiro?.critico
-                            ? "text-[11px] text-red-800 truncate"
-                            : "text-[11px] text-amber-800 truncate",
-                          extra: prazoReservaPrimeiro?.critico
-                            ? "text-[11px] text-red-700"
-                            : "text-[11px] text-amber-700",
-                          badge: prazoReservaPrimeiro?.critico
-                            ? "inline-flex items-center rounded-full border border-red-600 bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white animate-pulse"
-                            : "inline-flex items-center rounded-full border border-amber-500 bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white",
-                        }
-                      : slotReservado
-                      ? {
-                          container: "border-b border-r px-2 py-2 text-left bg-amber-50 hover:bg-amber-100 transition-colors",
-                          titulo: "text-xs font-bold text-amber-800 truncate",
-                          texto: "text-[11px] text-amber-700 truncate",
-                          extra: "text-[11px] text-amber-600",
-                          badge: "inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800",
-                        }
-                      : {
-                          container: "border-b border-r px-2 py-2 text-left bg-red-50 hover:bg-red-100 transition-colors",
-                          titulo: "text-xs font-bold text-red-800 truncate",
-                          texto: "text-[11px] text-red-600 truncate",
-                          extra: "text-[11px] text-red-500",
-                          badge: "inline-flex items-center rounded-full border border-red-200 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800",
-                        };
-                    return (
-                      <button
-                        key={chave}
-                        onClick={() => { setAgendamentoEditando(primeiro); setSlotSelecionado(null); setModalAberto(true); }}
-                        className={slotClasses.container}
-                      >
-                        <div className={slotClasses.titulo}>
-                          {tituloPrimeiro}
-                        </div>
-                        <div className="mt-1 mb-1 flex flex-wrap gap-1">
-                          <span className={origemPrimeiro.compactBadgeClassName}>{origemPrimeiro.label}</span>
-                          <span className={slotClasses.badge}>{statusPrimeiro || "Agendado"}</span>
-                        </div>
-                        {reservaEmAlerta && prazoReservaPrimeiro && (
-                          <div className={`${slotClasses.extra} mb-1 font-black uppercase`}>
-                            Atenção: {prazoReservaPrimeiro.label}
-                          </div>
-                        )}
-                        <div className={slotClasses.texto}>
-                          {primeiro.paciente || "Animal nao informado"}
-                        </div>
-                        <div className={slotClasses.texto}>
-                          Tutor: {primeiro.tutor || "Nao informado"}
-                        </div>
-                        {primeiro.servico && (
-                          <div className={`${slotClasses.extra} truncate`}>
-                            {primeiro.servico}
-                          </div>
-                        )}
-                        {itens.length > 1 && (
-                          <div className={`${slotClasses.extra} font-medium`}>
-                            +{itens.length - 1} no mesmo slot
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </Fragment>
-              ))}
-            </div>
-          </div>
-        </div>
+        <PanoramicaAgenda
+          modoVisualizacao={modoVisualizacao}
+          formatarDiaPanoramica={formatarDiaPanoramica}
+          diasPanoramica={diasPanoramica}
+          jornadaPanoramicaPorDia={jornadaPanoramicaPorDia}
+          slotsPanoramica={slotsPanoramica}
+          mapaOcupacao={mapaOcupacao}
+          isAdmin={isAdmin}
+          abrirNovoNoHorario={abrirNovoNoHorario}
+          agoraReservas={agoraReservas}
+          setAgendamentoEditando={setAgendamentoEditando}
+          setSlotSelecionado={setSlotSelecionado}
+          setModalAberto={setModalAberto}
+        />
         )}
 
         {/* Modal de Confirmação */}
