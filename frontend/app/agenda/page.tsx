@@ -40,7 +40,6 @@ import {
   AGENDA_STATUS_LIST,
   FORMA_PAGAMENTO_FALLBACK,
   FORMA_PAGAMENTO_PADRAO,
-  descricaoFormaPagamentoConfig,
   normalizarCodigoFormaPagamento,
   obterOrigemAtendimentoMeta,
   obterTituloAgendamentoPorOrigem,
@@ -59,12 +58,9 @@ import {
   PRAZO_REABILITACAO_HORAS_MAX,
   PRAZO_REABILITACAO_HORAS_MIN,
   PRAZO_REABILITACAO_HORAS_PADRAO,
-  calcularPrazoReabilitacao,
   normalizarPrazoReabilitacaoHoras,
   podeReabilitarReserva,
 } from "@/lib/agenda-reabilitar-reserva";
-import BaixaCredito from "@/components/financeiro/BaixaCredito";
-import { ajustarPagamentoSugerido } from "@/lib/recebimento-desconto";
 import { consultarSaldoCreditoCliente } from "@/lib/credito-cliente";
 import {
   montarGoogleMapsDestinoLocal,
@@ -74,7 +70,7 @@ import {
 import { 
   Calendar, Clock, User, Building, Plus, RefreshCw, X, Trash2,
   CheckCircle2, PlayCircle, CheckCircle, XCircle, AlertCircle,
-  Search, ChevronDown, ChevronLeft, ChevronRight, Sun, Moon, FileText, Download, Stethoscope, Undo2, DollarSign, MapPin, Wallet, TimerReset
+  Search, ChevronDown, ChevronLeft, ChevronRight, FileText, Download, Stethoscope, Undo2, DollarSign, MapPin, Wallet, TimerReset
 } from "lucide-react";
 import NovoAgendamentoModal from "./NovoAgendamentoModal";
 import type { PedidoAgenda } from "@/lib/whatsapp-pedido-agenda";
@@ -117,6 +113,11 @@ import {
   criarIdempotencyKeyWhatsApp,
   SLOT_INTERVALO_PADRAO_MIN,
 } from "./utilitarios";
+import ModalConfirmarExclusao from "./componentes/ModalConfirmarExclusao";
+import ModalOSGerada from "./componentes/ModalOSGerada";
+import ModalReabilitarReserva from "./componentes/ModalReabilitarReserva";
+import ModalReceberPagamento from "./componentes/ModalReceberPagamento";
+import ModalTipoHorario from "./componentes/ModalTipoHorario";
 
 
 export default function AgendaPage() {
@@ -2851,566 +2852,77 @@ export default function AgendaPage() {
         )}
 
         {/* Modal de Confirmação */}
-        {confirmando && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-              <h3 className="text-lg font-bold text-gray-900 mb-2">
-                {confirmando.acao === "excluir" ? "Excluir Agendamento" : "Confirmar Ação"}
-              </h3>
-              <p className="text-gray-600 mb-6">
-                {confirmando.acao === "excluir"
-                  ? "Tem certeza que deseja excluir este agendamento? Esta ação não pode ser desfeita."
-                  : "Tem certeza que deseja realizar esta ação?"}
-              </p>
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setConfirmando(null)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={() => {
-                    if (confirmando.acao === "excluir") {
-                      excluirAgendamento(confirmando.id);
-                    }
-                  }}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-                >
-                  Excluir
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <ModalConfirmarExclusao
+          confirmando={confirmando}
+          setConfirmando={setConfirmando}
+          excluirAgendamento={excluirAgendamento}
+        />
 
         {/* Modal de reabilitação de reserva expirada */}
-        {modalReabilitarReserva && (() => {
-          const horasInformadas = normalizarPrazoReabilitacaoHoras(prazoReabilitacaoHoras);
-          const previsao =
-            horasInformadas === null
-              ? null
-              : calcularPrazoReabilitacao(horasInformadas, modalReabilitarReserva.inicio);
-          const salvando = reabilitandoReservaId === modalReabilitarReserva.id;
-
-          return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-              <div className="mx-4 w-full max-w-md rounded-lg bg-white p-6">
-                <h3 className="text-lg font-bold text-gray-900">Reabilitar reserva</h3>
-                <p className="mt-1 text-sm text-gray-600">
-                  A reserva de{" "}
-                  <span className="font-semibold">
-                    {obterTituloAgendamentoPorOrigem(
-                      modalReabilitarReserva.origem_atendimento,
-                      modalReabilitarReserva.clinica
-                    )}
-                  </span>{" "}
-                  em {formatarDataHoraAgendamento(modalReabilitarReserva)} volta a segurar o
-                  horário por mais um período, até a clínica enviar os dados do paciente.
-                </p>
-
-                <div className="mt-4">
-                  <label
-                    htmlFor="reabilitar-reserva-horas"
-                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-amber-800"
-                  >
-                    Novo prazo para confirmação
-                  </label>
-                  <div className="flex max-w-xs overflow-hidden rounded-lg border border-amber-300 bg-white focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-200">
-                    <input
-                      id="reabilitar-reserva-horas"
-                      type="number"
-                      min={PRAZO_REABILITACAO_HORAS_MIN}
-                      max={PRAZO_REABILITACAO_HORAS_MAX}
-                      step="0.5"
-                      inputMode="decimal"
-                      value={prazoReabilitacaoHoras}
-                      onChange={(event) => setPrazoReabilitacaoHoras(event.target.value)}
-                      className="min-w-0 flex-1 border-0 px-3 py-2 text-gray-900 outline-none"
-                    />
-                    <span className="flex items-center border-l border-amber-200 bg-amber-50 px-3 font-medium text-amber-800">
-                      horas
-                    </span>
-                  </div>
-                  <div className="mt-2 text-sm">
-                    {horasInformadas === null ? (
-                      <span className="text-red-600">
-                        Informe um prazo entre {PRAZO_REABILITACAO_HORAS_MIN} e{" "}
-                        {PRAZO_REABILITACAO_HORAS_MAX} horas.
-                      </span>
-                    ) : previsao?.indisponivel ? (
-                      <span className="text-red-600">
-                        Este horário está próximo demais (ou já passou) para uma nova reserva.
-                        Agende direto com os dados do paciente ou escolha outro horário.
-                      </span>
-                    ) : (
-                      <span className="text-gray-700">
-                        Confirmar até <span className="font-semibold">{previsao?.prazoLegivel}</span>
-                        {previsao?.encurtado
-                          ? " (encurtado para terminar antes do horário reservado)"
-                          : ""}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-                  O sistema confere se o horário continua livre e sem conflito com outros
-                  agendamentos antes de reservar de novo. Avise a clínica do novo prazo pelo
-                  WhatsApp.
-                </p>
-
-                <div className="mt-6 flex justify-end gap-3">
-                  <button
-                    onClick={() => setModalReabilitarReserva(null)}
-                    disabled={salvando}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-gray-600 hover:text-gray-900"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={confirmarReabilitacaoReserva}
-                    disabled={salvando || horasInformadas === null || Boolean(previsao?.indisponivel)}
-                    className="flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {salvando ? (
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <TimerReset className="h-4 w-4" />
-                    )}
-                    Reabilitar reserva
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        <ModalReabilitarReserva
+          modalReabilitarReserva={modalReabilitarReserva}
+          prazoReabilitacaoHoras={prazoReabilitacaoHoras}
+          reabilitandoReservaId={reabilitandoReservaId}
+          formatarDataHoraAgendamento={formatarDataHoraAgendamento}
+          setPrazoReabilitacaoHoras={setPrazoReabilitacaoHoras}
+          setModalReabilitarReserva={setModalReabilitarReserva}
+          confirmarReabilitacaoReserva={confirmarReabilitacaoReserva}
+        />
 
         {/* Modal de Seleção de Tipo de Horário */}
-        {modalTipoHorario && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-              <h3 className="text-lg font-bold text-gray-900 mb-2">
-                Selecionar Tipo de Horário
-              </h3>
-              <p className="text-gray-600 mb-6">
-                Este atendimento foi realizado em qual tipo de horário? Isso afetará o valor calculado na Ordem de Serviço.
-              </p>
-              
-              <div className="grid grid-cols-2 gap-3 mb-6">
-                <button
-                  onClick={() => setTipoHorario("comercial")}
-                  className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
-                    tipoHorario === "comercial" 
-                      ? "border-blue-500 bg-blue-50" 
-                      : "border-gray-200 hover:border-blue-300"
-                  }`}
-                >
-                  <Sun className="w-8 h-8 text-amber-500" />
-                  <span className="font-medium text-gray-900">Comercial</span>
-                  <span className="text-xs text-gray-500">Seg-Sex 8h-18h</span>
-                </button>
-                
-                <button
-                  onClick={() => setTipoHorario("plantao")}
-                  className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
-                    tipoHorario === "plantao" 
-                      ? "border-blue-500 bg-blue-50" 
-                      : "border-gray-200 hover:border-blue-300"
-                  }`}
-                >
-                  <Moon className="w-8 h-8 text-indigo-500" />
-                  <span className="font-medium text-gray-900">Plantão</span>
-                  <span className="text-xs text-gray-500">Fora do horário</span>
-                </button>
-              </div>
-              
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setModalTipoHorario(null)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={confirmarRealizado}
-                  disabled={atualizandoStatus !== null}
-                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center gap-2"
-                >
-                  {atualizandoStatus === modalTipoHorario.id ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle className="w-4 h-4" />
-                  )}
-                  Confirmar Realizado
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <ModalTipoHorario
+          modalTipoHorario={modalTipoHorario}
+          setTipoHorario={setTipoHorario}
+          tipoHorario={tipoHorario}
+          setModalTipoHorario={setModalTipoHorario}
+          confirmarRealizado={confirmarRealizado}
+          atualizandoStatus={atualizandoStatus}
+        />
 
-        {modalPagamentoAberto && agendamentoPagamentoId !== null && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="mx-4 max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-white p-6">
-              <h3 className="text-lg font-semibold text-gray-900">Receber pagamento</h3>
-              <p className="mt-1 text-sm text-gray-600">
-                Informe as formas de pagamento da OS vinculada ao agendamento.
-              </p>
-
-              {carregandoSaldoCreditoPagamento && (
-                <div className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs text-cyan-800">
-                  Consultando credito ativo do cliente...
-                </div>
-              )}
-              {!carregandoSaldoCreditoPagamento && erroSaldoCreditoPagamento && (
-                <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  {erroSaldoCreditoPagamento}
-                </div>
-              )}
-              {!carregandoSaldoCreditoPagamento && saldoCreditoClientePagamento > 0 && (
-                <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Cliente com credito ativo: <strong>{formatarMoedaBRL(saldoCreditoClientePagamento)}</strong>.
-                  Avalie com o cliente se deseja usar esse saldo antes de confirmar o recebimento.
-                </div>
-              )}
-
-              <div className="mt-4 space-y-3">
-                {pagamentosRecebimento.map((pagamento, index) => (
-                  <div key={pagamento.id} className="rounded-lg border border-gray-200 p-3">
-                    <div className="mb-2 text-xs font-medium text-gray-500">Pagamento {index + 1}</div>
-                    <label className="block text-xs font-medium text-gray-600">Forma de pagamento</label>
-                    <select
-                      value={pagamento.forma_codigo}
-                      onChange={(event) => atualizarLinhaPagamento(pagamento.id, "forma_codigo", event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    >
-                      {formasPagamentoDisponiveis.map((forma) => {
-                        const codigo = normalizarCodigoFormaPagamento(forma.codigo);
-                        return (
-                          <option key={`${codigo}-${forma.id ?? "fallback"}`} value={codigo}>
-                            {descricaoFormaPagamentoConfig(forma)}
-                          </option>
-                        );
-                      })}
-                    </select>
-
-                    <label className="mt-2 block text-xs font-medium text-gray-600">Valor</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={pagamento.valor}
-                      onChange={(event) => atualizarLinhaPagamento(pagamento.id, "valor", event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-                      <span>
-                        Taxa estimada:{" "}
-                        {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                          resumoPagamentoModal.linhas[index]?.taxa || 0
-                        )}
-                      </span>
-                      {pagamentosRecebimento.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removerLinhaPagamento(pagamento.id)}
-                          className="text-red-600 hover:text-red-700"
-                        >
-                          Remover
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={adicionarLinhaPagamento}
-                className="mt-3 text-sm font-medium text-blue-600 hover:text-blue-700"
-              >
-                + Adicionar forma de pagamento
-              </button>
-
-              <label className="mt-4 block text-sm font-medium text-gray-700">Data do recebimento</label>
-              <input
-                type="date"
-                value={dataRecebimentoPagamento}
-                onChange={(event) => setDataRecebimentoPagamento(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-
-              <label className="mt-4 block text-sm font-medium text-gray-700">Desconto aplicado na OS</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                max={Math.max(0, Number(resumoPagamentoModal.valorOsBruto || 0))}
-                value={descontoPagamento}
-                onChange={(event) => {
-                  const desconto = Math.max(0, Math.min(parseMoneyValue(event.target.value), resumoPagamentoModal.valorOsBruto));
-                  setPagamentosRecebimento((prev) => ajustarPagamentoSugerido(
-                    prev, resumoPagamentoModal.valorOs, resumoPagamentoModal.valorOsBruto - desconto, resumoPagamentoModal.creditoUtilizado
-                  ));
-                  setDescontoPagamento(event.target.value);
-                }}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-              <div className="mt-1 text-xs text-gray-500">
-                Valor bruto da OS: {formatarMoedaBRL(Number(resumoPagamentoModal.valorOsBruto || 0))}. A sugestao de pagamento acompanha o desconto; confira o valor efetivamente recebido.
-              </div>
-
-              {!carregandoSaldoCreditoPagamento && saldoCreditoClientePagamento > 0 && (
-                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                  <label className="flex items-center gap-2 text-sm font-medium text-amber-900">
-                    <input
-                      type="checkbox"
-                      checked={usarCreditoClientePagamento}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setUsarCreditoClientePagamento(checked);
-                        if (checked) {
-                          const coberturaAtual = Math.max(
-                            0,
-                            Number(resumoPagamentoModal.valorOs || 0) - Number(resumoPagamentoModal.totalBruto || 0)
-                          );
-                          const sugestao = Math.min(
-                            Number(saldoCreditoClientePagamento || 0),
-                            coberturaAtual > 0 ? coberturaAtual : Number(resumoPagamentoModal.valorOs || 0)
-                          );
-                          setValorCreditoUtilizadoPagamento(toMoneyInput(sugestao));
-                        }
-                      }}
-                    />
-                    Usar credito do cliente neste recebimento
-                  </label>
-                  {usarCreditoClientePagamento && (
-                    <div className="mt-2">
-                      <label className="block text-xs font-medium text-amber-900">Valor do credito a usar</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        max={Number(saldoCreditoClientePagamento || 0)}
-                        value={valorCreditoUtilizadoPagamento}
-                        onChange={(event) => setValorCreditoUtilizadoPagamento(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-amber-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                      />
-                      <div className="mt-1 text-xs text-amber-800">
-                        Saldo disponivel: {formatarMoedaBRL(saldoCreditoClientePagamento)}.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3">
-                <label className="flex items-start gap-2 text-sm font-medium text-green-900">
-                  <input
-                    type="checkbox"
-                    checked={enviarReciboPdfWhatsAppAposRecebimento}
-                    onChange={(event) => setEnviarReciboPdfWhatsAppAposRecebimento(event.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Enviar o recibo em PDF para a clinica pelo WhatsApp oficial apos registrar
-                    <span className="mt-1 block text-xs font-normal text-green-800">
-                      O documento informa OS, data do atendimento, servico, tutor e pet.
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              <BaixaCredito
-                onBusy={setBaixandoCredito}
-                key={agendamentoPagamentoAtual?.paciente_id}
-                pacienteId={agendamentoPagamentoAtual?.paciente_id}
-                clinicaId={agendamentoPagamentoAtual?.clinica_id}
-                onSaldoCliente={(saldo) => {
-                  setSaldoCreditoClientePagamento(Math.max(0, saldo));
-                  setUsarCreditoClientePagamento(false);
-                  setValorCreditoUtilizadoPagamento("0.00");
-                }}
-              />
-
-              {resumoPagamentoModal.excedente > 0 && (
-                <>
-                  <label className="mt-4 block text-sm font-medium text-gray-700">
-                    Excedente detectado. Destino do credito
-                  </label>
-                  <select
-                    value={destinoCreditoExcedente}
-                    onChange={(event) =>
-                      setDestinoCreditoExcedente(event.target.value as "cliente" | "clinica" | "nenhum")
-                    }
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  >
-                    <option value="cliente">Cliente</option>
-                    <option value="clinica">Clinica</option>
-                    <option value="nenhum">Nao gerar credito</option>
-                  </select>
-                </>
-              )}
-
-              <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
-                <div className="flex justify-between">
-                  <span>Valor bruto da OS</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.valorOsBruto || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Desconto aplicado</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.descontoAplicado || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Valor liquido da OS</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.valorOs || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Total bruto informado</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.totalBruto || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Credito aplicado</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.creditoUtilizado || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Total coberto</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.totalCoberto || 0
-                    )}
-                  </strong>
-                </div>
-                <div className="mt-1 flex justify-between">
-                  <span>Total de taxas estimadas</span>
-                  <strong>
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.totalTaxa || 0
-                    )}
-                  </strong>
-                </div>
-                {resumoPagamentoModal.faltante > 0 && (
-                  <div className="mt-1 text-red-700">
-                    Falta cobrir{" "}
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.faltante
-                    )}
-                    .
-                  </div>
-                )}
-                {resumoPagamentoModal.excedente > 0 && (
-                  <div className="mt-1 text-emerald-700">
-                    Excedente para credito:{" "}
-                    {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
-                      resumoPagamentoModal.excedente
-                    )}
-                    .
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  disabled={baixandoCredito}
-                  type="button"
-                  onClick={() => {
-                    setModalPagamentoAberto(false);
-                    setAgendamentoPagamentoId(null);
-                    setSaldoCreditoClientePagamento(0);
-                    setCarregandoSaldoCreditoPagamento(false);
-                    setErroSaldoCreditoPagamento("");
-                    setUsarCreditoClientePagamento(false);
-                    setValorCreditoUtilizadoPagamento("0.00");
-                    setDescontoPagamento("0.00");
-                    setEnviarReciboPdfWhatsAppAposRecebimento(false);
-                  }}
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmarRecebimentoPagamento}
-                  disabled={
-                    recebendoPagamentoId === agendamentoPagamentoId ||
-                    baixandoCredito ||
-                    carregandoFormasPagamento ||
-                    resumoPagamentoModal.faltante > 0
-                  }
-                  className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-70"
-                >
-                  {recebendoPagamentoId === agendamentoPagamentoId ? (
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Wallet className="h-4 w-4" />
-                  )}
-                  Confirmar recebimento
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <ModalReceberPagamento
+          modalPagamentoAberto={modalPagamentoAberto}
+          agendamentoPagamentoId={agendamentoPagamentoId}
+          carregandoSaldoCreditoPagamento={carregandoSaldoCreditoPagamento}
+          erroSaldoCreditoPagamento={erroSaldoCreditoPagamento}
+          saldoCreditoClientePagamento={saldoCreditoClientePagamento}
+          formatarMoedaBRL={formatarMoedaBRL}
+          pagamentosRecebimento={pagamentosRecebimento}
+          atualizarLinhaPagamento={atualizarLinhaPagamento}
+          formasPagamentoDisponiveis={formasPagamentoDisponiveis}
+          resumoPagamentoModal={resumoPagamentoModal}
+          removerLinhaPagamento={removerLinhaPagamento}
+          adicionarLinhaPagamento={adicionarLinhaPagamento}
+          dataRecebimentoPagamento={dataRecebimentoPagamento}
+          setDataRecebimentoPagamento={setDataRecebimentoPagamento}
+          descontoPagamento={descontoPagamento}
+          setPagamentosRecebimento={setPagamentosRecebimento}
+          setDescontoPagamento={setDescontoPagamento}
+          usarCreditoClientePagamento={usarCreditoClientePagamento}
+          setUsarCreditoClientePagamento={setUsarCreditoClientePagamento}
+          setValorCreditoUtilizadoPagamento={setValorCreditoUtilizadoPagamento}
+          valorCreditoUtilizadoPagamento={valorCreditoUtilizadoPagamento}
+          enviarReciboPdfWhatsAppAposRecebimento={enviarReciboPdfWhatsAppAposRecebimento}
+          setEnviarReciboPdfWhatsAppAposRecebimento={setEnviarReciboPdfWhatsAppAposRecebimento}
+          setBaixandoCredito={setBaixandoCredito}
+          agendamentoPagamentoAtual={agendamentoPagamentoAtual}
+          setSaldoCreditoClientePagamento={setSaldoCreditoClientePagamento}
+          destinoCreditoExcedente={destinoCreditoExcedente}
+          setDestinoCreditoExcedente={setDestinoCreditoExcedente}
+          baixandoCredito={baixandoCredito}
+          setModalPagamentoAberto={setModalPagamentoAberto}
+          setAgendamentoPagamentoId={setAgendamentoPagamentoId}
+          setCarregandoSaldoCreditoPagamento={setCarregandoSaldoCreditoPagamento}
+          setErroSaldoCreditoPagamento={setErroSaldoCreditoPagamento}
+          confirmarRecebimentoPagamento={confirmarRecebimentoPagamento}
+          recebendoPagamentoId={recebendoPagamentoId}
+          carregandoFormasPagamento={carregandoFormasPagamento}
+        />
 
         {/* Modal de Confirmação de OS Gerada */}
-        {osGerada && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center">
-                  <FileText className="w-6 h-6 text-emerald-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900">
-                    Ordem de Serviço Gerada!
-                  </h3>
-                  <p className="text-sm text-gray-500">Nº {osGerada.numero_os}</p>
-                </div>
-              </div>
-              
-              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 mb-6">
-                <p className="text-sm text-emerald-800">
-                  <span className="font-medium">Valor Final:</span>{" "}
-                  {new Intl.NumberFormat('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL'
-                  }).format(osGerada.valor_final)}
-                </p>
-                <p className="text-xs text-emerald-600 mt-1">
-                  Baseado na tabela de preços da clínica e tipo de horário selecionado.
-                </p>
-              </div>
-              
-              <div className="flex justify-end">
-                <button
-                  onClick={() => setOsGerada(null)}
-                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <ModalOSGerada
+          osGerada={osGerada}
+          setOsGerada={setOsGerada}
+        />
 
         <NovoAgendamentoModal
           isOpen={modalAberto}
