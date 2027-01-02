@@ -146,6 +146,9 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
             "250 mg",
             "Comprimido 250 mg",
             "Oral",
+            "Dose: 1 comprimido",
+            "Frequência: 12/12h",
+            "Administrar apos alimentacao.",
             "IDENTIFICAÇÃO DO COMPRADOR",
             "IDENTIFICAÇÃO DO FORNECEDOR",
             "10 (dez) dias",
@@ -211,6 +214,11 @@ class ReceituarioControleEspecialPdfTest(unittest.TestCase):
         for page in reader.pages:
             imagens.extend(page.images)
         self.assertGreaterEqual(len(imagens), 1)
+        self.assertEqual(len(reader.pages), 2)
+        texto = _pdf_text(pdf)
+        self.assertIn("Posologia:", texto)
+        self.assertNotIn("Duração: 7 dias", texto)
+        self.assertIn("Administrar apos alimentacao.", texto)
 
     def test_receita_comum_permanece_com_titulo_original(self) -> None:
         pdf = atendimento._gerar_pdf_prescricao_bytes(

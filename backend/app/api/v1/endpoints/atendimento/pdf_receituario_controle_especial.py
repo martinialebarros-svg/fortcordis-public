@@ -99,9 +99,6 @@ def _posologia_item(item: PrescricaoItem) -> str:
         [
             f"Dose: {item.dose}" if _texto(item.dose) else "",
             f"Frequência: {item.frequencia}" if _texto(item.frequencia) else "",
-            f"Duração: {item.duracao}" if _texto(item.duracao) else "",
-            f"Via: {item.via}" if _texto(item.via) else "",
-            _texto(item.instrucoes),
         ],
         " · ",
     )
@@ -261,10 +258,17 @@ def _montar_dados_receituario(
     }
 
 
-def _caixa(titulo: str, linhas: List[str], estilos: Dict[str, ParagraphStyle]) -> Table:
+def _caixa(
+    titulo: str,
+    linhas: List[str],
+    estilos: Dict[str, ParagraphStyle],
+    extras: Optional[List[Any]] = None,
+) -> Table:
     conteudo: List[Any] = [Paragraph(pdf_comum._pdf_escape(titulo.upper()), estilos["secao"])]
     for linha in linhas:
         conteudo.append(Paragraph(linha, estilos["corpo"]))
+    for extra in extras or []:
+        conteudo.append(extra)
     tabela = Table([[conteudo]], colWidths=[180 * mm])
     tabela.setStyle(
         TableStyle(
@@ -367,15 +371,13 @@ def _story_via(
         for idx, item in enumerate(dados["itens"], start=1):
             itens_linhas.extend(
                 [
-                    f"<b>{idx}. Medicamento/substância (DCB ou nome comercial):</b> {e(item['nome'])}",
-                    f"<b>Concentração/dose:</b> {e(_ou_linha(item['concentracao']))}",
-                    f"<b>Forma farmacêutica:</b> {e(_ou_linha(item['forma']))}",
+                    f"<b>{idx}. {e(item['nome'])}</b>",
+                    f"<b>Concentração:</b> {e(_ou_linha(item['concentracao']))} &nbsp;&nbsp; <b>Forma:</b> {e(_ou_linha(item['forma']))}",
                     f"<b>Quantidade (algarismos):</b> {LINHA_VAZIA} &nbsp;&nbsp; <b>Por extenso:</b> {LINHA_VAZIA}",
-                    f"<b>Via de administração:</b> {e(_ou_linha(item['via']))} &nbsp;&nbsp; <b>Tempo de uso:</b> {e(_ou_linha(item['duracao']))}",
+                    f"<b>Via:</b> {e(_ou_linha(item['via']))} &nbsp;&nbsp; <b>Tempo de uso:</b> {e(_ou_linha(item['duracao']))}",
                     f"<b>Posologia:</b> {e(_ou_linha(item['posologia']))}",
-                    f"<b>Advertências/orientações:</b> {e(_ou_linha(item['instrucoes']))}",
-                    f"<b>Período de carência:</b> {LINHA_VAZIA}",
-                    "Uso contínuo: ( ) sim ( ) não &nbsp;&nbsp; Quantidade para cada 30 dias: ________",
+                    f"<b>Advertências:</b> {e(_ou_linha(item['instrucoes']))}",
+                    f"<b>Período de carência:</b> {LINHA_VAZIA} &nbsp;&nbsp; Uso contínuo: ( ) sim ( ) não &nbsp;&nbsp; Qtd. 30 dias: ______",
                 ]
             )
     else:
@@ -387,18 +389,13 @@ def _story_via(
     story.append(Paragraph(NOTA_VALIDADE, estilos["nota"]))
     story.append(Spacer(1, 1.2 * mm))
 
-    assinatura_bits: List[Any] = [
-        Paragraph(
-            f"<b>Local e data:</b> {e(_ou_linha(dados['emitente_cidade_uf']))}, {e(dados['data'])}",
-            estilos["corpo"],
-        ),
-        Paragraph("Assinatura e carimbo do médico-veterinário", estilos["corpo"]),
-    ]
+    assinatura_bits: List[Any] = []
     if temp_assinatura and os.path.exists(temp_assinatura):
         try:
             reader = ImageReader(temp_assinatura)
             img_w, img_h = reader.getSize()
-            max_w, max_h = 42 * mm, 12 * mm
+            # Mesmo limite da receita comum: 50 mm x 25 mm.
+            max_w, max_h = 50 * mm, 25 * mm
             aspect = (img_h / float(img_w)) if img_w else 1
             if aspect > (max_h / max_w):
                 draw_h = max_h
@@ -406,7 +403,9 @@ def _story_via(
             else:
                 draw_w = max_w
                 draw_h = max_w * aspect
-            assinatura_bits.append(Image(temp_assinatura, width=draw_w, height=draw_h))
+            imagem = Image(temp_assinatura, width=draw_w, height=draw_h)
+            imagem.hAlign = "LEFT"
+            assinatura_bits.append(imagem)
         except Exception:
             pass
     nome = _texto(dados.get("emitente_nome")) or "Médico-veterinário"
@@ -417,10 +416,16 @@ def _story_via(
             estilos["corpo"],
         )
     )
-    story.append(_caixa("Data, assinatura e carimbo do prescritor", [], estilos))
-    for bit in assinatura_bits:
-        story.append(bit)
-        story.append(Spacer(1, 0.6 * mm))
+    story.append(
+        _caixa(
+            "Data, assinatura e carimbo do prescritor",
+            [
+                f"<b>Local e data:</b> {e(_ou_linha(dados['emitente_cidade_uf']))}, {e(dados['data'])}",
+            ],
+            estilos,
+            extras=assinatura_bits,
+        )
+    )
 
     story.append(Spacer(1, 1.0 * mm))
     story.append(

@@ -11,8 +11,8 @@ O formulário reúne os campos obrigatórios da Portaria SVS/MS nº 344/1998 (ar
 - RF-001 — No atendimento, a área de saída da prescrição oferece o botão **Receituário especial**, ao lado de **Baixar PDF**.
 - RF-002 — O PDF reutiliza paciente, tutor, itens e posologia da receita selecionada (do dia ou complementar).
 - RF-003 — Cada via traz identificação do emitente (nome, CRMV/UF, cadastro MAPA, estabelecimento, CNPJ, registro, endereço, telefone, e-mail, cidade/UF), do animal (nome, espécie, raça, sexo, idade, peso, pelagem, porte, microchip, sinais) e do tutor (nome, CPF, endereço, telefone). Campo ausente no cadastro sai como linha em branco rotulada.
-- RF-004 — Cada item traz medicamento, concentração, forma, quantidade em algarismos e por extenso, via, tempo de uso, posologia, advertências, período de carência e indicação de uso contínuo. Sem campo de quantidade no sistema, as linhas de quantidade ficam em branco.
-- RF-005 — O PDF inclui data, assinatura e identificação do veterinário já usadas na receita comum.
+- RF-004 — Cada item traz medicamento, concentração, forma, quantidade em algarismos e por extenso, via, tempo de uso, posologia, advertências, período de carência e indicação de uso contínuo. Sem campo de quantidade no sistema, as linhas de quantidade ficam em branco. O bloco é compacto: a posologia traz dose e frequência, e via, tempo de uso e advertências ficam nas linhas próprias, sem repetição.
+- RF-005 — O PDF inclui data, assinatura e identificação do veterinário já usadas na receita comum. A imagem da assinatura usa o mesmo limite da receita comum: até 50 mm de largura e 25 mm de altura, com proporção preservada.
 - RF-006 — Há blocos **Identificação do comprador** (nome, RG, CPF/CNPJ, endereço, cidade, UF, CEP, telefone) e **Identificação do fornecedor** (assinatura, data, quantidade aviada, lote), em branco.
 - RF-007 — O PDF contém as duas vias: **1ª via – Retenção da Farmácia ou Drogaria** e **2ª via – Orientação ao Paciente/Tutor**, cada uma em página A4.
 - RF-008 — Os dados do emitente vêm do usuário autenticado, do CRMV em configurações do usuário e dos dados da empresa em configurações do sistema.
@@ -28,7 +28,8 @@ O formulário reúne os campos obrigatórios da Portaria SVS/MS nº 344/1998 (ar
 | CA-001 | O PDF de controle especial contém as duas vias, os blocos de comprador e fornecedor, e os dados de paciente, tutor e itens da receita. |
 | CA-002 | Tutor sem endereço gera linha de endereço em branco; quantidade sai em branco para preenchimento manual. |
 | CA-003 | Emitente usa nome do usuário, CRMV do usuário e endereço/telefone/cidade/UF da empresa. |
-| CA-004 | Assinatura em imagem, quando cadastrada, aparece no PDF. |
+| CA-004 | Assinatura em imagem, quando cadastrada, aparece no PDF, no mesmo limite de 50 mm × 25 mm da receita comum. |
+| CA-011 | A posologia do item não repete via, tempo de uso nem advertências já impressos nas linhas próprias. Cada via continua em uma página A4. |
 | CA-005 | Receita complementar gera o PDF da receita selecionada, sem misturar itens da receita do dia. |
 | CA-006 | O PDF da receita comum continua com o título e o conteúdo anteriores. |
 | CA-007 | Sem itens, a geração devolve 404, como a receita comum. |
