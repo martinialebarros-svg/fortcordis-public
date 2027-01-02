@@ -215,6 +215,17 @@ export const obterJornadaDia = (
   const diaKey: DiaSemanaKey = (diaSemanaJs === 0 ? "7" : String(diaSemanaJs)) as DiaSemanaKey;
   const cfg = agendaSemanal[diaKey] || DEFAULT_AGENDA_SEMANAL[diaKey];
 
+  // Data invalida (ex.: "2026-13-45") da getDay() NaN e nao acha o dia da semana:
+  // trata como dia fechado em vez de lancar excecao e derrubar a tela.
+  if (!cfg) {
+    return {
+      fechado: true,
+      inicio: "00:00",
+      fim: "00:00",
+      motivo: "Data invalida",
+    };
+  }
+
   if (!cfg.ativo) {
     return {
       fechado: true,
