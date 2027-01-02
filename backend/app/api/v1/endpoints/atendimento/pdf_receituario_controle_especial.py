@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from PIL import Image as PilImage
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -95,13 +96,62 @@ def _crmv_emitente(crmv: str) -> str:
 def _posologia_item(item: PrescricaoItem) -> str:
     if item.posologia_texto is not None:
         return _texto(item.posologia_texto)
-    return _juntar(
-        [
-            f"Dose: {item.dose}" if _texto(item.dose) else "",
-            f"Frequência: {item.frequencia}" if _texto(item.frequencia) else "",
-        ],
-        " · ",
-    )
+    partes = []
+    if _texto(item.dose):
+        partes.append(_texto(item.dose))
+    if _texto(item.frequencia):
+        partes.append(_texto(item.frequencia))
+    if _texto(item.duracao):
+        partes.append(f"por {_texto(item.duracao)}")
+    return _juntar(partes, ", ")
+
+
+def _uso_da_via(via: str) -> str:
+    texto = _texto(via)
+    if not texto:
+        return ""
+    chave = texto.lower()
+    if chave in {"oral", "vo", "uso oral", "via oral"}:
+        return "USO ORAL"
+    if chave.startswith("uso "):
+        return texto.upper()
+    return f"USO {texto.upper()}"
+
+
+def _linhas_prescricao(itens: Sequence[Dict[str, str]], orientacoes: str) -> List[str]:
+    """Monta a prescrição em texto corrido, como a receita de controle especial em uso."""
+    linhas: List[str] = []
+    uso_atual = None
+    if not itens:
+        return ["Nenhum item de medicação foi registrado."]
+    for idx, item in enumerate(itens, start=1):
+        uso = _uso_da_via(item.get("via") or "")
+        if uso and uso != uso_atual:
+            if linhas:
+                linhas.append("&nbsp;")
+            linhas.append(f"<b>{pdf_comum._pdf_escape(uso)}</b>")
+            uso_atual = uso
+        nome = pdf_comum._pdf_escape(item.get("nome") or "Medicamento")
+        concentracao = _texto(item.get("concentracao"))
+        titulo = nome if not concentracao else f"{nome} {pdf_comum._pdf_escape(concentracao)}"
+        linhas.append(f"<b>{idx}) {titulo}</b> &nbsp;&nbsp; {LINHA_VAZIA}")
+        forma = _texto(item.get("forma"))
+        if forma and forma != concentracao:
+            linhas.append(pdf_comum._pdf_escape(forma))
+        posologia = _texto(item.get("posologia"))
+        if posologia:
+            linhas.append(pdf_comum._pdf_escape(posologia))
+        instrucoes = _texto(item.get("instrucoes"))
+        if instrucoes:
+            linhas.append(pdf_comum._pdf_escape(instrucoes))
+        linhas.append(f"Quantidade por extenso: {LINHA_VAZIA}")
+        linhas.append(
+            f"Período de carência: {LINHA_VAZIA} &nbsp;&nbsp; Uso contínuo: ( ) sim ( ) não"
+        )
+    if _texto(orientacoes):
+        linhas.append("&nbsp;")
+        linhas.append(pdf_comum._pdf_escape(orientacoes))
+    return linhas
 
 
 def _concentracao_item(item: PrescricaoItem) -> str:
@@ -295,6 +345,30 @@ def _imagem_temporaria(dados: Optional[bytes], suffix: str) -> Optional[str]:
     return tmp.name
 
 
+def _assinatura_sem_fundo_branco(caminho: str) -> str:
+    """Tira o fundo branco da assinatura para ela assentar no azul-claro da via."""
+    imagem = PilImage.open(caminho).convert("RGBA")
+    pixels = imagem.load()
+    largura, altura = imagem.size
+    for y in range(altura):
+        for x in range(largura):
+            r, g, b, a = pixels[x, y]
+            if a == 0:
+                continue
+            claro = min(r, g, b) >= 232 and max(r, g, b) - min(r, g, b) <= 18
+            if claro:
+                pixels[x, y] = (r, g, b, 0)
+                continue
+            quase_claro = min(r, g, b) >= 200 and max(r, g, b) - min(r, g, b) <= 28
+            if quase_claro:
+                # Mantém a borda suave do traço, sem o retângulo branco.
+                pixels[x, y] = (r, g, b, int(a * (232 - min(r, g, b)) / 32))
+    saida = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
+    saida.close()
+    imagem.save(saida.name, format="PNG")
+    return saida.name
+
+
 def _story_via(
     dados: Dict[str, Any],
     via: str,
@@ -366,25 +440,7 @@ def _story_via(
     )
     story.append(Spacer(1, 1.2 * mm))
 
-    itens_linhas: List[str] = []
-    if dados["itens"]:
-        for idx, item in enumerate(dados["itens"], start=1):
-            itens_linhas.extend(
-                [
-                    f"<b>{idx}. {e(item['nome'])}</b>",
-                    f"<b>Concentração:</b> {e(_ou_linha(item['concentracao']))} &nbsp;&nbsp; <b>Forma:</b> {e(_ou_linha(item['forma']))}",
-                    f"<b>Quantidade (algarismos):</b> {LINHA_VAZIA} &nbsp;&nbsp; <b>Por extenso:</b> {LINHA_VAZIA}",
-                    f"<b>Via:</b> {e(_ou_linha(item['via']))} &nbsp;&nbsp; <b>Tempo de uso:</b> {e(_ou_linha(item['duracao']))}",
-                    f"<b>Posologia:</b> {e(_ou_linha(item['posologia']))}",
-                    f"<b>Advertências:</b> {e(_ou_linha(item['instrucoes']))}",
-                    f"<b>Período de carência:</b> {LINHA_VAZIA} &nbsp;&nbsp; Uso contínuo: ( ) sim ( ) não &nbsp;&nbsp; Qtd. 30 dias: ______",
-                ]
-            )
-    else:
-        itens_linhas.append("Nenhum item de medicação foi registrado.")
-    if dados["orientacoes"]:
-        itens_linhas.append(f"<b>Orientações gerais:</b> {e(dados['orientacoes'])}")
-    story.append(_caixa("Prescrição", itens_linhas, estilos))
+    story.append(_caixa("Prescrição", _linhas_prescricao(dados["itens"], dados["orientacoes"]), estilos))
     story.append(Spacer(1, 1.2 * mm))
     story.append(Paragraph(NOTA_VALIDADE, estilos["nota"]))
     story.append(Spacer(1, 1.2 * mm))
@@ -478,6 +534,11 @@ def _gerar_pdf_receituario_controle_especial_bytes(
             temp_files.append(temp_logo)
         if temp_assinatura:
             temp_files.append(temp_assinatura)
+            try:
+                temp_assinatura = _assinatura_sem_fundo_branco(temp_assinatura)
+                temp_files.append(temp_assinatura)
+            except Exception:
+                pass
 
         buffer = BytesIO()
         doc = SimpleDocTemplate(
